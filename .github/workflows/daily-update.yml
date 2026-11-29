@@ -11,9 +11,13 @@ on:
         options:
           - normal
           - retry
+  schedule:
+    - cron: '7 19,21 * * *'
+      timezone: Europe/Amsterdam
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: daily-character-update
@@ -25,32 +29,125 @@ jobs:
     timeout-minutes: 350
 
     steps:
+      - name: Check whether the evening fallback is needed
+        id: fallback
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+          from datetime import datetime
+          from urllib.parse import quote, urlencode
+          from urllib.request import Request, urlopen
+          from zoneinfo import ZoneInfo
+          
+          
+          def decision():
+              if os.environ['GITHUB_EVENT_NAME'] != 'schedule':
+                  return True, 'Manual run: keep normal/retry available.'
+          
+              zone = ZoneInfo('Europe/Amsterdam')
+              now = datetime.now(zone)
+              if now.hour < 19:
+                  return False, 'Outside the evening fallback window.'
+          
+              repository = os.environ['GITHUB_REPOSITORY']
+              branch = os.environ['GITHUB_REF_NAME']
+              workflow = os.environ['GITHUB_WORKFLOW_REF'].split('@', 1)[0].rsplit('/', 1)[-1]
+              current_id = os.environ['GITHUB_RUN_ID']
+              api = os.environ.get('GITHUB_API_URL', 'https://api.github.com').rstrip('/')
+              token = os.environ['GH_TOKEN']
+              today = now.date()
+          
+              def local_day(value):
+                  return datetime.fromisoformat(value.replace('Z', '+00:00')).astimezone(zone).date()
+          
+              def pages(path, key, query=None):
+                  page = 1
+                  while True:
+                      parameters = {**(query or {}), 'per_page': 100, 'page': page}
+                      request = Request(api + path + '?' + urlencode(parameters), headers={
+                          'Authorization': 'Bearer ' + token,
+                          'Accept': 'application/vnd.github+json',
+                          'X-GitHub-Api-Version': '2026-03-10',
+                      })
+                      with urlopen(request, timeout=30) as response:
+                          data = json.load(response)
+                      records = data[key]
+                      yield from records
+                      if len(records) < 100:
+                          break
+                      page += 1
+          
+              path = '/repos/' + repository + '/actions/workflows/' + quote(workflow, safe='') + '/runs'
+              for run in pages(path, 'workflow_runs', {'branch': branch, 'status': 'success'}):
+                  if str(run['id']) == current_id or run.get('conclusion') != 'success':
+                      continue
+                  if run.get('head_branch') != branch:
+                      continue
+                  timestamps = [run.get('updated_at'), run.get('run_started_at'), run.get('created_at')]
+                  if not any(local_day(value) == today for value in timestamps if value):
+                      continue
+                  jobs_path = '/repos/' + repository + '/actions/runs/' + str(run['id']) + '/jobs'
+                  for job in pages(jobs_path, 'jobs', {'filter': 'latest'}):
+                      steps = {step['name']: step for step in job.get('steps', [])}
+                      collect = steps.get('Collect statistics', {})
+                      commit = steps.get('Commit updated history', {})
+                      if collect.get('conclusion') != 'success' or commit.get('conclusion') != 'success':
+                          continue
+                      if collect.get('started_at') and local_day(collect['started_at']) == today:
+                          return False, 'Statistics collected and commit step completed today in run ' + str(run['id']) + '.'
+              return True, 'No successful collection found today: run the evening fallback.'
+          
+          
+          def main():
+              run_update, reason = decision()
+              with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+                  output.write('run_update=' + str(run_update).lower() + '\n')
+              print(reason)
+              summary = os.environ.get('GITHUB_STEP_SUMMARY')
+              if summary:
+                  with open(summary, 'a', encoding='utf-8') as output:
+                      output.write('Evening fallback: ' + reason + '\n')
+          
+          
+          if __name__ == '__main__':
+              main()
+          PYTHON
+
       - name: Check out repository
+        if: steps.fallback.outputs.run_update == 'true'
         uses: actions/checkout@v4
 
       - name: Set up Node
+        if: steps.fallback.outputs.run_update == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "24"
 
       - name: Configure Git
+        if: steps.fallback.outputs.run_update == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Collect statistics
+        if: steps.fallback.outputs.run_update == 'true'
         env:
-          TRACK_MODE: ${{ inputs.mode }}
+          TRACK_MODE: ${{ inputs.mode || 'normal' }}
         run: npm run track
 
       - name: Commit updated history
+        if: steps.fallback.outputs.run_update == 'true'
         shell: bash
         run: |
           git add -A -- data/history.json data/update-progress.json
-
           if git diff --cached --quiet; then
             echo "No changes to commit"
           else
             git commit -m "Update character data"
             git push
           fi
+
