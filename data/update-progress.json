@@ -1,0 +1,25 @@
+{
+  "mode": "retry",
+  "started_at": "2026-11-29T14:22:12.686Z",
+  "snapshot_timestamp": "2026-11-29T13:55:15.970Z",
+  "bot_ids": [
+    "XSahn",
+    "XRdDd"
+  ],
+  "results": {
+    "XSahn": {
+      "cid": "XSahn",
+      "name": "Toby - anger issues",
+      "url": "https://www.polybuzz.ai/character/profile/toby-anger-issues-XSahn?pre_source=1",
+      "messages": 7087,
+      "collectors": 2
+    },
+    "XRdDd": {
+      "cid": "XRdDd",
+      "name": "Your dad Rafik",
+      "url": "https://www.polybuzz.ai/character/profile/your-dad-rafik-XRdDd?pre_source=1",
+      "messages": 5372,
+      "collectors": 1
+    }
+  }
+}
