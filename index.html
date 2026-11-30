@@ -23486,5 +23486,31 @@ body.dashboard-shell #cvBotEstimatorRows [data-cv-cap-edit][hidden]{display:none
 body.dashboard-shell #cvBotEstimatorRows [data-cv-cap-status]{flex-basis:100%;}
 body.dashboard-shell #cvBotEstimatorRows [data-cv-cap-status]:empty{display:none;}
 </style>
+
+<style id="pb-home-base-palette">
+body.dashboard-shell:has(#dashboardHome:not([hidden])) {
+ --home-base:#2e1e37; --home-mid:#302335; --home-soft:#372b39; --home-border:#98849f; --home-ink:#e1d3e6; --home-muted:#b8a4c1; --home-accent:#c2a8d7;
+ background:#333333!important;
+}
+body.dashboard-shell:has(#dashboardHome:not([hidden]))::before {opacity:0!important;}
+body.dashboard-shell:has(#dashboardHome:not([hidden])) :is(.dashboard-header,#pbHomeHeroStack,#dashboardHome,.pb-sticky-links,#dashboardBottomNav),
+body.dashboard-shell:has(#dashboardHome:not([hidden])) :is(.dashboard-header,#pbHomeHeroStack,#dashboardHome,.pb-sticky-links,#dashboardBottomNav) *:not(svg):not(svg *) {
+ font-family:Avenir, "Avenir Next", system-ui, sans-serif!important;
+}
+body.dashboard-shell:has(#dashboardHome:not([hidden])) :is(.dashboard-header,#pbHomeHeroStack,#dashboardHome) :is(strong,b,h1,h2,em,.dashboard-tile-label) {font-weight:800!important;}
+body.dashboard-shell:has(#dashboardHome:not([hidden])) :is(.dashboard-header,#pbHomeHeroStack,#dashboardHome) :is(.dashboard-profile-hero,.dashboard-creator-panel,.dashboard-stat-card,.dashboard-tile,.dashboard-card,.rankings-home-card,.dashboard-shortcut,#dashboardHeaderCvCard) {
+ background:var(--home-mid)!important; border:1px solid var(--home-border)!important; border-radius:14px!important; box-shadow:none!important; color:var(--home-ink)!important;
+}
+body.dashboard-shell:has(#dashboardHome:not([hidden])) #pbHomeHeroStack.pb-home-hero-active .dashboard-creator-panel {background:var(--home-base)!important;}
+body.dashboard-shell:has(#dashboardHome:not([hidden])) #pbHomeHeroStack.pb-home-hero-active .dashboard-performance .dashboard-stat-card {background:var(--home-soft)!important;border-color:var(--home-border)!important;}
+body.dashboard-shell:has(#dashboardHome:not([hidden])) #dashboardHeaderCvCard {background:var(--home-soft)!important;}
+body.dashboard-shell:has(#dashboardHome:not([hidden])) :is(.dashboard-header,#pbHomeHeroStack,#dashboardHome) :is(h1,strong,em,.dashboard-level-label,.dashboard-cv-caption,.dashboard-card-head strong) {color:var(--home-accent)!important;}
+body.dashboard-shell:has(#dashboardHome:not([hidden])) :is(.dashboard-header,#pbHomeHeroStack,#dashboardHome) :is(.dashboard-cv-extra,.dashboard-level-progress-meta,.dashboard-identity-updated,.dashboard-stat-card span) {color:var(--home-muted)!important;}
+body.dashboard-shell:has(#dashboardHome:not([hidden])) .pb-sticky-links {background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;}
+body.dashboard-shell:has(#dashboardHome:not([hidden])) .pb-sticky-links .dashboard-header-action {background:var(--home-mid)!important;border:1px solid var(--home-border)!important;border-radius:50%!important;aspect-ratio:1!important;height:auto!important;min-height:0!important;padding:0!important;}
+body.dashboard-shell:has(#dashboardHome:not([hidden])) #dashboardBottomNav {background:var(--home-base)!important;border:1px solid var(--home-border)!important;}
+body.dashboard-shell #dashboardHome>.dashboard-overview-grid {margin:8px 0!important;gap:8px!important;}
+body.dashboard-shell #dashboardHome>.dashboard-card,body.dashboard-shell #dashboardHome>.rankings-home-cards,body.dashboard-shell #dashboardHome>.dashboard-shortcuts {margin-top:8px!important;margin-bottom:8px!important;}
+</style>
 </body>
 </html>
