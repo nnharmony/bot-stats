@@ -1,7 +1,14 @@
 import fs from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 
-const bots = JSON.parse(await fs.readFile("bots.json", "utf8"));
+// bots.json is edited newest-first. Keep history output in creation order.
+const listedBots = JSON.parse(await fs.readFile("bots.json", "utf8"));
+const creationOrder = bot => Number.isSafeInteger(bot.creation_order) && bot.creation_order > 0
+  ? bot.creation_order
+  : Number.MAX_SAFE_INTEGER;
+const bots = listedBots.map((bot, index) => ({ bot, index }))
+  .sort((a, b) => creationOrder(a.bot) - creationOrder(b.bot) || b.index - a.index)
+  .map(({ bot }) => bot);
 
 const historyPath = "data/history.json";
 const progressPath = "data/update-progress.json";

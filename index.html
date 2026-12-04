@@ -9323,9 +9323,12 @@ async function loadStatsData(){
 
   state.history=history;
 
-  bots.forEach(
-    b=>state.meta.set(b.cid,b)
-  );
+  // Keep the existing internal oldest-first order regardless of file order.
+  const creationOrder=bot=>Number.isSafeInteger(bot.creation_order)&&bot.creation_order>0
+    ?bot.creation_order:Number.MAX_SAFE_INTEGER;
+  bots.map((bot,index)=>({bot,index}))
+    .sort((a,b)=>creationOrder(a.bot)-creationOrder(b.bot)||b.index-a.index)
+    .forEach(({bot})=>state.meta.set(bot.cid,bot));
 
   state.daily=
     buildDailySnapshots(
