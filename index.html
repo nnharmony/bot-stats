@@ -8179,8 +8179,8 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 
 <section class="cv-panel" id="cvPanel" aria-label="creator value">
   <div class="cv-content">
-<div class="cv-upgrade-tabs" role="tablist" aria-label="creator value views"><button type="button" id="cvTab-update" role="tab" aria-controls="cvView-update" aria-selected="true" tabindex="0" data-cv-tab="update">update</button><button type="button" id="cvTab-overview" role="tab" aria-controls="cvView-overview" aria-selected="false" tabindex="-1" data-cv-tab="overview">overview</button><button type="button" id="cvTab-caps" role="tab" aria-controls="cvView-caps" aria-selected="false" tabindex="-1" data-cv-tab="caps">caps</button><button type="button" id="cvTab-ledger" role="tab" aria-controls="cvView-ledger" aria-selected="false" tabindex="-1" data-cv-tab="ledger">ledger</button></div>
-<section class="cv-upgrade-view" id="cvView-update" role="tabpanel" aria-labelledby="cvTab-update">    <section class="cv-day-estimate" id="cvDayEstimate">
+<div class="cv-upgrade-tabs" role="tablist" aria-label="creator value views"><button type="button" id="cvTab-overview" role="tab" aria-controls="cvView-overview" aria-selected="true" tabindex="0" data-cv-tab="overview">overview</button><button type="button" id="cvTab-update" role="tab" aria-controls="cvView-update" aria-selected="false" tabindex="-1" data-cv-tab="update">update</button><button type="button" id="cvTab-caps" role="tab" aria-controls="cvView-caps" aria-selected="false" tabindex="-1" data-cv-tab="caps">caps</button><button type="button" id="cvTab-ledger" role="tab" aria-controls="cvView-ledger" aria-selected="false" tabindex="-1" data-cv-tab="ledger">ledger</button></div>
+<section class="cv-upgrade-view" id="cvView-update" role="tabpanel" aria-labelledby="cvTab-update" hidden>    <section class="cv-day-estimate" id="cvDayEstimate">
       <div class="cv-day-head">
         <div class="cv-day-title-row"><span>creator value update</span><button id="cvDayHistoryButton" class="cv-day-date-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="cvHistoryWheel">select date</button><small id="cvDayDate">—</small></div>
         <div class="cv-day-change"><strong id="cvDayTotal">—</strong><small id="cvDayChangeKind"></small></div>
@@ -8216,7 +8216,6 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
       <div id="cvMessageDetailsBody"></div>
     </dialog>
 
-</section>
 <details class="cv-direct-entry" open><summary>cv update</summary>      <div class="cv-entry-form">
         <div class="cv-field cv-date-field">
           <label for="cvDate">date</label>
@@ -8269,8 +8268,8 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
       </div>
 
 </details>
-<div id="cvPrimaryLevelSlot" class="pb-home-hero-stack"></div>
-<section class="cv-upgrade-view" id="cvView-overview" role="tabpanel" aria-labelledby="cvTab-overview" hidden><div class="cv-hero" hidden aria-hidden="true">
+</section>
+<section class="cv-upgrade-view" id="cvView-overview" role="tabpanel" aria-labelledby="cvTab-overview"><div id="cvPrimaryLevelSlot" class="pb-home-hero-stack"></div><div class="cv-hero" hidden aria-hidden="true">
       <div id="cvHubBadge" class="cv-hub-level-badge" aria-hidden="true"><img id="cvHubBadgeImage" alt="" hidden><span id="cvHubBadgeFallback">Lv—</span></div>
       <div>
         <div class="cv-kicker">current creator value</div>
@@ -8289,13 +8288,14 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 
 
         <div class="cv-month-browser" id="cvMonthBrowser" tabindex="0" role="group" aria-label="Monthly creator value history. Swipe left for next month, right for previous month, or use arrow keys.">
-<div class="cv-month-nav"><button type="button" id="cvMonthPrev" aria-label="previous month">‹</button><div><strong id="cvMonthTitle">monthly overview</strong><small id="cvMonthStatus"></small></div><button type="button" id="cvMonthNext" aria-label="next month">›</button></div>
+<div class="cv-month-nav" hidden><button type="button" id="cvMonthPrev" aria-label="previous month">‹</button><div><strong id="cvMonthTitle">monthly overview</strong></div><button type="button" id="cvMonthNext" aria-label="next month">›</button></div>
         <div class="cv-summary-grid">
       <div class="cv-stat"><span id="cvSettlementStartDate">—</span><strong id="cvSettlementStartValue">—</strong></div>
       <div class="cv-stat"><span id="cvNextSettlement">—</span><strong id="cvSettlementLoss">—</strong></div>
       <details class="cv-stat cv-month-breakdown"><summary><span>new cv</span><strong id="cvEarnedMonth">—</strong></summary></details>
       <div class="cv-stat"><span>next</span><strong id="cvSettlementEstimate">—</strong></div>
     </div>
+      <small id="cvMonthStatus" class="cv-month-context" aria-live="polite"></small>
       <div id="cvMonthBreakdown" hidden></div>
     </div>
 
@@ -8323,7 +8323,9 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
     </div>
 
 </section>
-<section class="cv-upgrade-view" id="cvView-caps" role="tabpanel" aria-labelledby="cvTab-caps" hidden>    <details class="cv-bot-estimator" open>
+<section class="cv-upgrade-view" id="cvView-caps" role="tabpanel" aria-labelledby="cvTab-caps" hidden>
+  <h2 class="cv-tab-heading">caps</h2>
+    <details class="cv-bot-estimator" open>
       <summary>cap estimator</summary>
       <div class="cv-estimator-note">
         message cv = 0.0025 per message. UCU cv = 0.05 per UCU. Character creation value is included in the 500 character cap.
@@ -13937,7 +13939,7 @@ function cvRenderMonthBreakdown(data){
 }
 function cvSelectHubTab(tab,focus=false){
   const entry=document.querySelector('#cvPanel .cv-direct-entry');
-  if(entry)entry.open=tab==='update';
+  if(entry&&tab==='update')entry.open=true;
   for(const button of document.querySelectorAll('[data-cv-tab]')){
     const yes=button.dataset.cvTab===tab;
     button.setAttribute('aria-selected',String(yes));button.tabIndex=yes?0:-1;
@@ -19562,6 +19564,13 @@ function renderDashboardArchive(){
   }
 }
 
+function dashboardShowCvMeta(text){
+  const meta=document.getElementById('dashboardCvMeta');
+  if(!meta)return;
+  meta.dataset.stackedText=text;
+  meta.textContent=meta.closest('#pbLevelPlacement[data-compact-cv]')
+    ? text.replace('\n',' • ') : text;
+}
 function dashboardRefresh(){
   try{topSlotsRenderHome()}catch(_){}
 
@@ -19585,10 +19594,10 @@ function dashboardRefresh(){
   dashboardApplyLevelBorder(cvValue);
   try{
     const dayCv=cvDailyEstimate();
-    setText('#dashboardCvMeta',dayCv
+    dashboardShowCvMeta(dayCv
       ? `${Number.isFinite(dayCv.messageCv)?cvFormatEstimate(dayCv.messageCv):'—'} msg • ${Number.isFinite(dayCv.ucuCv)?cvFormatEstimate(dayCv.ucuCv):'—'} ucu\n${cvFormatEstimateSigned(dayCv.actualDelta)} today`
       : 'current');
-  }catch(_){setText('#dashboardCvMeta','current')}
+  }catch(_){dashboardShowCvMeta('current')}
 
   const subs=dashboardCurrentSubscribers();
   setText('#dashboardSubscribers',Number.isFinite(subs)?fmt.format(subs):'—');
@@ -24016,6 +24025,78 @@ body.buzzing-home-active .dashboard-header,body.buzzing-home-active .pb-sticky-l
 body.dashboard-shell #buzzingHomeHost > #pbLevelPlacement[slot="home-current-cv-card"] .dashboard-creator-panel{
  background:transparent!important;border:0!important;border-radius:0!important;
 }
+/* Today and Overview: keep the original CV card and its controls, styled as one panel. */
+body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlacement[data-compact-cv] .dashboard-level-title-line{
+  grid-template-columns:minmax(0, .86fr) minmax(0, 1.14fr)!important;
+  align-items:start!important; gap:12px!important; min-height:0!important;
+}
+body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlacement[data-compact-cv] :is(#dashboardLevelHubShortcut,#dashboardHeaderCvCard){
+  display:grid!important; align-content:start!important; align-items:start!important;
+  grid-template-rows:auto auto 1fr!important; gap:5px!important;
+  width:100%!important; min-width:0!important; min-height:96px!important; height:auto!important;
+  margin:0!important; padding:6px 0 2px!important; justify-content:stretch!important;
+  background:transparent!important; border:0!important; box-shadow:none!important; border-radius:6px!important;
+  text-shadow:none!important; text-align:left!important;
+}
+body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlacement[data-compact-cv] #dashboardHeaderCvCard{
+  text-align:right!important;
+}
+body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlacement[data-compact-cv] :is(#dashboardLevelHubShortcut,#dashboardHeaderCvCard):focus-visible{
+  outline:2px solid #efc3db!important;outline-offset:3px!important;
+}
+body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlacement[data-compact-cv] :is(.dashboard-level-label,.dashboard-cv-caption){
+  color:#e1cde0!important; font-size:clamp(12px,3.55vw,14px)!important;
+  font-weight:500!important; line-height:1.28!important; margin:0!important;
+}
+body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlacement[data-compact-cv] #dashboardLevelBadgeImage{display:none!important}
+body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlacement[data-compact-cv] #dashboardLevelBadgeFallback{display:block!important}
+body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlacement[data-compact-cv] :is(#dashboardLevelBadgeFallback,#dashboardHeaderCvCard #dashboardCv){
+  color:#f1c9df!important; font-family:"avenir heavy local","Avenir Next","preview open sans",system-ui,sans-serif!important;
+  font-weight:800!important; font-size:clamp(26px,8.2vw,38px)!important;
+  line-height:1.06!important; letter-spacing:-.04em!important; font-variant-numeric:tabular-nums;
+}
+body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlacement[data-compact-cv] #dashboardHeaderCvCard .dashboard-cv-number-row{
+  width:100%!important; display:flex!important; justify-content:flex-end!important; align-items:center!important;
+  gap:7px!important; margin:0!important;
+}
+body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlacement[data-compact-cv] #dashboardHeaderCvCard .dashboard-inline-link-mark{
+  margin:0!important; font-size:14px!important; line-height:1!important; color:#e1cde0!important;
+}
+body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlacement[data-compact-cv] #dashboardHeaderCvCard #dashboardCvMeta{
+  font-size:clamp(11px,3.2vw,13px)!important; color:#e1cde0!important; line-height:1.34!important;
+}
+body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlacement[data-compact-cv] #dashboardCreatorLevel{
+  width:auto!important; height:auto!important; min-height:0!important;
+  align-self:start!important; justify-self:start!important; justify-content:start!important;
+  margin:0!important; padding:0!important; border:0!important; background:transparent!important;
+}
+body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlacement[data-compact-cv] #dashboardHeaderCvCard :is(.dashboard-cv-caption,#dashboardCvMeta){
+  justify-self:stretch!important; width:auto!important;
+}
+/* Shared card: CV and edit on the left, level on the right, one full-width daily line. */
+body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlacement[data-compact-cv] .dashboard-level-title-line{
+  grid-template-columns:minmax(0,1.14fr) minmax(0,.86fr)!important;gap:7px 12px!important;
+}
+body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlacement[data-compact-cv] :is(#dashboardLevelHubShortcut,#dashboardHeaderCvCard){
+  grid-template-rows:auto auto!important;min-height:44px!important;height:auto!important;
+}
+body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlacement[data-compact-cv] #dashboardHeaderCvCard{
+  grid-row:1;grid-column:1;text-align:left!important;
+}
+body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlacement[data-compact-cv] #dashboardHeaderCvCard .dashboard-cv-number-row{
+  justify-content:flex-start!important;
+}
+body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlacement[data-compact-cv] #dashboardLevelHubShortcut{
+  grid-row:1;grid-column:2;justify-items:end!important;text-align:right!important;
+}
+body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlacement[data-compact-cv] #dashboardLevelHubShortcut :is(.dashboard-level-label,#dashboardCreatorLevel){
+  justify-self:end!important;
+}
+body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlacement[data-compact-cv] #dashboardCvMeta{
+  grid-row:2;grid-column:1/-1;min-width:0;margin:0!important;
+  color:#e1cde0!important;font-size:clamp(11px,3.2vw,13px)!important;
+  line-height:1.32!important;white-space:nowrap!important;text-align:left;
+}
 #buzzingLegacyHome[hidden]{display:none!important} #buzzingHomeHost{display:block;width:100%;min-width:0}
 </style><script id="buzzing-home-integration">
 (()=>{'use strict';
@@ -24037,6 +24118,8 @@ hubLevelCard?.before(hubLevelPosition);
 const hubLevelInlineStyle=hubLevelCard?.getAttribute('style')??null;
 const homeCvTrigger=hubLevelCard?.querySelector('#dashboardHeaderCvCard');
 const homeCvGlyph=homeCvTrigger?.querySelector('.dashboard-inline-link-mark');
+const homeCvMeta=homeCvTrigger?.querySelector('#dashboardCvMeta');
+const levelShortcut=hubLevelCard?.querySelector('#dashboardLevelHubShortcut');
 const hubCvOriginal=homeCvTrigger?['data-open-dashboard-view','title','aria-label'].map(key=>[key,homeCvTrigger.getAttribute(key)]):[];
 const hubCvGlyph=homeCvGlyph?.textContent;
 homeCvTrigger?.addEventListener('click',event=>{
@@ -24047,6 +24130,20 @@ homeCvTrigger?.addEventListener('click',event=>{
  if(hubLevelCard.parentElement!==host||dashboardCurrentView!=='home')return;
  event.preventDefault();event.stopPropagation();openCv();
 });
+function applyCompactCvCard(){
+ hubLevelCard.setAttribute('data-compact-cv','');
+ if(levelShortcut&&homeCvTrigger)levelShortcut.before(homeCvTrigger);
+ if(homeCvMeta&&levelShortcut){
+   levelShortcut.after(homeCvMeta);
+   dashboardShowCvMeta(homeCvMeta.dataset.stackedText??homeCvMeta.textContent);
+ }
+ if(homeCvTrigger){
+   homeCvTrigger.removeAttribute('data-open-dashboard-view');
+   homeCvTrigger.setAttribute('title','update creator value');
+   homeCvTrigger.setAttribute('aria-label','update creator value');
+ }
+ if(homeCvGlyph)homeCvGlyph.textContent='✎';
+}
 function showHubLevelCardOnHome(){
  if(!hubLevelCard||dashboardCurrentView!=='home'||hubLevelCard.parentElement===host)return;
  const computed=getComputedStyle(hubLevelCard);
@@ -24055,18 +24152,19 @@ function showHubLevelCardOnHome(){
  }
  hubLevelCard.setAttribute('slot','home-current-cv-card');
  hubLevelCard.hidden=false;
- if(homeCvTrigger){
-   homeCvTrigger.removeAttribute('data-open-dashboard-view');
-   homeCvTrigger.setAttribute('title','update creator value');
-   homeCvTrigger.setAttribute('aria-label','update creator value');
- }
- if(homeCvGlyph)homeCvGlyph.textContent='✎';
+ applyCompactCvCard();
  host.append(hubLevelCard);
 }
 function returnHubLevelCard(){
  if(!hubLevelCard||![host,document.getElementById('cvPrimaryLevelSlot')].includes(hubLevelCard.parentElement))return;
  hubLevelPosition.after(hubLevelCard);
  hubLevelCard.removeAttribute('slot');
+ hubLevelCard.removeAttribute('data-compact-cv');
+ if(levelShortcut&&homeCvTrigger)homeCvTrigger.before(levelShortcut);
+ if(homeCvMeta&&homeCvTrigger){
+   homeCvTrigger.append(homeCvMeta);
+   dashboardShowCvMeta(homeCvMeta.dataset.stackedText??homeCvMeta.textContent);
+ }
  if(homeCvTrigger)for(const [key,value] of hubCvOriginal){
    if(value===null)homeCvTrigger.removeAttribute(key);else homeCvTrigger.setAttribute(key,value);
  }
@@ -24281,7 +24379,7 @@ function queueRender(){if(renderQueued)return;renderQueued=true;requestAnimation
 const priorRefresh=dashboardRefresh;
 dashboardRefresh=function(){const result=priorRefresh.apply(this,arguments);queueRender();return result};
 const priorShow=dashboardShowView;
-dashboardShowView=function(){const previousView=dashboardCurrentView,previousScroll=window.scrollY,previousHistory=pbDashboardHistory.at(-1);homeReturnLists();returnHubLevelCard();const result=priorShow.apply(this,arguments);if(dashboardCurrentView==='cv'){document.getElementById('cvPrimaryLevelSlot')?.append(hubLevelCard);if(previousView!=='cv')cvSelectHubTab('update');}const addedHistory=pbDashboardHistory.at(-1);if(addedHistory&&addedHistory!==previousHistory&&addedHistory.view===previousView)addedHistory.scrollY=previousScroll;document.body.classList.toggle('buzzing-home-active',dashboardCurrentView==='home');if(dashboardCurrentView==='home')queueRender();return result};
+dashboardShowView=function(){const previousView=dashboardCurrentView,previousScroll=window.scrollY,previousHistory=pbDashboardHistory.at(-1);homeReturnLists();returnHubLevelCard();const result=priorShow.apply(this,arguments);if(dashboardCurrentView==='cv'){if(hubLevelCard){document.getElementById('cvPrimaryLevelSlot')?.append(hubLevelCard);applyCompactCvCard();}if(previousView!=='cv')cvSelectHubTab('overview');}const addedHistory=pbDashboardHistory.at(-1);if(addedHistory&&addedHistory!==previousHistory&&addedHistory.view===previousView)addedHistory.scrollY=previousScroll;document.body.classList.toggle('buzzing-home-active',dashboardCurrentView==='home');if(dashboardCurrentView==='home')queueRender();return result};
 // Keep existing listeners on the four retained bottom buttons; events replaces the menu slot.
 const nav=document.getElementById('dashboardBottomNav');
 if(nav){
@@ -24492,6 +24590,11 @@ body.dashboard-shell .buzzing-source-lists #pbBotsView #pbAllBots.pb-bots-fullsc
 #cvPanel .cv-direct-entry #cvDate{width:100%!important;max-width:9rem!important;min-width:0!important;box-sizing:border-box;font-size:16px}
 #cvPanel .cv-direct-entry :is(#cvType,#cvBot,#cvTotal){min-height:40px}
 #cvPrimaryLevelSlot:not(:empty){margin:0 0 8px!important}
+#cvPanel .cv-month-nav[hidden]{display:none!important}
+#cvPanel .cv-month-context{display:block;color:#d4bece;font-size:12px;line-height:1.35;margin:6px 2px 0}
+#cvPanel .cv-month-context:empty{display:none}
+#cvPanel .cv-tab-heading{color:#e1cde0;font-size:16px;font-weight:650;margin:0 0 8px}
+
 
 :root{--pb-home:#bb72a3;--pb-events:#6b50b7;--pb-characters:#7645a4;--pb-value:#b586db;--pb-popularity:#b65c4e;--pb-status:#3b387f;--pb-analytics:#4d3e80;--pb-charts:#e39d50;--pb-history:#69737e;--pb-web:#79497d;--pb-web-ink:#b48eb8;--pb-freeze:#69737e;--pb-partial:#4c7eaf;--pb-ban:#3b387f;}
 [data-dashboard-view="home"]{--pb-hub:var(--pb-home)}
