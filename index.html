@@ -24648,6 +24648,25 @@ body.dashboard-shell .pb-row-tools button,body.dashboard-shell .pb-bot-tools but
 .pb-bot-tools select{max-width:100%}
 .pb-integrated-section>#dashboardRankings .rankings-hub-tabs{display:none!important}
 #pbWebHub .pb-web-order button{border:1px solid #655468;background:#28212a;color:#fff;border-radius:7px;min-width:25px;min-height:30px}
+#pbWebHub .pb-web-list-tools{align-items:center;margin:10px 0}
+#pbWebHub .pb-web-list-tools input{flex:1 1 124px;width:auto;min-width:0}
+#pbWebHub .pb-web-list-tools small{flex:1 0 100%;color:#cdbad1}
+#pbWebHub .pb-web-complete-list{min-width:0}
+#pbWebHub .pb-web-complete-list .pb-web-row[hidden]{display:none!important}
+#pbWebHub .pb-web-complete-list .pb-web-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-height:46px;padding:8px 0;border-bottom:1px solid #504253}
+#pbWebHub .pb-web-row>span:first-child{min-width:0;overflow-wrap:anywhere}
+#pbWebHub .pb-web-row .pb-web-order{flex:0 0 auto;align-items:center;justify-content:flex-end;flex-wrap:wrap;max-width:49%}
+#pbWebHub .pb-web-row .pb-web-order button,#pbWebHub .pb-web-dialog button{min-height:36px;padding:4px 8px;font:inherit;font-size:12px}
+#pbWebHub .pb-web-relation{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-top:5px}
+#pbWebHub .pb-web-relation button{color:#edd9ef;text-align:left;overflow-wrap:anywhere;border:1px solid #655468;background:#28212a;border-radius:7px;padding:4px 7px;font:inherit;font-size:12px;min-height:30px}
+#pbWebHub .pb-web-relation small{color:#cdbad1}
+#pbWebHub .pb-web-dialog{box-sizing:border-box;width:min(92vw,440px);max-width:92vw;background:#29222e;color:#f8edf7;border:1px solid #8e6e90;border-radius:13px;padding:16px}
+#pbWebHub .pb-web-dialog::backdrop{background:#121015bd}
+#pbWebHub .pb-web-dialog h3{margin:0 0 10px;font-size:16px}
+#pbWebHub .pb-web-dialog label{display:grid;gap:5px;margin:9px 0;color:#e3cce4;font-size:14px}
+#pbWebHub .pb-web-dialog :is(input,textarea,select){box-sizing:border-box;width:100%;min-width:0;border:1px solid #70586c;background:#211c25;color:#faeef9;border-radius:9px;padding:8px;font:inherit;font-size:16px}
+#pbWebHub .pb-web-dialog textarea{resize:vertical}
+
 [aria-label="tracker navigation"] [data-dashboard-nav="chart"].active{border-color:var(--pb-charts)}
 [aria-label="tracker navigation"] [data-dashboard-nav="analytics"].active{border-color:var(--pb-analytics)}
 [aria-label="tracker navigation"] [data-dashboard-nav="events"].active{border-color:var(--pb-events)}
@@ -25684,7 +25703,7 @@ function pbGraphApplyTrackerDay(day,from){
   const profile=el('button','','open web profile ↗');profile.type='button';profile.onclick=()=>$('dashboardProfileShortcut')?.click();webTools.append(profile);
   const eventLink=el('button','','edit web event ↗');eventLink.type='button';eventLink.onclick=()=>{dashboardShowView('events');eventMode('edit');};webTools.append(eventLink);
   web.append(webTitle,webTools,webBody);$('dashboardMore').before(web);
-  let webMode='characters',manual=false;
+  let webMode='characters';
   const readWeb=()=>{try{return JSON.parse(localStorage.getItem('pb-web-observations-v1:'+EVENTS_PROFILE))||{};}catch(_){return {};}};
   const writeWeb=data=>{try{localStorage.setItem('pb-web-observations-v1:'+EVENTS_PROFILE,JSON.stringify(data));return true;}catch(_){return false;}};
   const eventsForWeb=()=>[...(eventsState.events||[])].sort((a,b)=>String(b.date).localeCompare(String(a.date))||
@@ -25695,59 +25714,168 @@ function pbGraphApplyTrackerDay(day,from){
     if(event.tags?.includes('tagged')||event.tags?.includes('web'))return true;
     return null;
   };
+  let webQuery='';
+  const webAction=(label,fn,name)=>{
+    const b=el('button','',label);b.type='button';b.onclick=fn;
+    if(name)b.setAttribute('aria-label',name);
+    return b;
+  };
+  const webDate=()=>new Date().toLocaleDateString('sv-SE');
+  const webGreeting=(obs,cid)=>Object.prototype.hasOwnProperty.call(obs.greetings||{},cid)?obs.greetings[cid]:null;
+  const webDialog=el('dialog','pb-web-dialog');
+  webDialog.setAttribute('aria-labelledby','pbWebDialogTitle');
+  web.append(webDialog);
+  function webEditor(title,build,save,remove,returnCid){
+    webDialog.replaceChildren();
+    const form=el('form');const heading=el('h3','',title);heading.id='pbWebDialogTitle';
+    const result=el('output');result.setAttribute('aria-live','polite');
+    const actions=el('div','pb-web-tools');
+    const submit=el('button','','save');submit.type='submit';actions.append(submit);
+    if(remove)actions.append(webAction('remove',()=>{
+      if(remove())finish();else result.textContent='could not save on this device';
+    }));
+    actions.append(webAction('cancel',()=>webDialog.close()));
+    const finish=()=>{webDialog.close();webRender();webRestoreRow(returnCid);};
+    form.append(heading);build(form);form.append(actions,result);
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const error=save();
+      if(error)result.textContent=error;else finish();
+    };
+    webDialog.append(form);webDialog.showModal();
+  }
+  function webField(form,name,input){
+    const label=el('label','',name);label.append(input);form.append(label);return input;
+  }
+  function webRestoreRow(cid){
+    const row=[...webBody.querySelectorAll('[data-web-cid]')].find(x=>x.dataset.webCid===cid);
+    if(row&&!row.hidden){row.tabIndex=-1;row.focus({preventScroll:true});row.scrollIntoView({block:'nearest'});}
+  }
+  function webChanges(data,entry){
+    data.changes=[...(data.changes||[]),{date:webDate(),...entry}];
+    return writeWeb(data);
+  }
+  function webPosition(cid,ids){
+    const input=el('input');input.type='number';input.inputMode='numeric';input.min=1;input.max=ids.length;input.required=true;
+    input.value=ids.indexOf(cid)+1;
+    webEditor('web position · '+cvBotName(cid),form=>webField(form,'position (1–'+ids.length+')',input),()=>{
+      const next=[...ids],from=next.indexOf(cid),to=Number(input.value)-1;
+      if(from===to)return;
+      if(!Number.isInteger(to)||to<0||to>=next.length)return 'choose a valid position';
+      next.splice(from,1);next.splice(to,0,cid);
+      if(!webChanges({...readWeb(),order:next,manual:true},{cid,label:'no-edit · position '+(from+1)+' → '+(to+1)}))return 'could not save on this device';
+    },null,cid);
+  }
+  function webPreset(cid){
+    const obs=readWeb(),current=webGreeting(obs,cid);
+    const check=el('select');
+    for(const [value,name] of [['','not checked'],['present','preset greeting present'],['absent','no preset greeting']]){
+      const option=el('option','',name);option.value=value;check.append(option);
+    }
+    check.value=current?.status||'';
+    const area=el('textarea');area.rows=4;area.maxLength=12000;area.value=current?.text||'';
+    webEditor('preset greeting · '+cvBotName(cid),form=>{
+      if(current?.date)form.append(el('small','','last checked · '+current.date));
+      webField(form,'check result',check);webField(form,'greeting text',area);
+    },()=>{
+      const status=check.value,text=area.value.trim();
+      if(text&&status==='absent')return 'clear the text or mark the greeting as present';
+      const data=readWeb(),greetings={...(data.greetings||{})};
+      if(status||text)greetings[cid]={status:status||'present',text,date:webDate()};
+      else delete greetings[cid];
+      const label=status==='absent'?'preset greeting · not present':status||text?'preset greeting · present':'preset greeting check cleared';
+      if(!webChanges({...data,greetings},{cid,label}))return 'could not save on this device';
+    },null,cid);
+  }
+  function webNetwork(cid,ids,index){
+    const original=Number.isInteger(index)?(readWeb().network||[])[index]:null;
+    const target=el('select');
+    const blank=el('option','','select a character');blank.value='';target.append(blank);
+    for(const id of ids.filter(x=>x!==cid)){
+      const opt=el('option','',cvBotName(id));opt.value=id;target.append(opt);
+    }
+    if(original?.targetCid&&!ids.includes(original.targetCid)){
+      const opt=el('option','',cvBotName(original.targetCid));opt.value=original.targetCid;target.append(opt);
+    }
+    target.value=original?.targetCid||'';
+    const note=el('input');note.type='text';note.maxLength=120;note.value=original?.text||'';
+    webEditor('similar characters · '+cvBotName(cid),form=>{
+      webField(form,'similar character',target);webField(form,'observation (optional)',note);
+    },()=>{
+      const data=readWeb(),list=[...(data.network||[])],targetCid=target.value,text=note.value.trim();
+      if(!targetCid&&!text)return 'choose a character or add a note';
+      if(targetCid===cid||list.some((item,i)=>i!==index&&item.cid===cid&&item.targetCid===targetCid&&targetCid))return 'this character is already linked';
+      const entry={...original,cid,text,date:original?.date||webDate()};
+      if(targetCid)entry.targetCid=targetCid;else delete entry.targetCid;
+      if(original)list[index]=entry;else list.push(entry);
+      if(!writeWeb({...data,network:list}))return 'could not save on this device';
+    },original?()=>{
+      const data=readWeb(),list=[...(data.network||[])];list.splice(index,1);
+      return writeWeb({...data,network:list});
+    }:null,cid);
+  }
+  function webFilterRows(input,rows,counter){
+    const query=input.value.trim().toLocaleLowerCase();
+    let shown=0;for(const row of rows.children){row.hidden=!!query&&!row.dataset.search?.includes(query);if(!row.hidden)shown++;}
+    counter.textContent=shown+' / '+rows.childElementCount+' characters';
+  }
   function webRender(){
     if(web.hidden)return;
     const obs=readWeb(),observations=eventsForWeb(),lastChange=new Map(),latestWeb=new Map();
+    const manual=obs.manual??Array.isArray(obs.order);
     for(const event of observations){
       const ids=dashboardEventTags(event);if(!event.cid)continue;
       const cid=String(event.cid),status=webStatus(event);
       if(status!==null&&!latestWeb.has(cid))latestWeb.set(cid,status);
-      if(!lastChange.has(cid)&&ids.some(t=>['edit','avatar'].includes(t)))lastChange.set(cid,event.date);
+      if(!lastChange.has(cid)&&ids.some(t=>['edit','avatar'].includes(t)))lastChange.set(cid,{date:event.date,stamp:event.updatedAt||event.createdAt||''});
     }
     const webTags=new Set([...latestWeb].filter(([,on])=>on).map(([cid])=>cid));
     webBody.replaceChildren();
     if(webMode==='history'){
-      for(const item of observations){
-        const status=webStatus(item);
-        if(!item.cid||status===null)continue;
-        const label=status?'web on':'web off';
-        cvUpgradeRow(webBody,item.date+' · '+cvBotName(item.cid),label+(item.note?' · '+item.note:''));
-      }
-      if(!webBody.childElementCount)cvUpgradeRow(webBody,'no web events saved','—');
-      return;
-    }
-    if(webMode==='network'){
-      const note=el('input');note.type='text';note.maxLength=120;note.placeholder='similar character or note';note.setAttribute('aria-label','similar character or note');
-      const bot=el('select');bot.setAttribute('aria-label','character with similar suggestion');
-      for(const [cid] of state.meta) {const option=el('option','',cvBotName(cid));option.value=cid;bot.append(option);}
-      const save=el('button','','save observation');save.type='button';
-      save.onclick=()=>{const text=note.value.trim();if(!text||!bot.value)return;
-        const data=readWeb(),date=new Date().toLocaleDateString('sv-SE');
-        if(writeWeb({...data,network:[...(data.network||[]),{cid:bot.value,text,date}]}))webRender();};
-      const controls=el('div','pb-web-tools');controls.append(bot,note,save);webBody.append(controls);
-      for(const item of [...(obs.network||[])].reverse())cvUpgradeRow(webBody,item.date+' · '+cvBotName(item.cid),item.text);
-      if(!obs.network?.length)cvUpgradeRow(webBody,'similar characters','no observations saved');
+      const history=observations.filter(item=>item.cid&&webStatus(item)!==null).map(item=>({
+        date:item.date,cid:item.cid,label:(webStatus(item)?'web on':'web off')+(item.note?' · '+item.note:'')
+      }));
+      history.push(...[...(obs.changes||[])].reverse());
+      history.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+      for(const item of history)cvUpgradeRow(webBody,item.date+' · '+cvBotName(item.cid),item.label);
+      if(!history.length)cvUpgradeRow(webBody,'no web events saved','—');
       return;
     }
     if(webMode==='subscribed'){
       cvUpgradeRow(webBody,'web subscribed observations','record separately from the app feed');
     }
     const ids=[...state.meta.keys()].map(String);
-    ids.sort((a,b)=>String(lastChange.get(b)||'').localeCompare(String(lastChange.get(a)||''))||String(cvBotName(a)).localeCompare(String(cvBotName(b))));
+    ids.sort((a,b)=>String(lastChange.get(b)?.date||'').localeCompare(String(lastChange.get(a)?.date||''))||
+      String(lastChange.get(b)?.stamp||'').localeCompare(String(lastChange.get(a)?.stamp||''))||
+      String(cvBotName(a)).localeCompare(String(cvBotName(b))));
     if(manual&&Array.isArray(obs.order)){
       const rank=new Map(obs.order.map((cid,i)=>[cid,i]));
       ids.sort((a,b)=>(rank.get(a)??ids.length)-(rank.get(b)??ids.length));
     }
-    if(webMode==='characters'){
-      const swap=el('button','','order: '+(manual?'manual · no edit':'latest edit / avatar'));swap.type='button';
-      swap.onclick=()=>{manual=!manual;webRender();};webBody.append(swap);
+    const isFullList=webMode==='characters'||webMode==='network';
+    let rows=webBody,search,counter;
+    if(isFullList){
+      const toolbar=el('div','pb-web-tools pb-web-list-tools');
+      search=el('input');search.type='search';search.placeholder='search character';search.value=webQuery;
+      search.setAttribute('aria-label','search web characters');
+      counter=el('small');counter.setAttribute('aria-live','polite');
+      const swap=webAction(manual?'order: manual · no edit':'order: latest edit / avatar',()=>{
+        if(writeWeb({...readWeb(),manual:!manual}))webRender();
+        else counter.textContent='could not save on this device';
+      },'web order: '+(manual?'manual · no edit':'latest edit / avatar'));
+      toolbar.append(search,swap,counter);webBody.append(toolbar);
+      rows=el('div','pb-web-complete-list');webBody.append(rows);
+      search.oninput=()=>{webQuery=search.value;webFilterRows(search,rows,counter);};
     }
     const selected=webMode==='links'?ids.filter(cid=>webTags.has(cid)):ids;
     for(const cid of selected){
       const row=el('div','pb-web-row'),meta=state.meta.get(cid);
       const label=el('span','',cvBotName(cid));
       if(webTags.has(cid))label.append(el('small','pb-web-filter',' · web'));
-      if(lastChange.has(cid)&&webMode==='characters')label.append(el('small','', ' · '+lastChange.get(cid)));
+      if(isFullList){
+        row.dataset.webCid=cid;row.dataset.search=(cvBotName(cid)+' '+cid).toLocaleLowerCase();
+        if(lastChange.has(cid))label.append(el('small','', ' · '+lastChange.get(cid).date));
+      }
       const action=el('span','pb-web-order');
       if(webMode==='subscribed'){
         const check=document.createElement('input');check.type='checkbox';check.checked=(obs.subscribed||[]).includes(cid);
@@ -25755,20 +25883,31 @@ function pbGraphApplyTrackerDay(day,from){
           const next=readWeb(),list=new Set(next.subscribed||[]);if(check.checked)list.add(cid);else list.delete(cid);next.subscribed=[...list];
           if(!writeWeb(next))check.checked=!check.checked;
         };action.append(check);
-      }else if(webMode==='characters'&&manual){
-        for(const [offset,label] of [[-1,'↑'],[1,'↓']]){
-          const button=el('button','',label);button.type='button';button.setAttribute('aria-label',(offset<0?'move up ':'move down ')+cvBotName(cid));
-          const from=ids.indexOf(cid);button.disabled=from+offset<0||from+offset>=ids.length;
-          button.onclick=()=>{const order=[...ids];[order[from],order[from+offset]]=[order[from+offset],order[from]];if(writeWeb({...readWeb(),order}))webRender();};action.append(button);
+      }else if(webMode==='network'){
+        const links=(obs.network||[]).map((item,i)=>({item,i})).filter(({item})=>String(item.cid)===cid);
+        for(const {item,i} of links){
+          const caption=(item.targetCid?cvBotName(item.targetCid):'observation')+(item.text?' · '+item.text:'');
+          const edit=webAction(caption,()=>webNetwork(cid,ids,i),'edit link or observation: '+caption);
+          const line=el('span','pb-web-relation');line.append(edit);if(item.date)line.append(el('small','',item.date));
+          label.append(line);
         }
+        action.append(webAction('+ link',()=>webNetwork(cid,ids),'link character: '+cvBotName(cid)));
+        if(manual)action.append(webAction('#'+(ids.indexOf(cid)+1),()=>webPosition(cid,ids),'change web position for '+cvBotName(cid)));
       }else{
         const raw=meta?.url||'';
         try{const u=new URL(raw);if(u.protocol==='https:'&&(u.hostname==='www.polybuzz.ai'||u.hostname==='polybuzz.ai')){
           const a=el('a','','open ↗');a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';action.append(a);
         }}catch(_){}
       }
-      row.append(label,action);webBody.append(row);
+      if(webMode==='characters'){
+        const saved=webGreeting(obs,cid);
+        const text=saved?.status==='present'?'preset ✓':saved?.status==='absent'?'no preset':'check greeting';
+        action.append(webAction(text,()=>webPreset(cid),'preset greeting check: '+cvBotName(cid)));
+        if(manual)action.append(webAction('#'+(ids.indexOf(cid)+1),()=>webPosition(cid,ids),'change web position for '+cvBotName(cid)));
+      }
+      row.append(label,action);rows.append(row);
     }
+    if(isFullList)webFilterRows(search,rows,counter);
     if(!selected.length)cvUpgradeRow(webBody,'no matching saved characters','—');
   }
   addTabs(web,webBody,[['characters','characters'],['subscribed','subscribed'],['links','share links'],['network','network'],['history','history']],key=>{webMode=key;webRender();},'pb-rank-tabs')('characters');
