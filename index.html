@@ -24297,7 +24297,7 @@ root.addEventListener('load',e=>{if(e.target.tagName==='IMG')syncPage(activePage
 root.addEventListener('keydown',e=>{if(!e.target.closest('.page-tab')||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();selectPage(e.key==='Home'?0:e.key==='End'?4:(activePage+(e.key==='ArrowRight'?1:-1)+5)%5);$$('.page-tab')[activePage].focus()});
 function avatar(cid,cls=''){
  const m=state.meta.get(String(cid))||{},b=state.bots.find(b=>String(b.cid)===String(cid))||{};
- const src=[m.avatar_url,m.avatarUrl,m.image_url,m.imageUrl,m.avatar,m.image,m.thumbnail,b.avatar_url,b.avatarUrl,b.imageUrl].find(v=>typeof v==='string'&&/^(https?:\/\/|data:image\/)/i.test(v));
+ const src=[m.avatar_url,m.avatarUrl,m.image_url,m.imageUrl,m.avatar,m.image,m.thumbnail,b.avatar_url,b.avatarUrl,b.imageUrl].find(v=>typeof v==='string'&&(/^(https?:\/\/|data:image\/)/i.test(v)||/^\.\/avatars\/[a-z\d_-]+\.(?:webp|svg)$/i.test(v)));
  const name=m.name||b.name||cid;
  return src?'<img class="'+esc(cls)+'" src="'+esc(src)+'" alt="'+esc(name)+'" loading="lazy">':'<span class="avatar-initial" aria-label="'+esc(name)+'">'+esc(String(name).slice(0,1).toUpperCase())+'</span>';
 }
