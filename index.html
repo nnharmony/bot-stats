@@ -24216,44 +24216,56 @@ function homeMountList(){
  if(dashboardCurrentView!=='home' || activePage!==2){homeReturnLists();return;}
  const kinds={'new&hot':'new',popular:'hot',leaderboard:'leader',breakout:'breakouts'};
  const kind=kinds[rankingTab]||rankingTab;
+ const growth=$('#buzzingTopGrowth'), outlet=$('#rankings .original-list-outlet');
+ if(kind==='top bots'){
+  if(homeListKind!=='top bots'){homeReturnLists();homeListKind=kind;}
+  outlet.hidden=true;growth.hidden=false;homeRenderTopGrowth(growth);
+  return;
+ }
+ growth.hidden=true;outlet.hidden=false;
  if(homeListKind!==kind){
   homeReturnLists();
-  const nodes=kind==='top bots'
-   ? [document.getElementById('pbBotsView')]
-   : kind==='top slots'?[document.getElementById('pbBotsTopSlots')]:[document.getElementById('dashboardRankings')];
-  for(const el of nodes.filter(Boolean)){
+  const el=document.getElementById(kind==='top slots'?'pbBotsTopSlots':'dashboardRankings');
+  if(el){
    homeRememberList(el);homeListOrigins.get(el).hidden=el.hidden;
    homeListPortal.append(el);el.hidden=false;el.dataset.buzzingList=kind;
    if(el.tagName==='DETAILS')el.open=true;
   }
-  if(kind==='top bots'){
-    const list=document.getElementById('pbAllBots'),stats=document.querySelector('#pbBotsView > .pb-bots-intro');
-    for(const node of [list,stats].filter(Boolean)){
-      if(!homeListOrigins.has(node))homeListOrigins.set(node,{marker:null,hidden:node.hidden,open:node.open});
-      node.hidden=false;
-    }
-    list.open=true;
-  }
   homeListKind=kind;
  }
- if(kind==='top bots')pbRenderBots();
- else if(kind==='top slots')pbRenderSlots();
+ if(kind==='top slots')pbRenderSlots();
  else{rankingsConfig.tab=kind;document.getElementById('dashboardRankings').hidden=false;rankingsRenderHub();}
+}
+const homeGrowthStyle=document.createElement('style');
+homeGrowthStyle.textContent=`
+#rankings .original-list-outlet[hidden],#buzzingTopGrowth[hidden]{display:none!important}
+#buzzingTopGrowth{border:1px solid var(--hairline,#4b414e);border-radius:14px;background:var(--card-soft,#272328);padding:11px 12px}
+#buzzingTopGrowth .top-growth-heading{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+#buzzingTopGrowth .top-growth-heading span{font-size:11px;color:var(--secondary,#cbb9cc)}
+#buzzingTopGrowth ol{margin:6px 0 0;padding:0;list-style:none}
+#buzzingTopGrowth li{display:grid;grid-template-columns:1.55em minmax(0,1fr) max-content;gap:8px;padding:9px 0;border-top:1px solid var(--hairline,#4b414e);align-items:baseline;font-variant-numeric:tabular-nums}
+#buzzingTopGrowth .top-growth-rank{color:var(--secondary,#cbb9cc);font-size:12px}
+#buzzingTopGrowth .top-growth-name{min-width:0;overflow-wrap:anywhere}
+#buzzingTopGrowth .top-growth-name small{display:block;color:var(--secondary,#cbb9cc);line-height:1.45}
+#buzzingTopGrowth .top-growth-change{color:var(--accent,#ddadd3);white-space:nowrap}
+`;
+root.append(homeGrowthStyle);
+function homeRenderTopGrowth(target){
+ const to=getLatestEntry()?.date,baseline=pbPortfolioDates().filter(day=>day<to).at(-1);
+ const rows=baseline&&to?pbPortfolioRows({baseline,to})
+  .filter(bot=>Number.isFinite(bot.growth)&&bot.growth>0)
+  .sort((a,b)=>b.growth-a.growth||b.messages-a.messages||a.name.localeCompare(b.name)):[];
+ const label=baseline&&to?shortGraphDate(baseline)+' → '+shortGraphDate(to):'';
+ const markup='<div class="top-growth-heading"><strong>message growth</strong><span>'+esc(label)+'</span></div>'+
+ (rows.length?'<ol role="list">'+rows.map((bot,index)=>'<li><span class="top-growth-rank" aria-label="rank '+(index+1)+'">'+(index+1)+'</span><div class="top-growth-name"><strong>'+esc(bot.name)+'</strong><small>'+num(bot.messages)+' messages'+(Number.isFinite(bot.collectors)?' · '+num(bot.collectors)+' collectors':'')+'</small></div><strong class="top-growth-change" aria-label="message growth '+esc(signed(bot.growth))+'">'+esc(signed(bot.growth))+'</strong></li>').join('')+'</ol>':
+ '<p class="empty-copy">'+(label?'No positive growth in the latest comparable readings.':'Daily growth will appear after two updates.')+'</p>');
+ if(target._lastMarkup!==markup){target._lastMarkup=markup;target.innerHTML=markup;}
 }
 new MutationObserver(()=>{
  if(homeListMeasurePending)return;
  homeListMeasurePending=true;requestAnimationFrame(()=>{homeListMeasurePending=false;if(dashboardCurrentView==='home'&&activePage===2)syncPage(activePage,{mount:false});});
 }).observe(homeListPortal,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['hidden','open','class']});
 homeListPortal.addEventListener('load',()=>{if(dashboardCurrentView==='home'&&activePage===2)syncPage(activePage,{mount:false});},true);
-// Legacy sort/search listeners refresh the enhanced rows only in the bots hub.
-// Keep that same enhancement active while the original component is on home.
-for(const [id,event] of [['sort','change'],['tableDisplayMode','change'],['search','input']]){
- document.getElementById(id)?.addEventListener(event,()=>{
-  if(dashboardCurrentView==='home'&&activePage===2&&homeListKind==='top bots')pbRenderBots();
- });
-}
-
-
 function syncPage(i,{mount=true}={}){
  activePage=Math.max(0,Math.min(4,i));
  $$('.page-tab').forEach((tab,k)=>{tab.setAttribute('aria-selected',String(k===activePage));tab.tabIndex=k===activePage?0:-1});
@@ -24374,7 +24386,7 @@ function rankingRows(){
  const categories=['top slots','top bots','new&hot','popular','leaderboard','breakout'];
  const section=$('#rankings');
  if(!section.querySelector('slot[name="home-ranked-content"]')){
-  section.innerHTML='<div class="kicker">the rankings edition</div><h2 class="secondary-intro">who\'s making moves?</h2><div class="ranking-picker" role="tablist" aria-label="ranking categories">'+categories.map(label=>'<button role="tab" type="button" data-home-ranking="'+label+'" aria-selected="'+(label===rankingTab)+'">'+esc(label)+'</button>').join('')+'</div><div class="original-list-outlet"><slot name="home-ranked-content"></slot></div>';
+  section.innerHTML='<div class="kicker">the rankings edition</div><h2 class="secondary-intro">who\'s making moves?</h2><div class="ranking-picker" role="tablist" aria-label="ranking categories">'+categories.map(label=>'<button role="tab" type="button" data-home-ranking="'+label+'" aria-selected="'+(label===rankingTab)+'">'+esc(label)+'</button>').join('')+'</div><div class="original-list-outlet"><slot name="home-ranked-content"></slot></div><section id="buzzingTopGrowth" aria-label="Top Bots by daily message growth" hidden></section>';
  }
  section.querySelectorAll('[data-home-ranking]').forEach(button=>button.setAttribute('aria-selected',String(button.dataset.homeRanking===rankingTab)));
 }
