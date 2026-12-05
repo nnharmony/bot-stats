@@ -7043,6 +7043,10 @@ body.dashboard-shell .pb-slot-thumb-picture img{
   position:absolute!important;inset:0!important;width:100%!important;height:100%!important;
   object-fit:cover!important;object-position:center 30%!important;
 }
+body.dashboard-shell [data-buzzing-list="top slots"] .pb-slot-thumb-picture[style]{
+  background-image:var(--pb-slot-photo)!important;
+  background-size:cover!important;background-position:center 30%!important;
+}
 body.dashboard-shell .pb-slot-thumb-picture::after{
   content:"";position:absolute!important;inset:40% 0 0!important;z-index:1;
   pointer-events:none; background:linear-gradient(180deg,transparent,rgba(19,12,26,.84));
@@ -22141,8 +22145,8 @@ function pbSlotAwardsClick(event){
 }
 
 function pbSlotAvatar(cid){const m=state.meta.get(cid)||{};
- const url=[m.avatar_url,m.avatarUrl,m.image_url,m.imageUrl,m.avatar,m.image,m.thumbnail].find(x=>typeof x==='string'&&(/^(https?:\/\/|data:image\/)/i).test(x));
- return url?`<img src="${archiveEscape(url)}" loading="lazy" alt="">`:'';
+ const url=[m.avatar_url,m.avatarUrl,m.image_url,m.imageUrl,m.avatar,m.image,m.thumbnail].find(x=>typeof x==='string'&&(/^(https?:\/\/|data:image\/)/i.test(x)||/^\.\/avatars\/[a-z\d_-]+\.(?:webp|svg)$/i.test(x)));
+ return url||'';
 }
 function pbRenderSlots(){
  topSlotsLoadLocal();const dates=topSlotsSavedDates(),sel=document.getElementById('pbSlotsDate');if(!sel)return;
@@ -22153,8 +22157,10 @@ function pbRenderSlots(){
  const performance=pbPerformanceTags();
  const allAwards=pbAllSlotAwards(performance);
  const label=document.getElementById('pbTopSlotsDateLabel');if(label)label.textContent=dates.includes(date)?shortGraphDate(date):'not saved';
- document.querySelectorAll('[data-pb-slot-view]').forEach(b=>{const active=b.dataset.pbSlotView===pbPortfolioUi.slotView;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))});
- const thumbs=pbPortfolioUi.slotView==='thumb';box.classList.toggle('pb-slot-grid',thumbs);
+ const inBuzzing=!!box.closest('[data-buzzing-list="top slots"]');
+ const slotView=inBuzzing?(pbPortfolioUi.buzzSlotView||'thumb'):pbPortfolioUi.slotView;
+ document.querySelectorAll('[data-pb-slot-view]').forEach(b=>{const active=b.dataset.pbSlotView===slotView;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))});
+ const thumbs=slotView==='thumb';box.classList.toggle('pb-slot-grid',thumbs);
  box.innerHTML=slots.length?slots.map((cid,i)=>{
   const name=state.meta.get(cid)?.name||cid,growth=topSlotsGrowthForDate(date,cid),move=topSlotsMovement(date,cid,i);
   const messages=topSlotsMessagesForDate(date,cid),collectors=pbSlotCollectorsForDate(date,cid);
@@ -22167,9 +22173,10 @@ function pbRenderSlots(){
   // Unchanged position: show nothing, not a dash.
   const movement=(move?.label && move.label!=='—')?move.label:'';
   const listDetails=[Number.isFinite(collectors)?fmt.format(collectors)+' collectors':'— collectors',messageLabel,movement].filter(Boolean).join(' · ');
+  const portrait=inBuzzing&&thumbs?pbSlotAvatar(cid):'';
   return thumbs?`<div class="pb-slot-thumb">
-    <div class="pb-slot-thumb-picture">
-      <img src="${pbTopSlotsOriginalCard}" alt="" loading="lazy">
+    <div class="pb-slot-thumb-picture"${portrait?` style="--pb-slot-photo:url('${archiveEscape(encodeURI(portrait).replaceAll("'",'%27'))}'),url('${pbTopSlotsOriginalCard}')"` : ''}>
+      ${portrait?'':`<img src="${pbTopSlotsOriginalCard}" alt="" loading="lazy">`}
       <b class="pb-thumb-rank">#${i+1}</b>
       ${movement?`<span class="pb-thumb-move">${archiveEscape(movement)}</span>`:''}
       <div class="pb-thumb-name-group">
@@ -22298,7 +22305,11 @@ function pbInitUpgrade(){
   pbRenderBots();
  })}
  document.getElementById('pbSlotsDate')?.addEventListener('change',e=>{pbPortfolioUi.slotDate=e.target.value;pbRenderSlots()});
- document.querySelectorAll('[data-pb-slot-view]').forEach(b=>b.addEventListener('click',()=>{pbPortfolioUi.slotView=b.dataset.pbSlotView;pbRenderSlots()}));
+ document.querySelectorAll('[data-pb-slot-view]').forEach(b=>b.addEventListener('click',()=>{
+   if(b.closest('[data-buzzing-list="top slots"]'))pbPortfolioUi.buzzSlotView=b.dataset.pbSlotView;
+   else pbPortfolioUi.slotView=b.dataset.pbSlotView;
+   pbRenderSlots()
+ }));
  document.getElementById('pbSlotsList')?.addEventListener('click',pbSlotAwardsClick);
  document.getElementById('rows')?.addEventListener('click',event=>{
   if(event.target.closest('.pb-slot-awards-button'))pbSlotAwardsClick(event);
