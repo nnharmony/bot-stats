@@ -24171,6 +24171,13 @@ body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlaceme
   color:#e1cde0!important;font-size:clamp(11px,3.2vw,13px)!important;
   line-height:1.32!important;white-space:nowrap!important;text-align:left;
 }
+body.pb-shared-tracker-chrome :is(.dashboard-header,.pb-sticky-links,.pb-links-spacer,#dashboardBottomNav){display:none!important}
+/* Keep the original Home content inset, including when Safari evaluates the shadow root. */
+#pbSharedTrackerChrome{width:min(398px,calc(100% - 4px));min-width:0;margin-inline:auto}
+body.buzzing-home-active #pbSharedTrackerChrome{width:min(398px,calc(100% - 32px))}
+@media(max-width:430px){
+ body:not(.buzzing-home-active) #pbSharedTrackerChrome{width:min(398px,calc(100% - 8px))}
+}
 #buzzingLegacyHome[hidden]{display:none!important} #buzzingHomeHost{display:block;width:100%;min-width:0}
 </style><script id="buzzing-home-integration">
 (()=>{'use strict';
@@ -24184,7 +24191,48 @@ while(oldHome.firstChild)legacy.append(oldHome.firstChild);
 oldHome.append(legacy);
 const host=document.createElement('div');host.id='buzzingHomeHost';host.lang='en';oldHome.prepend(host);
 const root=host.attachShadow({mode:'open'});root.innerHTML='<style>'+HOME_STYLE+'</style>'+HOME_SHELL;
-const $=selector=>root.querySelector(selector), $$=selector=>[...root.querySelectorAll(selector)];
+const sharedChrome=document.createElement('div');sharedChrome.id='pbSharedTrackerChrome';oldHome.before(sharedChrome);
+const chromeRoot=sharedChrome.attachShadow({mode:'open'});
+const chromeStyle=document.createElement('style');chromeStyle.textContent=HOME_STYLE+`
+:host{background:transparent}
+.shared-chrome-top{width:min(100%,430px);margin:0 auto;padding-top:16px}
+.quick-links{margin-bottom:19px}
+.profile{padding:0 2px 12px}
+.profile-main{gap:25px;min-height:77px;padding:2px 3px;padding-inline-start:19px}
+.profile-avatar{width:clamp(58px,19vw,72px);height:clamp(58px,19vw,72px)}
+.identity{flex:1;min-width:0}
+.identity-top{gap:4px}
+.identity-top h1{font-size:clamp(23px,7vw,32px);line-height:1.15;overflow-wrap:anywhere;letter-spacing:-.02em}
+.uid-copy{font-size:12px;line-height:1.4;color:var(--secondary);margin-bottom:4px;max-width:100%;text-align:left;overflow-wrap:anywhere;white-space:normal}
+.shared-profile-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;align-items:start;margin-top:12px}
+.shared-profile-stat{min-height:44px;min-width:0;display:grid;grid-template-rows:24px auto;align-content:center;justify-items:center;align-items:center;padding:2px 0;gap:3px;text-align:center;line-height:1.15}
+.shared-profile-stat strong,.shared-profile-stat .level-fallback{font-size:17px;color:var(--ink);font-weight:600;line-height:1}
+.shared-characters-count{display:inline-flex;align-items:center;gap:5px}
+.shared-characters-count .shared-characters-crown{display:block;width:14px;height:14px;max-height:none;object-fit:contain}
+.shared-profile-stat small{font-size:11px;color:var(--secondary);white-space:nowrap}
+.shared-profile-stat .profile-level-badge{display:grid;place-items:center;min-height:24px}
+.shared-profile-stat img{width:53px;height:auto;max-height:23px;object-fit:contain}
+.subscriber-stat{position:relative;display:grid}
+.subscriber-meter{position:absolute;inset-block-start:-31px;inset-inline:2px;height:44px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(88px,calc(100% - 4px));margin-inline:auto;z-index:1}
+.subscriber-dots{position:absolute;inset:0;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));place-items:center;pointer-events:none}
+.subscriber-dots span{width:4px;height:4px;border-radius:50%;background:#c9accd;opacity:.38}
+.subscriber-dots .filled{opacity:1}
+.subscriber-meter .subscriber-step{position:relative;min-width:0;border:0;padding:0;border-radius:4px;background:transparent;touch-action:manipulation}
+.subscriber-step:focus-visible{outline:2px solid #c9accd;outline-offset:-2px}
+.bottom-nav{box-sizing:border-box}
+:host-context(body.cv-wheel-open) .bottom-nav,:host-context(body.pb-bots-screen-active) .bottom-nav{display:none!important}
+`;
+const homeSpacing=document.createElement('style');
+homeSpacing.textContent='.phone{padding-top:0}.edition-line{gap:7px;flex-wrap:wrap}.shared-last-update{margin-left:auto;white-space:nowrap}';
+root.append(homeSpacing);
+const chromeTop=document.createElement('div');chromeTop.className='shared-chrome-top';
+const navSlot=document.createElement('slot');navSlot.name='shared-hub-nav';
+chromeTop.append(root.querySelector('.quick-links'),root.querySelector('.profile'),navSlot);
+const sharedBottom=root.querySelector('.bottom-nav');
+chromeRoot.append(chromeStyle,root.querySelector('svg').cloneNode(true),chromeTop,sharedBottom);
+document.body.classList.add('pb-shared-tracker-chrome');
+const $=selector=>root.querySelector(selector)||chromeRoot.querySelector(selector),
+ $$=selector=>[...root.querySelectorAll(selector),...chromeRoot.querySelectorAll(selector)];
 // Reuse the live CV Hub card: same element, current art, markup, data and actions.
 const hubLevelCard=document.getElementById('pbLevelPlacement');
 const hubLevelPosition=document.createComment('current creator value hub card position');
@@ -24426,9 +24474,39 @@ function links(){
 }
 function profile(value){
  const meta=dashboardGetProfileMeta(),name=meta.username||'Naila';
- $('.profile').innerHTML='<div class="profile-meta"><button class="uid-copy" data-proxy="dashboardCopyUid" aria-label="copy uid">'+esc((meta.uid?'uid: '+meta.uid:'uid —'))+icon('copy')+'</button><time>'+esc(document.getElementById('updated')?.textContent||'')+'</time></div><div class="profile-main"><button class="profile-avatar" data-proxy="dashboardAvatarButton" aria-label="edit profile picture">'+(meta.avatarDataUrl?'<img src="'+esc(meta.avatarDataUrl)+'" alt="profile avatar">':'<span class="avatar-initial">'+esc(name.slice(0,1))+'</span>')+'</button><div class="identity"><div class="identity-top"><h1>'+esc(name)+'</h1><button class="edit-profile" data-proxy="dashboardEditProfile" aria-label="edit profile">'+icon('edit')+'</button><button class="profile-level" data-action="cv" aria-label="open creator level hub">'+badge(value)+'</button></div><div class="profile-stats"><a href="#bots" data-action="bots">characters <strong>'+esc(state.bots.length?num(state.bots.length):'—')+'</strong></a><span class="divider" aria-hidden="true"></span><a href="#subscribers" data-action="subscribers">subscribers <strong>'+num(dashboardCurrentSubscribers())+'</strong></a></div></div></div>';
+ const count=dashboardCurrentSubscribers(),subscribers=num(count),characters=state.bots.length?num(state.bots.length):'—';
+ const goal=Number(analyticsState?.settings?.subscriberGoal);
+ const hasGoal=Number.isFinite(count)&&Number.isFinite(goal)&&goal>0;
+ const start=hasGoal?pbSubscriberGoalRangeStart(goal):0;
+ const progress=hasGoal?Math.max(0,Math.min(1,(count-start)/Math.max(1,goal-start))):0;
+ const dotCount=Math.round(progress*12);
+ const dots=Array.from({length:12},(_,i)=>i<dotCount?'<span class="filled"></span>':'<span></span>').join('');
+ const meter=hasGoal?' role="progressbar" aria-label="subscriber goal progress" aria-valuenow="'+Math.round(progress*100)+'" aria-valuetext="'+count+' subscribers; goal '+goal+'"':' aria-hidden="true"';
+ const crownSrc=document.querySelector('.dashboard-identity-characters .dashboard-identity-crown')?.getAttribute('src');
+ const characterCrown=crownSrc?'<img class="shared-characters-crown" src="'+esc(crownSrc)+'" alt="">':'';
+ const initials='<span class="avatar-initial">'+esc(name.slice(0,1))+'</span>';
+ const portrait=meta.avatarDataUrl?'<img src="'+esc(meta.avatarDataUrl)+'" alt="profile avatar">':initials;
+ $('.profile').innerHTML=
+  '<div class="profile-main"><button class="profile-avatar" type="button" data-proxy="dashboardAvatarButton" aria-label="edit profile picture">'+portrait+'</button>'+
+  '<div class="identity"><button class="uid-copy" type="button" data-proxy="dashboardCopyUid" aria-label="copy UID">'+esc(meta.uid?'UID: '+meta.uid:'UID —')+icon('copy')+'</button>'+
+  '<div class="identity-top"><h1>'+esc(name)+'</h1><button class="edit-profile" type="button" data-proxy="dashboardEditProfile" aria-label="edit profile">'+icon('edit')+'</button></div></div></div>'+
+  '<div class="shared-profile-stats" aria-label="creator totals">'+
+  '<a class="shared-profile-stat" href="#bots" data-action="bots"><strong class="shared-characters-count">'+characterCrown+esc(characters)+'</strong><small>characters</small></a>'+
+  '<button class="shared-profile-stat" type="button" data-action="cv" aria-label="open creator level hub"><span class="profile-level-badge">'+badge(value)+'</span><small>creator level</small></button>'+
+  '<div class="subscriber-stat"><div class="subscriber-meter"><div class="subscriber-dots"'+meter+'>'+dots+'</div>'+
+  '<button type="button" class="subscriber-step" data-proxy="pbPillMinus" aria-label="subtract 1 subscriber" title="−1 subscriber"></button>'+
+  '<button type="button" class="subscriber-step" data-proxy="pbPillPlus" aria-label="add 1 subscriber" title="+1 subscriber"></button></div>'+
+  '<a class="shared-profile-stat" href="#subscribers" data-action="subscribers"><strong>'+esc(subscribers)+'</strong><small>subscribers</small></a></div></div>';
  const date=getLatestEntry()?.date;
- $('#editionLine').innerHTML='<span>'+esc(date?new Date(date+'T12:00:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).toLowerCase():'your creator journal')+'</span><span>'+esc(name.toLowerCase())+"'s creator journal</span>";
+ const displayedDate=date?new Date(date+'T12:00:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'';
+ const stamp=(document.getElementById('updated')?.textContent||'').match(/^update:\s*(\d{2})\/(\d{2})\/(\d{4})\s*~\s*(\d{1,2}:\d{2}:\d{2})$/);
+ const stampDay=stamp?stamp[3]+'-'+stamp[2]+'-'+stamp[1]:'';
+ const update=stamp?(stampDay!==date?stamp[1]+'/'+stamp[2]+'/'+stamp[3]+' · ':'')+stamp[4]:'—';
+ $('#editionLine').innerHTML='<span>'+esc(displayedDate)+'</span><time class="shared-last-update">last update: '+esc(update)+'</time>';
+ const group=dashboardNavGroup(dashboardCurrentView);
+ chromeRoot.querySelectorAll('.bottom-nav [data-action]').forEach(a=>{
+  if(a.dataset.action===group)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+ });
 }
 function creator(value){
  showHubLevelCardOnHome();
@@ -24576,14 +24654,13 @@ function handleHomeNavigation(event){
  openView(action);
 }
 root.addEventListener('click',handleHomeNavigation);
+chromeRoot.addEventListener('click',handleHomeNavigation);
 // Move the same hub grid to the shared header, not a second copy.
 const globalHubNav=document.createElement('div');
 globalHubNav.id='pbSharedHubNav';
 globalHubNav.slot='shared-hub-nav';
 function syncSharedHubNav(){
- if(dashboardCurrentView==='home'){
-  if(globalHubNav.parentElement!==host)host.append(globalHubNav);
- }else if(globalHubNav.nextElementSibling!==oldHome)oldHome.before(globalHubNav);
+ if(globalHubNav.parentElement!==sharedChrome)sharedChrome.append(globalHubNav);
 }
 const showWithSharedHubNav=dashboardShowView;
 dashboardShowView=function(){
