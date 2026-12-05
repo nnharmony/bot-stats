@@ -7483,7 +7483,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
     <button type="button" data-rank-tab="hot">🔥 popular</button>
   </nav>
   <section class="rankings-hub-card">
-    <div class="rankings-current-heading"><h3 id="rankingsHubTitle">new &amp; hot</h3><p id="rankingsHubDescription"></p></div>
+    <div class="rankings-current-heading"><h3 id="rankingsHubTitle">new &amp; hot</h3></div>
     <div class="rankings-quick">
       <select id="rankingsPeriod" hidden aria-label="ranking period"></select>
       <div class="rankings-chips" data-rank-options="rankingsPeriod" role="group" aria-label="ranking period"></div>
@@ -10396,6 +10396,7 @@ function graphRankingSeries(days,cid,metric){
   const all=rankingsSnapshotMap();
   const isTotal=cid==='__total__',coefficient=Number(rankingsConfig.coef)||4000;
   const publicBotsForGraph=isTotal?rankingsPublicBots():null;
+  const rankPeriodPair=rankingsPeriodPairs(all);
   // Restrict FINAL to published/finalized Monday snapshots; not merely Monday's date.
   const closedMondays=new Set(rankingsDays().filter(d=>rankingsIsMonday(d.date) &&
     (d.snapshot?.bots||[]).some(b=>Number.isFinite(b.messages)&&!b.stale)).map(d=>d.date));
@@ -10415,10 +10416,14 @@ function graphRankingSeries(days,cid,metric){
     if(metric==='rankHot'){
       if(!start||!all.has(start)||!all.has(date))return null;
       if(isTotal){
-        const portfolio=rankingsHotForSpan(start,date,{days:all,bots:publicBotsForGraph});
+        const portfolio=rankingsHotForSpan(start,date,{days:all,bots:publicBotsForGraph},!['week','final'].includes(graphHotRange));
         return portfolio.measured?portfolio.totalGrowth/coefficient:null;
       }
       const published=rankingsPublication({cid}).date;
+      if(!['week','final'].includes(graphHotRange)){
+        const pair=rankPeriodPair(start,date,cid,published);
+        return pair?pair.growth/coefficient:null;
+      }
       if(published && published>start)return null;
       const a=reading(start),b=reading(date);
       return a!==null&&b!==null&&b>=a?(b-a)/coefficient:null;
@@ -18104,7 +18109,7 @@ function dashboardRenderAnalyticsStripPopularity(range,fromDay,toDay){
     rankingsLoad();
     // Analytics uses its selected comparison dates and the same message / coefficient
     // calculation as Popular. The independent Monday ranking cycle is untouched.
-    const result=rankingsHotForSpan(start,end);
+    const result=rankingsHotForSpan(start,end,null,true);
     if(!result.valid || !Number.isFinite(result.score)){
       el.title='No comparable popularity score for selected analytics period';
       return;
@@ -21036,7 +21041,7 @@ function backfillInit(){
 
 
 /* === Independent rankings module. Snapshot messages are read-only. === */
-const rankingsConfig={tab:'new',period:{new:'1',leader:'1',breakouts:'1',hot:'7'},newSelection:'latest5',newSort:'relative',minimum:{leader:25,breakouts:25},minimumMode:{leader:'25',breakouts:'25'},breakoutsDate:'',coef:4000,expanded:{new:false,leader:false,breakouts:false,hot:false},published:{},publicOverrides:{},weeklyArchiveEnd:'',loaded:false};
+const rankingsConfig={tab:'new',period:{new:'1',leader:'1',breakouts:'1',hot:'7'},newSelection:'latest5',newSort:'relative',minimum:{leader:0,breakouts:25},minimumMode:{leader:'0',breakouts:'25'},breakoutsDate:'',coef:4000,expanded:{new:false,leader:false,breakouts:false,hot:false},published:{},publicOverrides:{},weeklyArchiveEnd:'',loaded:false};
 const rankingTabConfig={
   new:{title:'💟 new & hot',detail:'Newest public characters · absolute or relative growth.',periods:['1','7','30']},
   leader:{title:'❤️‍🔥 leaderboard',detail:'All public characters ranked by relative message growth.',periods:['1','7','30','90']},
@@ -21055,11 +21060,39 @@ function rankingsIsPublic(bot){const id=String(bot.cid),m=rankingsBotMeta(id);if
 function rankingsPublicBots(){return (state.bots||[]).filter(rankingsIsPublic)}
 function rankingsPublication(bot){const cid=String(bot.cid),meta=rankingsBotMeta(cid),saved=rankingsConfig.published[cid];if(rankingsDayPattern.test(saved||''))return {date:saved,estimated:false};const explicit=meta.published_date||meta.publication_date||meta.publishedAt||meta.publicationDate||meta.published_at;const ds=String(explicit||'').slice(0,10);if(rankingsDayPattern.test(ds))return{date:ds,estimated:false};let proxy='';try{proxy=effectiveNewCreationDate(cid)}catch(_){ }if(rankingsDayPattern.test(String(proxy||'')))return {date:proxy,estimated:true};return {date:'',estimated:true};}
 function rankingsReading(entry,cid){const b=snapshotBot(entry?.snapshot,cid);if(!b || b.stale || !Number.isFinite(b.messages)||b.messages<0)return null;return b.messages}
+// A character that started within the period uses its own first observed counter.
+// A gap for an older character is not a reset, and a missing reading is not zero.
+function rankingsPeriodPairs(days){
+  const byDate=days instanceof Map?days:new Map(days.map(entry=>[entry.date,entry]));
+  const dates=[...byDate.keys()].sort();
+  const history=new Map();
+  const entryBot=(date,cid)=>snapshotBot(byDate.get(date)?.snapshot,cid);
+  const read=(date,cid)=>analyticsReliableNumber(entryBot(date,cid),"messages");
+  return (from,to,cid,published="")=>{
+    if(!from||!to||from>=to||!byDate.has(from)||!byDate.has(to)||published>to)return null;
+    let a=read(from,cid),b=read(to,cid),startDate=from;
+    if(b===null)return null;
+    if(a===null || published>from){
+      if(!history.has(cid)){
+        const present=dates.find(d=>{const bot=entryBot(d,cid);return bot&&(Number.isFinite(bot.messages)||bot.stale);});
+        history.set(cid,present||"");
+      }
+      const first=history.get(cid);
+      if(!first || first<=from)return null;
+      startDate=dates.find(d=>d>=first&&d<to&&read(d,cid)!==null);
+      if(!startDate)return null;
+      a=read(startDate,cid);
+    }
+    if(a===null||b<a)return null;
+    const growth=b-a;
+    return {start:a,end:b,growth,relative:a>0?growth/a*100:null,new:a===0,from:startDate,to,partial:startDate!==from};
+  };
+}
 function rankingsPair(days,from,to,cid){const earlier=days.find(d=>d.date===from),later=days.find(d=>d.date===to);if(!earlier||!later)return null;const a=rankingsReading(earlier,cid),b=rankingsReading(later,cid);if(a===null||b===null||b<a)return null;return{start:a,end:b,growth:b-a,relative:a>0?(b-a)/a*100:null,new:a===0,from,to};}
 // An interval closes when both boundary snapshots are present on exact dates.
 // For rolling 7D/30D/90D every daily update date in the span must exist;
 // a missing day is not a day with zero messages.
-function rankingsWindow(period,asOfDate=''){const days=rankingsDays(),last=asOfDate?days.find(d=>d.date===asOfDate):days.at(-1);if(!last)return{valid:false,reason:asOfDate?'Selected day has no saved snapshot.':'No daily snapshots available yet.'};let end=last.date,start='',note='',daysCount=0;
+function rankingsWindow(period,asOfDate='',requireConsecutive=true){const days=rankingsDays(),last=asOfDate?days.find(d=>d.date===asOfDate):days.at(-1);if(!last)return{valid:false,reason:asOfDate?'Selected day has no saved snapshot.':'No daily snapshots available yet.'};let end=last.date,start='',note='',daysCount=0;
   if(period==='weekly'){
     const mondays=days.filter(d=>new Date(d.date+'T12:00:00Z').getUTCDay()===1);
     const monday=mondays.at(-1);if(!monday)return{valid:false,reason:'No completed Monday snapshot available for weekly ranking.'};
@@ -21071,7 +21104,7 @@ function rankingsWindow(period,asOfDate=''){const days=rankingsDays(),last=asOfD
     note=`${rankingsDateLabel(start)} → ${rankingsDateLabel(end)} · ${daysCount} completed daily updates.`;
   }
   const dateSet=new Set(days.map(d=>d.date));
-  for(let i=0;i<=daysCount;i++){if(!dateSet.has(rankingsAddDays(start,i)))return{valid:false,reason:`Not enough consecutive snapshots for ${period==='weekly'?'the Monday-to-Monday week':daysCount+'D'}; missing ${rankingsDateLabel(rankingsAddDays(start,i))}.`}}
+  for(let i=0;i<=daysCount;i++){if((requireConsecutive||i===0||i===daysCount)&&!dateSet.has(rankingsAddDays(start,i)))return{valid:false,reason:`Not enough consecutive snapshots for ${period==='weekly'?'the Monday-to-Monday week':daysCount+'D'}; missing ${rankingsDateLabel(rankingsAddDays(start,i))}.`}}
   return{valid:true,start,end,daysCount,note,days};}
 function rankingsDateLabel(d){return d?shortGraphDate(d):'—'}
 function rankingsPercent(v){return v===null?'NEW':new Intl.NumberFormat('nl-NL',{maximumFractionDigits:1}).format(v)+'%'}
@@ -21100,20 +21133,22 @@ function rankingsCurrentMonday(){
   return recorded.filter(d=>rankingsIsMonday(d.date)&&d.date<=latest &&
     (d.snapshot?.bots||[]).some(b=>Number.isFinite(b.messages)&&!b.stale)).at(-1)?.date||'';
 }
-function rankingsHotForSpan(start,end,prepared=null){
+function rankingsHotForSpan(start,end,prepared=null,includePartial=false){
   const days=prepared?.days||rankingsSnapshotMap(),publicBots=prepared?.bots||rankingsPublicBots();
   if(!start||!end||start>end)return {valid:false,description:'Missing period boundaries.',rows:[],publicCount:publicBots.length};
   // Start/end observations suffice; missing midweek batches must NOT erase a week.
   const first=days.get(start),last=days.get(end),coef=Number(rankingsConfig.coef)||4000;
   const rows=[];let unknown=0,measured=0;
+  const periodPair=includePartial?rankingsPeriodPairs(days):null;
   for(const bot of publicBots){
     const published=rankingsPublication(bot).date;
     if(published && published>end)continue;  // Future bot: not in this week's list.
     const a=rankingsReading(first,bot.cid),b=rankingsReading(last,bot.cid);
-    const comparable=a!==null&&b!==null&&b>=a&&(!published||published<=start);
-    const growth=comparable?b-a:null;
+    const pair=periodPair?.(start,end,bot.cid,published);
+    const comparable=includePartial?!!pair:a!==null&&b!==null&&b>=a&&(!published||published<=start);
+    const growth=includePartial?(pair?.growth??null):comparable?b-a:null;
     if(comparable)measured++;else unknown++;
-    rows.push({cid:bot.cid,name:bot.name||bot.cid,start:a,end:b,from:start,to:end,growth,
+    rows.push({cid:bot.cid,name:bot.name||bot.cid,start:pair?.start??a,end:pair?.end??b,from:pair?.from??start,to:end,growth,partial:!!pair?.partial,
       score:comparable?growth/coef:null,unknown:!comparable,share:null});
   }
   const totalGrowth=rows.reduce((total,r)=>total+(r.growth??0),0);
@@ -21197,7 +21232,7 @@ function rankingsBuild(tab,period,options={}){
      result=periodData?.res||null;
    }else if(/^[0-9]+$/.test(String(period))){
      const latest=rankingsDays().at(-1)?.date;
-     if(latest)result=rankingsHotForSpan(rankingsAddDays(latest,-Number(period)),latest);
+     if(latest)result=rankingsHotForSpan(rankingsAddDays(latest,-Number(period)),latest,null,true);
    }
    if(!result)return {rows:[],window:{valid:false},description:'No matching snapshots available yet.',publicCount:rankingsPublicBots().length};
    // In the hub as well, a current-week label must not end on the latest update day.
@@ -21206,9 +21241,22 @@ function rankingsBuild(tab,period,options={}){
      result.description;
    return {...result,window:{valid:result.valid},description:label};
  }
- const w=rankingsWindow(period,tab==='breakouts'?(options.endDate||''):''),publicBots=rankingsPublicBots();
+ const w=rankingsWindow(period,tab==='breakouts'?(options.endDate||''):'',tab!=='leader'),publicBots=rankingsPublicBots();
  if(!w.valid)return{rows:[],window:w,missing:true,description:w.reason,publicCount:publicBots.length};
- if(tab==='breakouts')return rankingsBreakouts(w,publicBots,options);
+  if(tab==='breakouts')return rankingsBreakouts(w,publicBots,options);
+ if(tab==='leader'){
+   const periodPair=rankingsPeriodPairs(w.days),last=w.days.at(-1),minimum=options.minimum??rankingsConfig.minimum.leader;
+   const rows=[];let skipped=0;
+   for(const bot of publicBots){
+     const published=rankingsPublication(bot).date;
+     if(published>w.end)continue;
+     const pair=periodPair(w.start,w.end,bot.cid,published);
+     if(pair){if(pair.growth>=minimum)rows.push({...pair,cid:bot.cid,name:bot.name||bot.cid});}
+     else {skipped++;rows.push({cid:bot.cid,name:bot.name||bot.cid,end:rankingsReading(last,bot.cid),growth:null,relative:null,unknown:true});}
+   }
+   rows.sort((a,b)=>Number(!!a.unknown)-Number(!!b.unknown)||(b.relative??-1)-(a.relative??-1)||(b.growth??0)-(a.growth??0));
+   return {rows,window:w,description:w.note,skipped,publicCount:publicBots.length};
+ }
  let bots=publicBots;
  if(tab==='new'){
    bots=bots.map(bot=>({...bot,rankPublished:rankingsPublication(bot)}));
@@ -21266,16 +21314,17 @@ function rankingsBreakouts(w,publicBots,options={}){
  rows.sort((a,b)=>Number(b.reactivated)-Number(a.reactivated)||(b.factor??-1)-(a.factor??-1)||b.growth-a.growth);
  return{rows,window:w,description:`${rankingsDateLabel(end)} batch · compared with its preceding 14 valid daily growth values.`,publicCount:publicBots.length,skipped};
 }
-function rankingsRowLabel(tab,r){if(tab==='hot'&&(r.unknown||r.score===null))return 'Unknown';if(tab==='new')return r.relative===null?'NEW':`+${rankingsPercent(r.relative)}`;if(tab==='leader')return r.relative===null?'NEW':`+${rankingsPercent(r.relative)}`;if(tab==='breakouts')return r.reactivated?'⚡ REACTIVATED':r.factor===null?'—':rankingsFloat(r.factor)+'×';return rankingsFloat(r.score)+' 🔥'}
+function rankingsRowLabel(tab,r){if(tab==='hot'&&(r.unknown||r.score===null))return 'Unknown';if(tab==='new')return r.relative===null?'NEW':`+${rankingsPercent(r.relative)}`;if(tab==='leader')return r.unknown?'—':r.relative===null?'NEW':`+${rankingsPercent(r.relative)}`;if(tab==='breakouts')return r.reactivated?'⚡ REACTIVATED':r.factor===null?'—':rankingsFloat(r.factor)+'×';return rankingsFloat(r.score)+' 🔥'}
 function rankingsRowDetails(tab,r){
  const total=Number.isFinite(r.end)?fmt.format(r.end)+' total':'total unknown';
- if(tab==='hot'&&(r.unknown||r.score===null))return `${r.start===null?'start unknown':fmt.format(r.start)+' start'} · ${total} · growth unknown`;
+ const since=r.partial?' · since '+rankingsDateLabel(r.from):'';
+ if((tab==='hot'||tab==='leader')&&r.unknown)return total+' · growth unavailable';
  if(tab==='new')return `${r.age===null?'age unknown':r.age+'d since '+(r.published?.estimated?'creation':'publication')} · ${total} · +${fmt.format(r.growth)}${r.partial?' · partial period':''}`;
- if(tab==='leader')return `${fmt.format(r.start)} → ${total} · +${fmt.format(r.growth)}`;
+ if(tab==='leader')return `${fmt.format(r.start)} → ${total} · +${fmt.format(r.growth)}${since}`;
  if(tab==='breakouts')return `${total} · +${fmt.format(r.growth)} · normal ${rankingsFloat(r.typical)}/day${r.best30?' · 🏅 30D personal best':''}`;
- return `${total} · +${fmt.format(r.growth)} msgs · ${rankingsFloat(r.share)}% of measured portfolio`;
+ return `${total} · +${fmt.format(r.growth)} msgs · ${rankingsFloat(r.share)}% of measured portfolio${since}`;
 }
-function rankingsRowsMarkup(tab,rows){return rows.map((r,i)=>`<div class="rankings-entry"><div class="rankings-position">${i+1}</div><div><div class="rankings-name">${archiveEscape(r.name)}</div><div class="rankings-details">${archiveEscape(rankingsRowDetails(tab,r))}</div></div><div class="rankings-highlight">${archiveEscape(rankingsRowLabel(tab,r))}</div></div>`).join('')}
+function rankingsRowsMarkup(tab,rows){return rows.map((r,i)=>`<div class="rankings-entry"><div class="rankings-position">${r.unknown||(tab==='leader'&&r.relative===null)?'':i+1}</div><div><div class="rankings-name">${archiveEscape(r.name)}</div><div class="rankings-details">${archiveEscape(rankingsRowDetails(tab,r))}</div></div><div class="rankings-highlight">${archiveEscape(rankingsRowLabel(tab,r))}</div></div>`).join('')}
 function rankingsRenderHome(){rankingsLoad();for(const [tab,id] of Object.entries({new:'rankingsHomeNew',leader:'rankingsHomeLeader',breakouts:'rankingsHomeBreakouts',hot:'rankingsHomeHot'})){
  const box=document.getElementById(id);if(!box)continue;
  const period=tab==='new'?'1':tab==='leader'?'1':tab==='breakouts'?'1':'7';
@@ -21322,7 +21371,7 @@ function rankingsRenderHub(){rankingsLoad();const tab=rankingsConfig.tab,info=ra
  if(!info.periods.includes(rankingsConfig.period[tab]))rankingsConfig.period[tab]=tab==='hot'?'7':info.periods[0];
  const p=rankingsConfig.period[tab];
  document.querySelectorAll('[data-rank-tab]').forEach(b=>b.classList.toggle('active',b.dataset.rankTab===tab));
- const title=document.getElementById('rankingsHubTitle'),desc=document.getElementById('rankingsHubDescription');if(title)title.textContent=info.title;if(desc)desc.textContent=info.detail;
+ const title=document.getElementById('rankingsHubTitle');if(title)title.textContent=info.title;
  for(const [id,show] of Object.entries({rankingsNewSelectionWrap:tab==='new',rankingsNewSortWrap:tab==='new',rankingsMinWrap:['leader','breakouts'].includes(tab),rankingsBreakoutsDateWrap:tab==='breakouts'})){const el=document.getElementById(id);if(el)el.hidden=!show;}
  const select=document.getElementById('rankingsPeriod');if(select){select.innerHTML=info.periods.map(v=>`<option value="${v}">${v==='current'?'current week':v==='weekly'?'weekly final':v==='1'?'24H':v+'D'}</option>`).join('');select.value=p;}
  const previousDays=rankingsDays();
@@ -21339,7 +21388,13 @@ function rankingsRenderHub(){rankingsLoad();const tab=rankingsConfig.tab,info=ra
  const coef=document.getElementById('rankingsCoefficient');if(coef)coef.value=rankingsConfig.coef;
  rankingsSyncHubButtons(tab,rankingsConfig.breakoutsDate);
  const res=rankingsBuild(tab,p,tab==='breakouts'?{endDate:rankingsConfig.breakoutsDate}:{}),box=document.getElementById('rankingsHubRows'),meta=document.getElementById('rankingsHubMeta'),sum=document.getElementById('rankingsProfileSummary');
- if(meta)meta.textContent=res.description+(res.skipped?` · ${res.skipped} characters missing a valid baseline/readout`:'' )+` · ${res.publicCount||0} public bots`;
+ if(meta){
+   const valid=res.window?.valid&&!res.missing;
+   const {start,end}=res.window||{};
+   meta.textContent=!valid?"":tab==="breakouts"?rankingsDateLabel(end):start&&end?
+     rankingsDateLabel(start)+" → "+rankingsDateLabel(end):res.description;
+   meta.hidden=!meta.textContent;
+ }
  if(box)box.innerHTML=res.rows?.length?rankingsRowsMarkup(tab,res.rows):`<div class="rankings-empty">${archiveEscape(res.description||'No qualifying bots for this period.')}</div>`;
  if(sum)sum.hidden=true;
 }
@@ -21539,7 +21594,7 @@ function analyticsLiveAnalysisData(){
   function popularity(date){
     if(popularityCache.has(date))return popularityCache.get(date);
     const start=rankingsAddDays(date,-7);
-    const result=rankingsHotForSpan(start,date,{days:byDate,bots});
+    const result=rankingsHotForSpan(start,date,{days:byDate,bots},true);
     const val=result.valid&&Number.isFinite(result.score)?result.score:null;
     popularityCache.set(date,val);
     return val;
@@ -24273,16 +24328,22 @@ homeGrowthStyle.textContent=`
 #buzzingTopGrowth .top-growth-change{color:var(--accent,#ddadd3);white-space:nowrap}
 `;
 root.append(homeGrowthStyle);
+function homeTopGrowthRows(baseline,to){
+ if(!baseline||!to||baseline>=to)return [];
+ const periodPair=rankingsPeriodPairs(rankingsSnapshotMap());
+ return pbPortfolioRows({baseline,to}).filter(bot=>bot.isPublic&&(Number.isFinite(bot.messages)||rankingsPublication(bot).date&&rankingsPublication(bot).date<=to)).map(bot=>{
+  const pair=periodPair(baseline,to,bot.cid,rankingsPublication(bot).date);
+  return {...bot,growth:pair?.growth??null,since:pair?.partial?pair.from:''};
+ }).sort((a,b)=>(b.growth??-1)-(a.growth??-1)||(b.messages??-1)-(a.messages??-1)||a.name.localeCompare(b.name));
+}
 function homeRenderTopGrowth(target){
  const results=target.querySelector('.top-growth-results');
  const chosen=sharedDateRange(),{baseline,to}=sharedBotRange(chosen);
- const rows=baseline&&to&&baseline<to?pbPortfolioRows({baseline,to})
-  .filter(bot=>Number.isFinite(bot.growth)&&bot.growth>0)
-  .sort((a,b)=>b.growth-a.growth||b.messages-a.messages||a.name.localeCompare(b.name)):[];
+ const rows=homeTopGrowthRows(baseline,to);
  const label=chosen.from&&chosen.to?shortGraphDate(chosen.from)+' → '+shortGraphDate(chosen.to):'';
  const markup='<div class="top-growth-heading"><strong>message growth</strong><span>'+esc(label)+'</span></div>'+
- (rows.length?'<ol role="list">'+rows.map((bot,index)=>'<li><span class="top-growth-rank" aria-label="rank '+(index+1)+'">'+(index+1)+'</span><div class="top-growth-name"><strong>'+esc(bot.name)+'</strong><small>'+num(bot.messages)+' messages'+(Number.isFinite(bot.collectors)?' · '+num(bot.collectors)+' collectors':'')+'</small></div><strong class="top-growth-change" aria-label="message growth '+esc(signed(bot.growth))+'">'+esc(signed(bot.growth))+'</strong></li>').join('')+'</ol>':
- '<p class="empty-copy">'+(label?'No positive growth in the latest comparable readings.':'Daily growth will appear after two updates.')+'</p>');
+ (rows.length?'<ol role="list">'+rows.map((bot,index)=>'<li><span class="top-growth-rank" aria-label="rank '+(index+1)+'">'+(Number.isFinite(bot.growth)?index+1:'')+'</span><div class="top-growth-name"><strong>'+esc(bot.name)+'</strong><small>'+num(bot.messages)+' messages'+(Number.isFinite(bot.collectors)?' · '+num(bot.collectors)+' collectors':'')+(bot.since?' · since '+esc(shortGraphDate(bot.since)):'')+'</small></div><strong class="top-growth-change" aria-label="message growth '+esc(signed(bot.growth))+'">'+esc(signed(bot.growth))+'</strong></li>').join('')+'</ol>':
+ '<p class="empty-copy">'+(label?'No comparable readings for this period.':'Daily growth will appear after two updates.')+'</p>');
  if(results._lastMarkup!==markup){results._lastMarkup=markup;results.innerHTML=markup;}
 }
 new MutationObserver(()=>{
