@@ -8467,25 +8467,25 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 </section>
 
 <div class="comparebox" id="pbGraphControlPanel" hidden>
+  <div class="pb-chart-periods pb-visible-chart-range">
+    <button id="latestDate" type="button">latest</button>
+    <label class="pb-graph-date"><span class="pb-chart-date-placeholder" aria-hidden="true">from</span><input id="fromDate" type="date" required aria-label="from date"></label>
+    <label class="pb-graph-date"><span class="pb-chart-date-placeholder" aria-hidden="true">to</span><input id="toDate" type="date" required aria-label="to date"></label>
+      <label class="pb-period-select" aria-label="period">
+      <select id="comparePeriod" aria-label="graph period">
+        <option value="1">24H</option>
+        <option value="7" selected>7D</option>
+        <option value="30">30D</option>
+        <option value="all">all</option>
+        <option value="custom" disabled>custom</option>
+      </select>
+    </label>
+  </div>
   <details id="pbGraphFilterDrawer">
     <summary><span>filters</span><small id="pbGraphFilterCaption"></small></summary>
     <div class="pb-graph-filter-body">
 
-  <div class="pb-chart-periods">
-    <button id="latestDate" type="button">latest</button>
-    <label class="pb-graph-date"><span class="pb-chart-date-placeholder" aria-hidden="true">from</span><input id="fromDate" type="date" required aria-label="from date"></label>
-    <label class="pb-graph-date"><span class="pb-chart-date-placeholder" aria-hidden="true">to</span><input id="toDate" type="date" required aria-label="to date"></label>
-  </div>
-
   <div class="pb-chart-metric-row">
-    <label class="pb-period-select" aria-label="period">
-      <select id="comparePeriod" aria-label="graph period">
-        <option value="1">1-day</option>
-        <option value="7" selected>7-day</option>
-        <option value="30">30-day</option>
-        <option value="all">all</option>
-      </select>
-    </label>
     <select id="displayMode" aria-label="label style">
       <option value="name">name</option>
       <option value="cid">cid</option>
@@ -9166,29 +9166,13 @@ function getGraphDays(){
     );
   }
 
-  if(period!=='all' && days.length){
+  if(period!=='all' && period!=='custom' && days.length){
 
     if(period==='1'){
       days=days.slice(-2);
     }else{
-      const endTime=
-        new Date(
-          days.at(-1).snapshot.timestamp
-        ).getTime();
-
-      const cutoff=
-        endTime-
-        (
-          Number(period)*
-          24*60*60*1000
-        );
-
-      days=days.filter(
-        item=>
-          new Date(
-            item.snapshot.timestamp
-          ).getTime()>=cutoff
-      );
+      const cutoff=rankingsAddDays(days.at(-1).date,-Number(period));
+      days=days.filter(item=>item.date>=cutoff);
     }
   }
 
@@ -10520,15 +10504,26 @@ document.addEventListener('click',event=>{
   syncGraphRankingButtons();drawCompareChart();
 });
 
+function pickyRange(value){return ['1','7','30','all'].includes(value)?value:'7';}
 function pbSyncChartFilterCaption(){
   const caption=document.getElementById('pbGraphFilterCaption');
   if(!caption)return;
   const from=document.getElementById('fromDate')?.value;
   const to=document.getElementById('toDate')?.value;
-  const period=document.getElementById('comparePeriod')?.selectedOptions[0]?.textContent?.trim()||'';
+  const picker=document.getElementById('comparePeriod');
+  if(picker){
+    picker.disabled=false;
+    if(picker.value!=='custom')picker.dataset.lastRange=pickyRange(picker.value);
+    picker.value=from?'custom':pickyRange(picker.value==='custom'?picker.dataset.lastRange:picker.value);
+  }
+  const period=picker?.selectedOptions[0]?.textContent?.trim()||'';
   const metric=document.getElementById('compareMetric')?.selectedOptions[0]?.textContent?.trim()||'';
   const dates=from&&to?`${shortGraphDate(from)} → ${shortGraphDate(to)}`:from?`from ${shortGraphDate(from)}`:to?`to ${shortGraphDate(to)}`:period;
   caption.textContent=[dates,metric].filter(Boolean).join(' · ');
+  for(const [id,value,empty] of [['fromDate',from,'from'],['toDate',to,'to']]){
+    const label=document.getElementById(id)?.parentElement?.querySelector('.pb-chart-date-placeholder');
+    if(label)label.textContent=value?shortGraphDate(value):empty;
+  }
 }
 
 function drawCompareChart(){
@@ -10999,10 +10994,12 @@ document.querySelector('#compareMetric')
 
 
 document.querySelector('#comparePeriod')
-  .addEventListener(
-    'change',
-    drawCompareChart
-  );
+  .addEventListener('change',()=>{
+    const from=document.getElementById('fromDate');
+    if(from.value){from.value='';from.dispatchEvent(new Event('input',{bubbles:true}));}
+    if(document.querySelector('#compareBots .graph-event-filter.active')) applyGraphEventFilters();
+    else drawCompareChart();
+  });
 document.querySelector('#compareBots')
   .addEventListener(
     'change',
@@ -21970,6 +21967,12 @@ function pbPerformanceInline(cid,tags){
  return data?`<span class="pb-performance-tag">${archiveEscape(data.text)}</span>`:'';
 }
 const pbCollectorSvg='<svg class="pb-col-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.8a5.4 5.4 0 0 0-7.6 0L12 6l-1.2-1.2a5.4 5.4 0 0 0-7.6 7.6L12 21l8.8-8.6a5.4 5.4 0 0 0 0-7.6z"/></svg>';
+function pbTrackerPeriodStart(dates,to,period){
+ const earlier=dates.filter(day=>day<to);
+ if(period==='1')return earlier.at(-1)||'';
+ const cutoff=rankingsAddDays(to,-Number(period));
+ return earlier.find(day=>day>=cutoff)||'';
+}
 function pbPortfolioDates(){return graphSourceDays().map(item=>item.date).filter(Boolean).sort();}
 function pbPortfolioRange(){
  const dates=pbPortfolioDates(),last=dates.at(-1)||'';
@@ -21979,6 +21982,10 @@ function pbPortfolioRange(){
  return {from,to};
 }
 function pbPortfolioComparisonRange(){
+ if(dashboardCurrentView==='bots'&&document.querySelector('#pbBotsView > #pbAllBots:not([hidden])')&&window.pbSharedHeaderBotRange){
+  const picked=window.pbSharedHeaderBotRange();
+  return {from:picked.baseline,to:picked.to,baseline:picked.baseline};
+ }
  const range=pbPortfolioRange(),dates=pbPortfolioDates();
  // A multi-date range compares the two dates printed in the controls. Only a
  // same-date selection uses the previous observation to show that day's growth.
@@ -24188,6 +24195,22 @@ const icon=id=>'<svg aria-hidden="true"><use href="#i-'+id+'"/></svg>';
 const num=n=>Number.isFinite(n)?fmt.format(n):'—';
 const signed=n=>Number.isFinite(n)?(n>0?'+':'')+fmt.format(n):'—';
 const dateText=date=>/^\d{4}-\d{2}-\d{2}$/.test(date||'')?new Date(date+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}).toLowerCase():'';
+const sharedDates={period:'1',from:'',to:''};
+function sharedDateRange(){
+ const dates=pbPortfolioDates(),latest=getLatestEntry()?.date||dates.at(-1)||'';
+ const earliest=dates[0]||latest;
+ const to=sharedDates.to||latest;
+ const previous=dates.filter(day=>day<to).at(-1)||to;
+ const planned=sharedDates.period==='1'?previous:sharedDates.period==='all'?earliest:
+  sharedDates.period==='custom'?sharedDates.from||previous:rankingsAddDays(to,-Number(sharedDates.period));
+ const from=planned&&planned<earliest?earliest:planned;
+ return {from:from&&from<=to?from:to,to,earliest,latest};
+}
+function sharedBotRange(range){
+ const dates=pbPortfolioDates().filter(day=>day>=range.from&&day<=range.to);
+ return {baseline:dates[0]||'',to:dates.at(-1)||''};
+}
+window.pbSharedHeaderBotRange=()=>sharedBotRange(sharedDateRange());
 let activePage=0,rankingTab='top slots',scrollTimer,renderQueued=false,saving=false,lastNews=[],cvDraft=null;
 const pages=$('#magazinePages');
 const pageNames=['today','buzz','rankings','status report','creator desk'];
@@ -24251,15 +24274,16 @@ homeGrowthStyle.textContent=`
 `;
 root.append(homeGrowthStyle);
 function homeRenderTopGrowth(target){
- const to=getLatestEntry()?.date,baseline=pbPortfolioDates().filter(day=>day<to).at(-1);
- const rows=baseline&&to?pbPortfolioRows({baseline,to})
+ const results=target.querySelector('.top-growth-results');
+ const chosen=sharedDateRange(),{baseline,to}=sharedBotRange(chosen);
+ const rows=baseline&&to&&baseline<to?pbPortfolioRows({baseline,to})
   .filter(bot=>Number.isFinite(bot.growth)&&bot.growth>0)
   .sort((a,b)=>b.growth-a.growth||b.messages-a.messages||a.name.localeCompare(b.name)):[];
- const label=baseline&&to?shortGraphDate(baseline)+' → '+shortGraphDate(to):'';
+ const label=chosen.from&&chosen.to?shortGraphDate(chosen.from)+' → '+shortGraphDate(chosen.to):'';
  const markup='<div class="top-growth-heading"><strong>message growth</strong><span>'+esc(label)+'</span></div>'+
  (rows.length?'<ol role="list">'+rows.map((bot,index)=>'<li><span class="top-growth-rank" aria-label="rank '+(index+1)+'">'+(index+1)+'</span><div class="top-growth-name"><strong>'+esc(bot.name)+'</strong><small>'+num(bot.messages)+' messages'+(Number.isFinite(bot.collectors)?' · '+num(bot.collectors)+' collectors':'')+'</small></div><strong class="top-growth-change" aria-label="message growth '+esc(signed(bot.growth))+'">'+esc(signed(bot.growth))+'</strong></li>').join('')+'</ol>':
  '<p class="empty-copy">'+(label?'No positive growth in the latest comparable readings.':'Daily growth will appear after two updates.')+'</p>');
- if(target._lastMarkup!==markup){target._lastMarkup=markup;target.innerHTML=markup;}
+ if(results._lastMarkup!==markup){results._lastMarkup=markup;results.innerHTML=markup;}
 }
 new MutationObserver(()=>{
  if(homeListMeasurePending)return;
@@ -24386,14 +24410,14 @@ function rankingRows(){
  const categories=['top slots','top bots','new&hot','popular','leaderboard','breakout'];
  const section=$('#rankings');
  if(!section.querySelector('slot[name="home-ranked-content"]')){
-  section.innerHTML='<div class="kicker">the rankings edition</div><h2 class="secondary-intro">who\'s making moves?</h2><div class="ranking-picker" role="tablist" aria-label="ranking categories">'+categories.map(label=>'<button role="tab" type="button" data-home-ranking="'+label+'" aria-selected="'+(label===rankingTab)+'">'+esc(label)+'</button>').join('')+'</div><div class="original-list-outlet"><slot name="home-ranked-content"></slot></div><section id="buzzingTopGrowth" aria-label="Top Bots by daily message growth" hidden></section>';
+  section.innerHTML='<div class="kicker">the rankings edition</div><h2 class="secondary-intro">who\'s making moves?</h2><div class="ranking-picker" role="tablist" aria-label="ranking categories">'+categories.map(label=>'<button role="tab" type="button" data-home-ranking="'+label+'" aria-selected="'+(label===rankingTab)+'">'+esc(label)+'</button>').join('')+'</div><div class="original-list-outlet"><slot name="home-ranked-content"></slot></div><section id="buzzingTopGrowth" aria-label="Top Bots by message growth" hidden><div class="top-growth-results"></div></section>';
  }
  section.querySelectorAll('[data-home-ranking]').forEach(button=>button.setAttribute('aria-selected',String(button.dataset.homeRanking===rankingTab)));
 }
 function render(){
  renderQueued=false;
  const current=cvCurrentEntry(),value=current&&Number.isFinite(Number(current.total))?Number(current.total):NaN;
- links();profile(value);creator(value);news();rankingRows();
+ links();profile(value);creator(value);news();rankingRows();syncSharedDateInputs();
  document.body.classList.toggle('buzzing-home-active',dashboardCurrentView==='home');
  selectPage(activePage);host.dataset.ready='true';
 }
@@ -24503,6 +24527,8 @@ const showWithSharedHubNav=dashboardShowView;
 dashboardShowView=function(){
  const result=showWithSharedHubNav.apply(this,arguments);
  syncSharedHubNav();
+ syncSharedDateInputs();
+ applySharedDates();
  queueMicrotask(updateSharedHubHighlight);
  return result;
 };
@@ -24529,8 +24555,60 @@ navStyle.textContent=`
  .hub-button[aria-current=page]{background:color-mix(in srgb,var(--hub-accent,#9a929d) 44%,#262626)}
  .home-more-links{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
  .home-history-links{display:contents}
+ .shared-date-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:8px;margin-top:8px;border:1px solid #3e3e3e;border-radius:12px;background:#1f1d24;color:#efe9f1;font-family:"avenir medium local","preview open sans",Arial,sans-serif}
+ .shared-date-row select,.shared-date-row label{position:relative;display:grid;place-items:center;min-height:34px;width:100%;min-width:0;padding:2px 6px;box-sizing:border-box;border:1px solid #515151;border-radius:9px;background:#1b1921;color:inherit;font:inherit;font-size:12px;text-align:center;white-space:nowrap;line-height:1.2}
+ .shared-date-row input{position:absolute;inset:0;opacity:0;width:100%;height:100%;box-sizing:border-box;font-size:16px;cursor:pointer}
+ .shared-date-row input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;cursor:pointer}
+ .shared-date-row :is(label:focus-within,select:focus-visible){outline:2px solid #b2b2b2;outline-offset:1px}
 `;
-navRoot.append(navStyle,$('.hub-grid'));
+const sharedDateRow=document.createElement('div');
+sharedDateRow.className='shared-date-row';sharedDateRow.setAttribute('role','group');sharedDateRow.setAttribute('aria-label','shared viewing period');
+sharedDateRow.innerHTML='<select aria-label="Tracker range"><option value="latest">latest</option><option value="1">24H</option><option value="7">7D</option><option value="30">30D</option><option value="all">all</option><option value="custom">custom</option></select><label><span aria-hidden="true">from</span><input type="date" aria-label="Tracker from date"></label><label><span aria-hidden="true">to</span><input type="date" aria-label="Tracker to date"></label>';
+navRoot.append(navStyle,$('.hub-grid'),sharedDateRow);
+const rangePicker=sharedDateRow.querySelector('select');
+const [rangeFrom,rangeTo]=sharedDateRow.querySelectorAll('input');
+function syncSharedDateInputs(){
+ const range=sharedDateRange();
+ for(const [field,value,empty] of [[rangeFrom,range.from,'from'],[rangeTo,range.to,'to']]){
+  field.value=value;
+  field.min=range.earliest;field.max=range.latest;
+  field.previousElementSibling.textContent=value?value.slice(8)+'/'+value.slice(5,7)+'/'+value.slice(2,4):empty;
+ }
+ rangePicker.value=sharedDates.period;
+}
+function applySharedDates(){
+ const range=sharedDateRange();
+ if(!range.from||!range.to)return;
+ if(dashboardCurrentView==='home'){
+  if(activePage===2&&rankingTab==='top bots')syncPage(activePage);
+ }else if(dashboardCurrentView==='bots'){
+  pbRenderBots();
+ }else if(dashboardCurrentView==='analytics'){
+  document.getElementById('analyticsFrom').value=range.from;
+  document.getElementById('analyticsTo').value=range.to;
+  document.getElementById('analyticsPeriod').value='custom';
+  renderAnalyticsDashboard();
+ }else if(dashboardCurrentView==='chart'){
+  document.getElementById('fromDate').value=range.from;
+  document.getElementById('toDate').value=range.to;
+  drawCompareChart();
+ }
+}
+sharedDateRow.addEventListener('change',event=>{
+ const range=sharedDateRange();
+ if(event.target===rangePicker){
+  const value=rangePicker.value;
+  if(value==='latest'){sharedDates.period='1';sharedDates.from='';sharedDates.to='';}
+  else {sharedDates.period=value;if(value==='custom')sharedDates.from=range.from;}
+ }else if(event.target===rangeFrom){
+  sharedDates.period='custom';sharedDates.from=rangeFrom.value||range.from;
+  if(sharedDates.from>range.to)sharedDates.to=sharedDates.from;
+ }else if(event.target===rangeTo){
+  sharedDates.to=rangeTo.value;
+  if(sharedDates.period==='custom'&&sharedDates.to&&sharedDates.from>sharedDates.to)sharedDates.from=sharedDates.to;
+ }else return;
+ syncSharedDateInputs();applySharedDates();
+});
 navRoot.addEventListener('click',handleHomeNavigation);
 const hubKeyForView={
  home:'news',events:'news',slots:'bots',rankings:'bots',bots:'bots',
@@ -24543,8 +24621,9 @@ function updateSharedHubHighlight(){
  moreToggle.toggleAttribute('data-archive-active',view==='archive'||view==='backfill');
  for(const button of navRoot.querySelectorAll('.hub-button')){
   const current=(button===moreToggle?'more':button.dataset.action)===key;
-  if(current)button.setAttribute('aria-current','page');
-  else button.removeAttribute('aria-current');
+  if(current){
+   button.setAttribute('aria-current','page');
+  }else button.removeAttribute('aria-current');
  }
 }
 updateSharedHubHighlight();
@@ -24975,6 +25054,11 @@ body.dashboard-shell #pbGraphControlPanel[hidden]{display:none!important}
 body.dashboard-shell #pbGraphControlPanel{
   margin:8px 0!important;padding:0!important;min-width:0;
 }
+body.dashboard-shell #pbGraphControlPanel > .pb-visible-chart-range{
+ padding:8px 10px 0;margin:0;
+ grid-template-columns:minmax(0,.82fr) minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,.76fr);
+}
+body.dashboard-shell #pbGraphControlPanel .pb-visible-chart-range #comparePeriod{width:100%;min-width:0}
 body.dashboard-shell #pbGraphFilterDrawer>summary{
   display:flex;align-items:center;gap:7px;min-height:36px;padding:4px 10px;
   box-sizing:border-box;list-style:none;cursor:pointer;font-size:13px;
@@ -25103,13 +25187,14 @@ body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-event-bots,
 body.dashboard-shell #pbBotsView #pbAllBots .pb-bot-utility{display:inline!important}
 body.dashboard-shell #pbBotsView #pbAllBots:not(.pb-bot-utilities-open) :is(.pb-row-optional-tools,.pb-bot-utility-actions,#copyAllBots){display:none!important}
 body.dashboard-shell #pbBotsView #pbAllBots .table-controls-row{
-  grid-template-columns:minmax(0,.93fr) minmax(0,1.25fr) minmax(0,.82fr)!important;
-  grid-template-areas:'sort day search';gap:5px;
+  grid-template-columns:minmax(0,.88fr) minmax(0,.62fr) minmax(0,1.33fr) minmax(0,1fr)!important;
+  grid-template-areas:'sort period day search';gap:5px;
 }
 body.dashboard-shell #pbBotsView #pbAllBots #sort{grid-area:sort}
 body.dashboard-shell #pbBotsView #pbAllBots #pbBotDay{grid-area:day}
+body.dashboard-shell #pbBotsView #pbAllBots #pbBotPeriod{grid-area:period}
 body.dashboard-shell #pbBotsView #pbAllBots #search{grid-area:search}
-body.dashboard-shell #pbBotsView #pbAllBots .table-controls-row :is(#sort,#pbBotDay,#search){
+body.dashboard-shell #pbBotsView #pbAllBots .table-controls-row :is(#sort,#pbBotPeriod,#pbBotDay,#search){
   width:100%;min-width:0;max-width:100%;height:37px!important;min-height:37px!important;
   box-sizing:border-box;font-size:12px!important;padding-inline:6px;
 }
@@ -25979,7 +26064,15 @@ function pbGraphApplyTrackerDay(day,from){
     if(row){row.tabIndex=-1;row.focus({preventScroll:true});}
   });
   const date=el('select');date.id='pbBotDay';date.setAttribute('aria-label','character comparison day');$('sort').after(date);
-  date.addEventListener('change',()=>{if(!date.value)return;pbPortfolioUi.from=date.value;pbPortfolioUi.to=date.value;pbRenderBots();});
+  const botPeriod=el('select');botPeriod.id='pbBotPeriod';botPeriod.setAttribute('aria-label','character comparison period');
+  botPeriod.replaceChildren(new Option('24H','1'),new Option('7D','7'),new Option('30D','30'));date.before(botPeriod);
+  function chooseBotRange(){
+    if(!date.value)return;
+    const end=date.value, start=pbTrackerPeriodStart(pbPortfolioDates(),end,botPeriod.value);
+    pbPortfolioUi.to=end;pbPortfolioUi.from=botPeriod.value==='1'?end:start||end;
+    pbRenderBots();
+  }
+  date.addEventListener('change',chooseBotRange);botPeriod.addEventListener('change',chooseBotRange);
   const compare=el('button','','graph selection');compare.type='button';compare.id='pbGraphSelection';
   compare.addEventListener('click',()=>{
     if(!pbSelectedBots.size)return;
@@ -26040,5 +26133,13 @@ function pbGraphApplyTrackerDay(day,from){
 })();
 </script>
 
+
+<style id="pb-shared-header-range">
+body.dashboard-shell #analyticsPanel .analytics-period-card,
+body.dashboard-shell #pbAllBots :is(#pbBotDay,#pbBotPeriod){display:none!important}
+body.dashboard-shell #pbBotsView #pbAllBots .table-controls-row{
+ grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;grid-template-areas:'sort search'
+}
+</style>
 </body>
 </html>
