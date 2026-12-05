@@ -17375,7 +17375,9 @@ function dashboardShowView(view,{scroll=true,remember=true}={}){
     pbDashboardHistory.push({view:dashboardCurrentView,scrollY:window.scrollY});
     if(pbDashboardHistory.length>50)pbDashboardHistory.shift();
   }
+  const enteringEvents=view==='events'&&dashboardCurrentView!=='events';
   dashboardCurrentView=view;
+  if(enteringEvents)window.pbDefaultEventsToEdit?.();
   pbUpdateReturnButton();
   const chartCard=document.querySelector('#graphPanel');
   if(chartCard) chartCard.hidden=view!=='chart';
@@ -25341,7 +25343,7 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 </style>
 <script id="pb-linked-hub-upgrade">
 var pbSelectedBots=window.pbSelectedBots||new Set();
-var pbRefreshSharedEvents,pbRefreshSharedFreezes,pbSyncCompactBotToolbar;
+var pbRefreshSharedEvents,pbRefreshSharedFreezes,pbSyncCompactBotToolbar,pbDefaultEventsToEdit;
 function pbUnifiedBotFilter(growth,mode){
   return mode==='active'?growth>0:mode==='zero'?growth===0:true;
 }
@@ -25377,6 +25379,26 @@ function pbGraphApplyTrackerDay(day,from){
   const picker=document.getElementById('comparePeriod');
   if(picker)picker.disabled=true;
   syncGraphSelectionTools();syncGraphRankingButtons();drawCompareChart();
+}
+function pbBoosterCheckEligible(bot){
+  return !bot.stale && Number.isFinite(bot.messages) && bot.messages>=0 && bot.messages<100000
+    && Number.isFinite(bot.growth) && bot.growth>0;
+}
+function pbEventsNewestFirst(a,b){
+ const number=x=>Number.isFinite(Number(x))&&Number(x)<9999?Number(x):0;
+ return number(b.order)-number(a.order)||a.name.localeCompare(b.name);
+}
+function pbBulkEventDraft(events,cid,date,tag){
+ const same=events.filter(e=>String(e.cid)===cid&&String(e.date)===date).slice().sort((a,b)=>String(a.updatedAt||a.createdAt||'').localeCompare(String(b.updatedAt||b.createdAt||'')));
+ const last=same.at(-1), persistent=PERSISTENT_TAGS.has(tag);
+ const tagged=e=>Array.isArray(e.tags)&&e.tags.includes(tag);
+ if(persistent){
+   const explicit=same.filter(e=>Object.prototype.hasOwnProperty.call(e.status||{},tag)||tagged(e)).at(-1);
+   if(explicit&&(explicit.status?.[tag]===true||(typeof explicit.status?.[tag]!=='boolean'&&tagged(explicit))))return null;
+ }else if(same.some(tagged))return null;
+ const tags=Array.isArray(last?.tags)?[...last.tags]:[],status={...(last?.status||{})};
+ if(persistent)status[tag]=true;else tags.push(tag);
+ return {id:last?.id||undefined,date,cid,tags,status,note:last?.note||''};
 }
 (function integrateTrackerHubs(){
   const $=id=>document.getElementById(id);
@@ -25561,13 +25583,91 @@ function pbGraphApplyTrackerDay(day,from){
   const dateField=eventDate.parentElement,dateLabel=dateField.querySelector('label');
   const eventToolbar=el('div','pb-shared-toolbar'),eventSearch=el('input');
   eventSearch.type='search';eventSearch.placeholder='search character';eventSearch.setAttribute('aria-label','find character in events');
-  dateLabel.textContent='date';eventToolbar.append(dateField,eventSearch);
+  dateLabel.hidden=true;eventDate.setAttribute('aria-label','event date');eventToolbar.classList.add('pb-events-toolbar');
+  eventToolbar.append(dateField,eventSearch);
   eventForm.querySelector('.event-inline-controls').hidden=true;
   const eventRows=el('ul','pb-shared-list');eventRows.id='pbSharedEventBots';
   const eventParking=el('div');eventParking.hidden=true;eventParking.append(eventForm);
   const eventHistory=el('details','pb-event-list-history');eventHistory.append(el('summary','','history & export'),eventAll,saved);
-  eventPrivate.append(eventToolbar,eventRows,eventParking,eventHistory);
-  let currentEventMode='list';
+  const bulkTools=el('div','pb-event-bulk'),bulkToggle=el('button','pb-shared-bot-action','select');bulkToggle.type='button';bulkToggle.setAttribute('aria-pressed','false');
+  const bulkControls=el('div','pb-event-bulk-controls');bulkControls.hidden=true;
+  const bulkCount=el('span','pb-event-bulk-count','0 selected');bulkCount.setAttribute('aria-live','polite');
+  const bulkTag=el('select');bulkTag.setAttribute('aria-label','tag for selected characters');bulkTag.add(new Option('choose tag',''));
+  for(const item of EVENT_TAGS)bulkTag.add(new Option(item.label.toLowerCase(),item.id));
+  const bulkAdd=el('button','pb-shared-bot-action','add tag');bulkAdd.type='button';bulkAdd.disabled=true;
+  const bulkStatus=el('span','pb-event-bulk-status');bulkStatus.setAttribute('role','status');
+  const boosterToggle=el('button','pb-shared-bot-action pb-booster-toggle','booster check');
+  boosterToggle.type='button';boosterToggle.setAttribute('aria-pressed','false');
+  const boosterSummary=el('div','pb-booster-summary');boosterSummary.hidden=true;
+  const boosterProgress=el('span');boosterProgress.setAttribute('role','status');
+  boosterSummary.append(el('span','','under 100k messages · positive daily growth'),boosterProgress);
+  bulkControls.append(bulkCount,bulkTag,bulkAdd);bulkTools.append(boosterToggle,bulkToggle,bulkControls,bulkStatus);
+  eventPrivate.append(eventToolbar,bulkTools,boosterSummary,eventRows,eventParking,eventHistory);
+  let currentEventMode='edit',bulkMode=false,bulkBusy=false,bulkDay='';
+  const bulkSelected=new Set(),boosterCheckedByDay=new Map();
+  let boosterMode=false,boosterCandidates=[];
+  const boosterChecked=day=>{
+    if(!boosterCheckedByDay.has(day))boosterCheckedByDay.set(day,new Set());
+    return boosterCheckedByDay.get(day);
+  };
+  function updateBoosterProgress(day){
+    const checked=boosterChecked(day);
+    boosterProgress.textContent=boosterCandidates.filter(bot=>checked.has(String(bot.cid))).length+' / '+boosterCandidates.length+' checked';
+  }
+  boosterToggle.addEventListener('click',()=>{
+    if(bulkBusy||bulkSelected.size)return;
+    boosterMode=!boosterMode;
+    if(boosterMode){eventBot.value='';loadEventForSelection();}
+    pbRefreshSharedEvents();
+  });
+  function syncBulkEvents(){
+    bulkTools.hidden=currentEventMode!=='edit';bulkControls.hidden=!bulkMode;
+    boosterSummary.hidden=!(currentEventMode==='edit'&&boosterMode);
+    boosterToggle.setAttribute('aria-pressed',String(boosterMode));
+    boosterToggle.disabled=bulkBusy||bulkSelected.size>0;
+    boosterToggle.title=bulkSelected.size?'Finish or cancel the current tag selection first.':'';
+    bulkToggle.textContent=bulkMode?'cancel selection':'select';bulkToggle.setAttribute('aria-pressed',String(bulkMode));
+    bulkCount.textContent=bulkSelected.size+' selected';bulkAdd.disabled=bulkBusy||!bulkSelected.size||!bulkTag.value;
+    bulkTag.disabled=bulkBusy;bulkToggle.disabled=bulkBusy;eventDate.disabled=bulkBusy;
+  }
+  function resetBulkEvents(){bulkMode=false;bulkSelected.clear();bulkTag.value='';bulkStatus.textContent='';syncBulkEvents();}
+  bulkToggle.addEventListener('click',()=>{
+    if(bulkBusy)return;
+    if(bulkMode)resetBulkEvents();else{bulkMode=true;bulkDay=eventDate.value;bulkStatus.textContent='';eventBot.value='';loadEventForSelection();}
+    pbRefreshSharedEvents();
+  });
+  bulkTag.addEventListener('change',syncBulkEvents);
+  eventRows.addEventListener('change',e=>{
+    const box=e.target.closest('[data-pb-event-pick]');if(!box||!bulkMode||bulkBusy)return;
+    if(box.checked)bulkSelected.add(box.dataset.pbEventPick);else bulkSelected.delete(box.dataset.pbEventPick);
+    syncBulkEvents();
+  });
+  bulkAdd.addEventListener('click',async()=>{
+    const date=eventDate.value,tag=bulkTag.value,ids=[...bulkSelected];
+    if(!eventsState.unlocked||!bulkMode||bulkBusy||date!==bulkDay||!/^\d{4}-\d\d-\d\d$/.test(date)||!ids.length||!EVENT_TAGS.some(t=>t.id===tag))return;
+    bulkBusy=true;syncBulkEvents();eventRows.querySelectorAll('[data-pb-event-pick]').forEach(x=>x.disabled=true);
+    bulkStatus.textContent='saving…';let savedCount=0,already=0,failed=0;
+    try{
+      const data=await eventsRequest('/events');
+      if(!Array.isArray(data.events))throw new Error('could not load current events');
+      for(const cid of ids){
+        try{
+          const draft=pbBulkEventDraft(data.events,cid,date,tag);
+          if(!draft){already++;bulkSelected.delete(cid);continue;}
+          await eventsRequest('/events',{method:'POST',body:JSON.stringify(draft)});
+          savedCount++;bulkSelected.delete(cid);
+        }catch(error){
+          failed++;
+          if(['locked','wrong password'].includes(error.message)){lockEvents();break;}
+        }
+      }
+      if(eventsState.unlocked)await loadEvents();
+      failed=ids.length-savedCount-already;
+      bulkStatus.textContent=[savedCount+' saved'+(savedCount?' ✓':''),already?already+' already tagged':'',failed?failed+' not saved · select add tag to retry':''].filter(Boolean).join(' · ');
+      if(!failed){bulkMode=false;bulkTag.value='';}
+    }catch(error){bulkStatus.textContent='Nothing saved · '+error.message;}
+    finally{bulkBusy=false;if(!eventsState.unlocked)bulkSelected.clear();syncBulkEvents();pbRefreshSharedEvents();}
+  });
   const tagLabel=Object.fromEntries(EVENT_TAGS.map(t=>[t.id,t.label.toLowerCase()]));
   Object.assign(tagLabel,{freeze:'freeze',new:'new',age_restricted:'age restriction',shadowban:'shadow ban'});
   function recordsFor(cid,date){
@@ -25584,12 +25684,12 @@ function pbGraphApplyTrackerDay(day,from){
     const active={...prior};exact.forEach(e=>apply(active,e));
     return {prior,active,exact,event:exact[0]};
   }
-  function botsForDate(day,query){
-    const allDays=pbPortfolioDates(),baseline=allDays.filter(d=>d<day).at(-1)||day;
+  function botsForDate(day,query,latest=false,onlyCheck=false){
+    const allDays=pbPortfolioDates(),baseline=onlyCheck?rankingsAddDays(day,-1):(allDays.filter(d=>d<day).at(-1)||day);
     const search=String(query||'').trim().toLowerCase();
     return pbPortfolioRows({baseline,to:day})
       .filter(b=>(b.name+' '+b.cid).toLowerCase().includes(search))
-      .sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name));
+      .sort((a,b)=>latest?pbEventsNewestFirst(a,b):a.order-b.order||a.name.localeCompare(b.name));
   }
   function sharedRow(bot,rankMap,day,action='',meta='',editor='',linkRestrictions=false){
     return `<li class="pb-shared-bot-row" data-pb-shared-cid="${archiveEscape(bot.cid)}">
@@ -25609,30 +25709,54 @@ function pbGraphApplyTrackerDay(day,from){
   pbRefreshSharedEvents=()=>{
     if(!eventsState.unlocked)return;
     const day=eventDate.value,editing=currentEventMode==='edit',cid=eventBot.value;
+    if(bulkMode&&!bulkBusy&&bulkDay!==day)resetBulkEvents();
+    syncBulkEvents();
     const map=pbPerformanceTags();
     if(eventForm.parentElement!==eventParking)eventParking.append(eventForm);
-    const rows=botsForDate(day,eventSearch.value);
-    const search=eventSearch.value.trim().toLowerCase();
-    if((!search||'profile'.includes(search))&&[...eventBot.options].some(o=>o.value==='__profile__')){
+    const checking=editing&&boosterMode,search=eventSearch.value.trim().toLowerCase();
+    boosterCandidates=checking?botsForDate(day,'',true,true).filter(pbBoosterCheckEligible):[];
+    if(checking)updateBoosterProgress(day);
+    const rows=checking?boosterCandidates.filter(b=>(b.name+' '+b.cid).toLowerCase().includes(search)):botsForDate(day,eventSearch.value,true);
+    if(!checking&&!bulkMode&&(!search||'profile'.includes(search))&&[...eventBot.options].some(o=>o.value==='__profile__')){
       rows.push({cid:'__profile__',name:'profile',growth:null});
     }
     eventRows.innerHTML=rows.map(bot=>{
       const meta=dayEventMeta(recordsFor(bot.cid,day));
       if(!editing&&!meta)return '';
-      const button=editing?`<button class="pb-shared-bot-action" type="button" aria-expanded="${String(cid===String(bot.cid))}" data-pb-event-edit-row="${archiveEscape(bot.cid)}" aria-label="edit events for ${archiveEscape(bot.name)}">edit</button>`:'';
-      return sharedRow(bot,map,day,editing?button:pbEventChartAction(bot.cid,day,bot.name),meta,'',bot.cid!=='__profile__');
-    }).join('')||'<li class="dashboard-empty">no characters with events for this date.</li>';
-    if(editing&&!eventsState.filterAll&&cid){
+      const button=editing&&bulkMode?'<input type="checkbox" class="pb-event-pick" data-pb-event-pick="'+archiveEscape(bot.cid)+'" aria-label="select '+archiveEscape(bot.name)+'"'+(bulkSelected.has(String(bot.cid))?' checked':'')+(bulkBusy?' disabled':'')+'>':editing?`<button class="pb-shared-bot-action" type="button" aria-expanded="${String(cid===String(bot.cid))}" data-pb-event-edit-row="${archiveEscape(bot.cid)}" aria-label="edit events for ${archiveEscape(bot.name)}">edit</button>`:'';
+      const id=archiveEscape(bot.cid),name=archiveEscape(bot.name);
+      const checked=checking&&boosterChecked(day).has(String(bot.cid));
+      const checklist=checking?`<div class="pb-booster-row-tools">
+        <span>${fmt.format(bot.messages)} messages</span>
+        <button type="button" class="pb-shared-bot-action" data-pb-booster-copy="${id}" aria-label="copy CID for ${name}">copy CID</button>
+        <button type="button" class="pb-shared-bot-action pb-booster-checked" data-pb-booster-check="${id}" aria-label="checked: ${name}" aria-pressed="${checked}">${checked?'checked ✓':'mark checked'}</button>
+      </div>`:'';
+      return sharedRow(bot,map,day,editing?button:pbEventChartAction(bot.cid,day,bot.name),meta,checklist,bot.cid!=='__profile__');
+    }).join('')||(checking
+      ? '<li class="dashboard-empty">'+(search&&boosterCandidates.length?'no matches in the booster checklist.':'no characters to check for this date.')+'</li>'
+      : '<li class="dashboard-empty">no characters with events for this date.</li>');
+    if(editing&&!bulkMode&&!eventsState.filterAll&&cid){
       const row=[...eventRows.children].find(r=>r.dataset.pbSharedCid===cid);
       if(row)row.append(eventForm);
     }
   };
-  const eventMode=addTabs(eventPrivate,eventToolbar,[['list','event list'],['edit','edit events']],key=>{
+  const eventMode=addTabs(eventPrivate,eventToolbar,[['edit','edit events'],['list','event list']],key=>{
     currentEventMode=key;eventHistory.hidden=key==='edit';
+    if(key!=='edit'&&!bulkBusy)resetBulkEvents();
     if(key==='edit'&&eventsState.filterAll)setEventsFilterMode(false);
     pbRefreshSharedEvents();
   });
   eventRows.addEventListener('click',e=>{
+    const copy=e.target.closest('[data-pb-booster-copy]');
+    if(copy){void copyTableText(copy.dataset.pbBoosterCopy,copy);return;}
+    const review=e.target.closest('[data-pb-booster-check]');
+    if(review&&boosterMode&&currentEventMode==='edit'){
+      const id=review.dataset.pbBoosterCheck,day=eventDate.value,checked=boosterChecked(day);
+      if(checked.has(id))checked.delete(id);else checked.add(id);
+      review.setAttribute('aria-pressed',String(checked.has(id)));
+      review.textContent=checked.has(id)?'checked ✓':'mark checked';
+      updateBoosterProgress(day);return;
+    }
     const button=e.target.closest('[data-pb-event-edit-row]');if(!button)return;
     const cid=button.dataset.pbEventEditRow;
     eventBot.value=eventForm.parentElement?.dataset.pbSharedCid===cid?'':cid;
@@ -25640,7 +25764,7 @@ function pbGraphApplyTrackerDay(day,from){
     [...eventRows.querySelectorAll('[data-pb-event-edit-row]')].find(x=>x.dataset.pbEventEditRow===cid)?.focus({preventScroll:true});
   });
   eventSearch.addEventListener('input',pbRefreshSharedEvents);
-  eventDate.addEventListener('change',pbRefreshSharedEvents);
+  eventDate.addEventListener('change',()=>{if(!bulkBusy)resetBulkEvents();pbRefreshSharedEvents();});
 
   const freezeRoot=$('dashboardFreeze'),freezeSearch=el('input'),freezeDate=el('input'),freezeToolbar=el('div','pb-shared-toolbar pb-freeze-tools');
   const freezeList=el('ul','pb-shared-list');freezeList.id='pbSharedFreezeBots';
@@ -25864,7 +25988,8 @@ function pbGraphApplyTrackerDay(day,from){
       eventSearch.value='';eventMode('edit');
     }
   },true);
-  eventMode('list');
+  pbDefaultEventsToEdit=()=>{if(currentEventMode!=='edit')eventMode('edit');};
+  eventMode('edit');
 
   const web=el('section');web.id='pbWebHub';web.hidden=true;
   const webTitle=el('h2','','web & links'), webTools=el('div','pb-web-tools'), webBody=el('div');
@@ -26203,7 +26328,8 @@ function pbGraphApplyTrackerDay(day,from){
   });
   function openBotEvents(source,cid,day){
     showPicker(false);pbLeaveBotsFullscreen(source);
-    dashboardShowView('events');eventSearch.value='';eventMode('edit');
+    dashboardShowView('events');eventSearch.value='';boosterMode=false;
+    if(!bulkBusy)resetBulkEvents();eventMode('edit');
     eventBot.value=cid||'';
     if(day)eventDate.value=day;
     setEventsFilterMode(false);loadEventForSelection();renderEvents();
@@ -26307,6 +26433,23 @@ body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-status-tags .pb-bot-bo
 body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-status-tags .pb-orange-booster-arrow{margin-left:0!important}
 body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-status-tags .pb-restriction-link{width:24px;min-width:24px;height:24px;min-height:24px;font-size:15px!important}
 body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-status-tags .pb-attention-mark{margin-left:0}
+</style>
+<style id="pb-event-bulk-css">
+body.dashboard-shell .pb-events-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:center}
+body.dashboard-shell .pb-events-toolbar .event-field{margin:0;min-width:0}
+body.dashboard-shell .pb-events-toolbar label[hidden],body.dashboard-shell .pb-event-bulk[hidden],body.dashboard-shell .pb-event-bulk-controls[hidden]{display:none!important}
+body.dashboard-shell .pb-events-toolbar :is(input[type=date],input[type=search]){width:100%;max-width:none;min-width:0;min-height:36px;box-sizing:border-box;font-size:16px}
+body.dashboard-shell .pb-event-bulk{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+body.dashboard-shell .pb-event-bulk-controls{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+body.dashboard-shell .pb-event-bulk select{color:inherit;background:#292330;color-scheme:dark;min-height:34px;border:1px solid #62536a;border-radius:8px;font-size:16px;max-width:100%}
+body.dashboard-shell .pb-event-bulk-count,body.dashboard-shell .pb-event-bulk-status{font-size:12px;color:#c3b4c7}
+body.dashboard-shell .pb-event-bulk-status:empty{display:none}
+body.dashboard-shell .pb-booster-summary{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;color:#c3b4c7;font-size:13px;margin:0 0 8px;padding:0 2px}
+body.dashboard-shell .pb-booster-summary[hidden]{display:none!important}
+body.dashboard-shell .pb-booster-row-tools{display:flex;gap:5px 8px;align-items:center;flex-wrap:wrap;font-size:13px;margin-top:5px}
+body.dashboard-shell .pb-booster-row-tools span{margin-inline-end:auto;color:#c3b4c7}
+body.dashboard-shell .pb-booster-toggle[aria-pressed="true"],body.dashboard-shell .pb-booster-checked[aria-pressed="true"]{background:#40334a;border-color:#857090}
+body.dashboard-shell input.pb-event-pick{width:19px;height:19px;margin-inline:8px;accent-color:#b586db}
 </style>
 </body>
 </html>
