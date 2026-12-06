@@ -26189,15 +26189,50 @@ function pbBulkEventDraft(events,cid,date,tag){
     let shown=0;for(const row of rows.children){row.hidden=!!query&&!row.dataset.search?.includes(query);if(!row.hidden)shown++;}
     counter.textContent=shown+' / '+rows.childElementCount+' characters';
   }
+  function webChangeOrder(a,b){
+    return String(b?.date||'').localeCompare(String(a?.date||''))||
+      String(b?.stamp||'').localeCompare(String(a?.stamp||''));
+  }
+  function webLastChanges(ids,observations,changes){
+    const map=new Map();
+    const day=value=>/^\d{4}-\d{2}-\d{2}$/.test(String(value||''));
+    const record=(cid,entry)=>{
+      if(day(entry.date)&&(!map.has(cid)||webChangeOrder(entry,map.get(cid))<0))map.set(cid,entry);
+    };
+    for(const cid of ids){
+      const publication=rankingsPublication({cid}).date;
+      const created=creationEventForCid(cid);
+      record(cid,{date:publication,stamp:created&&publication===created.date?created.createdAt||created.updatedAt||'':'',kind:'new'});
+    }
+    for(const event of observations){
+      if(!event.cid)continue;
+      const tags=dashboardEventTags(event);
+      if(tags.some(tag=>tag==='edit'||tag==='avatar'))record(String(event.cid),{
+        date:event.date,stamp:event.updatedAt||event.createdAt||'',kind:'edit'
+      });
+    }
+    for(const entry of changes||[]){
+      if(entry.kind==='no-edit'&&entry.cid)record(String(entry.cid),{...entry,kind:'no-edit'});
+    }
+    return map;
+  }
+  function webMarkNoEdit(cid){
+    const data=readWeb(),entry={cid,kind:'no-edit',stamp:new Date().toISOString(),label:'no-edit'};
+    if(webChanges(data,entry)){webRender();webRestoreRow(cid);}
+    else if(webNotice)webNotice.textContent='could not save on this device';
+  }
+  let webNotice;
   function webRender(){
     if(web.hidden)return;
-    const obs=readWeb(),observations=eventsForWeb(),lastChange=new Map(),latestWeb=new Map();
+    const obs=readWeb(),observations=eventsForWeb(),latestWeb=new Map();
+    const ids=[...state.meta.keys()].map(String);
+    // Only the web feed uses these observations. They never enter Events analytics.
+    const lastChange=webLastChanges(ids,observations,obs.changes);
     const manual=obs.manual??Array.isArray(obs.order);
     for(const event of observations){
-      const ids=dashboardEventTags(event);if(!event.cid)continue;
+      if(!event.cid)continue;
       const cid=String(event.cid),status=webStatus(event);
       if(status!==null&&!latestWeb.has(cid))latestWeb.set(cid,status);
-      if(!lastChange.has(cid)&&ids.some(t=>['edit','avatar'].includes(t)))lastChange.set(cid,{date:event.date,stamp:event.updatedAt||event.createdAt||''});
     }
     const webTags=new Set([...latestWeb].filter(([,on])=>on).map(([cid])=>cid));
     webBody.replaceChildren();
@@ -26214,9 +26249,9 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(webMode==='subscribed'){
       cvUpgradeRow(webBody,'web subscribed observations','record separately from the app feed');
     }
-    const ids=[...state.meta.keys()].map(String);
-    ids.sort((a,b)=>String(lastChange.get(b)?.date||'').localeCompare(String(lastChange.get(a)?.date||''))||
-      String(lastChange.get(b)?.stamp||'').localeCompare(String(lastChange.get(a)?.stamp||''))||
+    ids.sort((a,b)=>webChangeOrder(lastChange.get(a),lastChange.get(b))||
+      (lastChange.get(a)?.kind==='new'&&lastChange.get(b)?.kind==='new'
+        ?Number(state.meta.get(b)?.creation_order||0)-Number(state.meta.get(a)?.creation_order||0):0)||
       String(cvBotName(a)).localeCompare(String(cvBotName(b))));
     if(manual&&Array.isArray(obs.order)){
       const rank=new Map(obs.order.map((cid,i)=>[cid,i]));
@@ -26233,7 +26268,7 @@ function pbBulkEventDraft(events,cid,date,tag){
         if(writeWeb({...readWeb(),manual:!manual}))webRender();
         else counter.textContent='could not save on this device';
       },'web order: '+(manual?'manual · no edit':'latest edit / avatar'));
-      toolbar.append(search,swap,counter);webBody.append(toolbar);
+      webNotice=counter;toolbar.append(search,swap,counter);webBody.append(toolbar);
       rows=el('div','pb-web-complete-list');webBody.append(rows);
       search.oninput=()=>{webQuery=search.value;webFilterRows(search,rows,counter);};
     }
@@ -26244,7 +26279,8 @@ function pbBulkEventDraft(events,cid,date,tag){
       if(webTags.has(cid))label.append(el('small','pb-web-filter',' · web'));
       if(isFullList){
         row.dataset.webCid=cid;row.dataset.search=(cvBotName(cid)+' '+cid).toLocaleLowerCase();
-        if(lastChange.has(cid))label.append(el('small','', ' · '+lastChange.get(cid).date));
+        const change=lastChange.get(cid);
+        if(change)label.append(el('small','', ' · '+(change.kind==='new'?'new · ':change.kind==='no-edit'?'no-edit · ':'')+change.date));
       }
       const action=el('span','pb-web-order');
       if(webMode==='subscribed'){
@@ -26273,6 +26309,7 @@ function pbBulkEventDraft(events,cid,date,tag){
         const saved=webGreeting(obs,cid);
         const text=saved?.status==='present'?'preset ✓':saved?.status==='absent'?'no preset':'check greeting';
         action.append(webAction(text,()=>webPreset(cid),'preset greeting check: '+cvBotName(cid)));
+        if(!manual)action.append(webAction('no-edit',()=>webMarkNoEdit(cid),'mark no-edit for '+cvBotName(cid)));
         if(manual)action.append(webAction('#'+(ids.indexOf(cid)+1),()=>webPosition(cid,ids),'change web position for '+cvBotName(cid)));
       }
       row.append(label,action);rows.append(row);
