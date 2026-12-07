@@ -7043,7 +7043,7 @@ body.dashboard-shell .pb-slot-thumb-picture img{
   position:absolute!important;inset:0!important;width:100%!important;height:100%!important;
   object-fit:cover!important;object-position:center 30%!important;
 }
-body.dashboard-shell [data-buzzing-list="top slots"] .pb-slot-thumb-picture[style]{
+body.dashboard-shell .pb-slot-thumb-picture.pb-slot-with-avatar{
   background-image:var(--pb-slot-photo)!important;
   background-size:cover!important;background-position:center 30%!important;
 }
@@ -22239,9 +22239,9 @@ function pbRenderSlots(){
   // Unchanged position: show nothing, not a dash.
   const movement=(move?.label && move.label!=='—')?move.label:'';
   const listDetails=[Number.isFinite(collectors)?fmt.format(collectors)+' collectors':'— collectors',messageLabel,movement].filter(Boolean).join(' · ');
-  const portrait=inBuzzing&&thumbs?pbSlotAvatar(cid):'';
+  const portrait=thumbs?pbSlotAvatar(cid):'';
   return thumbs?`<div class="pb-slot-thumb">
-    <div class="pb-slot-thumb-picture"${portrait?` style="--pb-slot-photo:url('${archiveEscape(encodeURI(portrait).replaceAll("'",'%27'))}'),url('${pbTopSlotsOriginalCard}')"` : ''}>
+    <div class="pb-slot-thumb-picture${portrait?' pb-slot-with-avatar':''}"${portrait?` style="--pb-slot-photo:url('${archiveEscape(encodeURI(portrait).replaceAll("'",'%27'))}'),url('${pbTopSlotsOriginalCard}')"` : ''}>
       ${portrait?'':`<img src="${pbTopSlotsOriginalCard}" alt="" loading="lazy">`}
       <b class="pb-thumb-rank">#${i+1}</b>
       ${movement?`<span class="pb-thumb-move">${archiveEscape(movement)}</span>`:''}
@@ -24223,7 +24223,7 @@ const chromeStyle=document.createElement('style');chromeStyle.textContent=HOME_S
 :host-context(body.cv-wheel-open) .bottom-nav,:host-context(body.pb-bots-screen-active) .bottom-nav{display:none!important}
 `;
 const homeSpacing=document.createElement('style');
-homeSpacing.textContent='.phone{padding-top:0}.edition-line{gap:7px;flex-wrap:wrap}.shared-last-update{margin-left:auto;white-space:nowrap}';
+homeSpacing.textContent='.phone{padding-top:0}.edition-line{gap:7px;flex-wrap:wrap} .shared-last-update{margin-left:auto;white-space:nowrap}.shared-update-status{display:inline-block;margin-inline-end:.28em;font-weight:700}.shared-update-status[data-state="ok"]{color:#a7dcc6}.shared-update-status[data-state="partial"]{color:#efc575}';
 root.append(homeSpacing);
 const chromeTop=document.createElement('div');chromeTop.className='shared-chrome-top';
 const navSlot=document.createElement('slot');navSlot.name='shared-hub-nav';
@@ -24502,18 +24502,45 @@ function profile(value){
  const stamp=(document.getElementById('updated')?.textContent||'').match(/^update:\s*(\d{2})\/(\d{2})\/(\d{4})\s*~\s*(\d{1,2}:\d{2}:\d{2})$/);
  const stampDay=stamp?stamp[3]+'-'+stamp[2]+'-'+stamp[1]:'';
  const update=stamp?(stampDay!==date?stamp[1]+'/'+stamp[2]+'/'+stamp[3]+' · ':'')+stamp[4]:'—';
- $('#editionLine').innerHTML='<span>'+esc(displayedDate)+'</span><time class="shared-last-update">last update: '+esc(update)+'</time>';
+ const updateStatus=stamp?lastUpdateStatusMarkup():'';
+ $('#editionLine').innerHTML='<span>'+esc(displayedDate)+'</span><span class="shared-last-update">'+updateStatus+'<time>last update: '+esc(update)+'</time></span>';
  const group=dashboardNavGroup(dashboardCurrentView);
  chromeRoot.querySelectorAll('.bottom-nav [data-action]').forEach(a=>{
   if(a.dataset.action===group)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
  });
 }
+function lastUpdateStatusMarkup(){
+ const latest=state.history?.snapshots?.at(-1);
+ if(!Array.isArray(latest?.bots)||!latest.bots.length||!state.meta.size)return '';
+ const unavailable=new Set();
+ const byCid=new Map(latest.bots.map(bot=>[String(bot.cid),bot]));
+ for(const [cid,bot] of byCid)if(bot.stale)unavailable.add(cid);
+ for(const cid of state.meta.keys()){
+  const bot=byCid.get(String(cid));
+  if(!bot||!Number.isFinite(bot.messages)||bot.messages<0)unavailable.add(String(cid));
+ }
+ if(getLatestEntry()?.snapshot===latest){
+  for(const bot of state.bots)if(bot.stale)unavailable.add(String(bot.cid));
+ }
+ const partial=unavailable.size>0;
+ const label=partial?('update incomplete: '+unavailable.size+' stale or missing '+(unavailable.size===1?'character':'characters')):'update complete: all character counts available';
+ return '<span class="shared-update-status" role="img" data-state="'+(partial?'partial':'ok')+'" title="'+label+'" aria-label="'+label+'">'+(partial?'!':'✓')+'</span>';
+}
+function weeklyHomeSummary(current,closed){
+ const known=res=>res?.valid&&Number.isFinite(res.score);
+ const showingFinal=!!(current.base&&!(current.end>current.base&&known(current.res))&&known(closed?.res));
+ if(showingFinal)return {tab:'final',label:'weekly final',start:closed.start,end:closed.end,score:closed.res.score};
+ return {tab:'weekly',label:'current week',start:current.base,end:current.base?rankingsAddDays(current.base,7):'',score:known(current.res)?current.res.score:null};
+}
 function creator(value){
  showHubLevelCardOnHome();
  const ids=[['messages','message','dashboardMessagesDelta','dashboardMessages'],['collectors','heart','dashboardCollectorsDelta','dashboardCollectors']];
  $('.daily-performance').innerHTML=ids.map(([kind,ic,delta,total])=>'<a class="performance-card" href="#'+kind+'" data-action="'+kind+'"><span class="performance-heading">'+kind+' '+icon(ic)+'</span><strong class="performance-change">'+esc(document.getElementById(delta)?.textContent||'—')+'</strong><div class="performance-total">'+esc(document.getElementById(total)?.textContent||'—')+' <span>total</span></div></a>').join('');
- const current=rankingsCurrentWeekData(),week=current.base?rankingsIsoWeek(current.base):null;
- $('.weekly-ranking').innerHTML='<div><div class="weekly-heading">'+icon('star')+'weekly popularity</div><div class="weekly-period">'+esc(current.base?'week '+week.week+' · '+dateText(current.base)+' → '+dateText(rankingsAddDays(current.base,7)):'awaiting Monday baseline')+'</div><div class="weekly-score"><strong>'+esc(current.res?.valid&&Number.isFinite(current.res.score)?rankingsFloat(current.res.score):'—')+'</strong><span>current week</span></div></div>';
+ const current=rankingsCurrentWeekData();
+ const summary=weeklyHomeSummary(current,current.base&&(!(current.end>current.base)||!current.res?.valid||!Number.isFinite(current.res?.score))?rankingsClosedWeekData():null);
+ const weekly=$('.weekly-ranking'),week=summary.start?rankingsIsoWeek(summary.start):null;
+ weekly.dataset.popularityTab=summary.tab;
+ weekly.innerHTML='<div><div class="weekly-heading">'+icon('star')+'weekly popularity</div><div class="weekly-period">'+esc(week?'week '+week.week+' · '+dateText(summary.start)+' → '+dateText(summary.end):'awaiting Monday baseline')+'</div><div class="weekly-score"><strong>'+esc(Number.isFinite(summary.score)?rankingsFloat(summary.score):'—')+'</strong><span>'+summary.label+'</span></div></div>';
 }
 function buzzEventMeta(row){
  const kind=row.profileMilestone?'profile milestone':row.kind==='record'?'personal record':row.kind;
@@ -24649,7 +24676,7 @@ function handleHomeNavigation(event){
  if(action==='home'){openView('home');selectPage(0);return}
  if(action==='news'||action==='alerts'){if(dashboardCurrentView!=='home')dashboardShowView('home',{scroll:false});selectPage(action==='news'?1:3);$('#dailyBuzz').scrollIntoView({block:'start'});return}
  if(['collectors','messages'].includes(action)){pbAnalyticsOpenDestination(action);return}
- if(action==='weekly'){dashboardShowView('subscribers',{popularityTab:target.closest('.weekly-ranking')?'weekly':'popular'});return}
+ if(action==='weekly'){dashboardShowView('subscribers',{popularityTab:target.closest('.weekly-ranking')?.dataset.popularityTab||'popular'});return}
  if(action==='web'){openView('web');return}
  openView(action);
 }
