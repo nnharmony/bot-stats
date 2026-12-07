@@ -24223,7 +24223,7 @@ const chromeStyle=document.createElement('style');chromeStyle.textContent=HOME_S
 :host-context(body.cv-wheel-open) .bottom-nav,:host-context(body.pb-bots-screen-active) .bottom-nav{display:none!important}
 `;
 const homeSpacing=document.createElement('style');
-homeSpacing.textContent='.phone{padding-top:0}.edition-line{gap:7px;flex-wrap:wrap} .shared-last-update{margin-left:auto;white-space:nowrap}.shared-update-status{display:inline-block;margin-inline-end:.28em;font-weight:700}.shared-update-status[data-state="ok"]{color:#a7dcc6}.shared-update-status[data-state="partial"]{color:#efc575}';
+homeSpacing.textContent='.phone{padding-top:0}.edition-line{gap:7px;flex-wrap:wrap} .shared-last-update{margin-left:auto;white-space:nowrap}.shared-update-status{display:inline-block;margin-inline-end:.28em;font-weight:700}.shared-update-status[data-state="partial"]{color:#efc575}';
 root.append(homeSpacing);
 const chromeTop=document.createElement('div');chromeTop.className='shared-chrome-top';
 const navSlot=document.createElement('slot');navSlot.name='shared-hub-nav';
@@ -24522,9 +24522,9 @@ function lastUpdateStatusMarkup(){
  if(getLatestEntry()?.snapshot===latest){
   for(const bot of state.bots)if(bot.stale)unavailable.add(String(bot.cid));
  }
- const partial=unavailable.size>0;
- const label=partial?('update incomplete: '+unavailable.size+' stale or missing '+(unavailable.size===1?'character':'characters')):'update complete: all character counts available';
- return '<span class="shared-update-status" role="img" data-state="'+(partial?'partial':'ok')+'" title="'+label+'" aria-label="'+label+'">'+(partial?'!':'✓')+'</span>';
+ if(!unavailable.size)return '';
+ const label='update incomplete: '+unavailable.size+' stale or missing '+(unavailable.size===1?'character':'characters');
+ return '<span class="shared-update-status" role="img" data-state="partial" title="'+label+'" aria-label="'+label+'">!</span>';
 }
 function weeklyHomeSummary(current,closed){
  const known=res=>res?.valid&&Number.isFinite(res.score);
