@@ -22294,10 +22294,15 @@ function pbRenderBots(){if(!state.meta.size)return;
  const statusMarks=b=>pbManualBoosterInline(b.cid,statusDate)+pbRestrictionLinks(b.cid,b.name,statusDate)+
    (pbAttentionStatus(b.cid,statusDate)==='violation'?pbAttentionInline(b.cid,statusDate):'');
  pbSyncCompactBotToolbar?.(allRows,filtered);
- box.innerHTML=shown.map(b=>{const startValue=b.startMessages,nowValue=b.messages,growthValue=b.growth,marks=statusMarks(b);return `<tr class="pb-bot-data-row">
+ box.innerHTML=shown.map((b,index)=>{const startValue=b.startMessages,nowValue=b.messages,growthValue=b.growth,marks=statusMarks(b);
+ const localThumb=pbSlotAvatar(b.cid),avatar=/^\.\/avatars\/[a-z0-9_-]+\.(?:svg|webp)$/i.test(localThumb)?localThumb:'';
+ const toolsId='pb-bot-tools-'+index;
+ return `<tr class="pb-bot-data-row">
  <td>
-   <span class="pb-row-name">${pbSharedBotIdentity(b,null)}${marks?`<span class="pb-row-status-tags">${marks}</span>`:''}${showCid?`<button type="button" class="pb-row-copy pb-row-cid" data-pb-copy-cid="${archiveEscape(b.cid)}" aria-label="copy CID for ${archiveEscape(b.name)}" title="Copy CID">${archiveEscape(b.cid)}</button>`:''}</span>
-   <span class="pb-row-tools"><button type="button" class="pb-row-chart" data-pb-graph-cid="${archiveEscape(b.cid)}" data-pb-graph-from="${archiveEscape(baseline)}" data-pb-graph-day="${archiveEscape(statusDate)}" aria-label="open chart for ${archiveEscape(b.name)}" title="chart">⌁</button><button type="button" class="pb-row-event" data-pb-bot-event="${archiveEscape(b.cid)}" data-pb-bot-day="${archiveEscape(statusDate)}" aria-label="edit events for ${archiveEscape(b.name)}" title="events"><span aria-hidden="true">✦</span></button>${pbSlotAwardsExtra(b.cid,awards)}${pbPerformanceInline(b.cid,performance)}
+   <span class="pb-row-name">${avatar?`<img class="pb-row-avatar" src="${archiveEscape(avatar)}" width="24" height="24" alt="" loading="lazy" decoding="async">`:''}${pbSharedBotIdentity(b,null)}${marks?`<span class="pb-row-status-tags">${marks}</span>`:''}${showCid?`<button type="button" class="pb-row-copy pb-row-cid" data-pb-copy-cid="${archiveEscape(b.cid)}" aria-label="copy CID for ${archiveEscape(b.name)}" title="Copy CID">${archiveEscape(b.cid)}</button>`:''}</span>
+   <span class="pb-row-ranking">${pbPerformanceInline(b.cid,performance)}</span>
+   <button class="pb-row-fold" type="button" aria-expanded="false" aria-controls="${toolsId}" aria-label="actions for ${archiveEscape(b.name)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 6 4.5 4.5L12.5 6"/></svg></button>
+   <span class="pb-row-tools" id="${toolsId}" hidden><button type="button" class="pb-row-chart" data-pb-graph-cid="${archiveEscape(b.cid)}" data-pb-graph-from="${archiveEscape(baseline)}" data-pb-graph-day="${archiveEscape(statusDate)}" aria-label="open chart for ${archiveEscape(b.name)}" title="chart"><span aria-hidden="true">⌁</span> charts</button><button type="button" class="pb-row-event" data-pb-bot-event="${archiveEscape(b.cid)}" data-pb-bot-day="${archiveEscape(statusDate)}" aria-label="edit events for ${archiveEscape(b.name)}" title="events"><span aria-hidden="true">✦</span> events</button>${pbSlotAwardsExtra(b.cid,awards)}
    </span>
  </td>
  <td class="pb-bot-export-value" aria-label="start messages: ${Number.isFinite(startValue)?fmt.format(startValue):'unknown'}">${Number.isFinite(startValue)?fmt.format(startValue):'—'}</td>
@@ -22377,8 +22382,20 @@ function pbInitUpgrade(){
  }));
  document.getElementById('pbSlotsList')?.addEventListener('click',pbSlotAwardsClick);
  document.getElementById('rows')?.addEventListener('click',event=>{
+  const fold=event.target.closest('.pb-row-fold');
+  if(fold){
+   const tools=document.getElementById(fold.getAttribute('aria-controls'));
+   if(!tools)return;
+   const expanded=fold.getAttribute('aria-expanded')!=='true';
+   fold.setAttribute('aria-expanded',String(expanded));
+   tools.hidden=!expanded;
+   return;
+  }
   if(event.target.closest('.pb-slot-awards-button'))pbSlotAwardsClick(event);
  });
+ document.getElementById('rows')?.addEventListener('error',event=>{
+  if(event.target.matches?.('img.pb-row-avatar'))event.target.hidden=true;
+ },true);
  document.addEventListener('click',event=>{if(!event.target.closest('.pb-slot-awards-button,.pb-slot-awards-popover'))pbCloseSlotAwards();});
  window.addEventListener('scroll',pbCloseSlotAwards,{passive:true});
  document.addEventListener('keydown',event=>{if(event.key==='Escape')pbCloseSlotAwards()});
@@ -24173,10 +24190,12 @@ body.dashboard-shell :is(#buzzingHomeHost,#cvPrimaryLevelSlot) > #pbLevelPlaceme
 }
 body.pb-shared-tracker-chrome :is(.dashboard-header,.pb-sticky-links,.pb-links-spacer,#dashboardBottomNav){display:none!important}
 /* Keep the original Home content inset, including when Safari evaluates the shadow root. */
-#pbSharedTrackerChrome{width:min(398px,calc(100% - 4px));min-width:0;margin-inline:auto}
-body.buzzing-home-active #pbSharedTrackerChrome{width:min(398px,calc(100% - 32px))}
+:is(#pbSharedTrackerChrome,#pbSharedQuickRail){width:min(398px,calc(100% - 4px));min-width:0;margin-inline:auto}
+#pbSharedQuickRail{display:block;position:relative;z-index:91}
+body:is(.cv-wheel-open,.pb-bots-screen-active) #pbSharedQuickRail{visibility:hidden}
+body.buzzing-home-active :is(#pbSharedTrackerChrome,#pbSharedQuickRail){width:min(398px,calc(100% - 32px))}
 @media(max-width:430px){
- body:not(.buzzing-home-active) #pbSharedTrackerChrome{width:min(398px,calc(100% - 8px))}
+ body:not(.buzzing-home-active) :is(#pbSharedTrackerChrome,#pbSharedQuickRail){width:min(398px,calc(100% - 8px))}
 }
 #buzzingLegacyHome[hidden]{display:none!important} #buzzingHomeHost{display:block;width:100%;min-width:0}
 </style><script id="buzzing-home-integration">
@@ -24195,8 +24214,7 @@ const sharedChrome=document.createElement('div');sharedChrome.id='pbSharedTracke
 const chromeRoot=sharedChrome.attachShadow({mode:'open'});
 const chromeStyle=document.createElement('style');chromeStyle.textContent=HOME_STYLE+`
 :host{background:transparent}
-.shared-chrome-top{width:min(100%,430px);margin:0 auto;padding-top:16px}
-.quick-links{margin-bottom:19px}
+.shared-chrome-top{width:min(100%,430px);margin:0 auto;padding-top:11px}
 .profile{padding:0 2px 12px}
 .profile-main{gap:25px;min-height:77px;padding:2px 3px;padding-inline-start:19px}
 .profile-avatar{width:clamp(58px,19vw,72px);height:clamp(58px,19vw,72px)}
@@ -24227,12 +24245,38 @@ homeSpacing.textContent='.phone{padding-top:0}.edition-line{gap:7px;flex-wrap:wr
 root.append(homeSpacing);
 const chromeTop=document.createElement('div');chromeTop.className='shared-chrome-top';
 const navSlot=document.createElement('slot');navSlot.name='shared-hub-nav';
-chromeTop.append(root.querySelector('.quick-links'),root.querySelector('.profile'),navSlot);
+const quickRail=document.createElement('div');quickRail.id='pbSharedQuickRail';sharedChrome.before(quickRail);
+const quickRoot=quickRail.attachShadow({mode:'open'});
+const quickStyle=document.createElement('style');quickStyle.textContent=HOME_STYLE+`
+:host{--rail-height:0px;min-height:var(--rail-height)}
+.quick-rail-inner{background:#171717;border-radius:0 0 9px 9px}
+.quick-rail-inner.pinned{position:fixed;top:env(safe-area-inset-top,0px);left:var(--rail-left);width:var(--rail-width)}
+.quick-links{margin:0;padding:8px 0}
+`;
+const quickInner=document.createElement('div');quickInner.className='quick-rail-inner';
+quickInner.append(root.querySelector('.quick-links'));
+quickRoot.append(quickStyle,root.querySelector('svg').cloneNode(true),quickInner);
+let quickFrame=0;
+function positionQuickRail(){
+ quickFrame=0;
+ const {top,left,width}=quickRail.getBoundingClientRect();if(width<=0)return;
+ const pinned=top<=0;
+ if(pinned){quickRail.style.setProperty('--rail-left',left+'px');quickRail.style.setProperty('--rail-width',width+'px')}
+ quickInner.classList.toggle('pinned',pinned);
+ const height=quickInner.getBoundingClientRect().height+'px';
+ if(quickRail.style.getPropertyValue('--rail-height')!==height)quickRail.style.setProperty('--rail-height',height);
+}
+function queueQuickRail(){if(!quickFrame)quickFrame=requestAnimationFrame(positionQuickRail)}
+window.addEventListener('scroll',queueQuickRail,{passive:true});
+window.addEventListener('resize',queueQuickRail,{passive:true});
+if(window.ResizeObserver){const watcher=new ResizeObserver(queueQuickRail);watcher.observe(quickRail);watcher.observe(quickInner)}
+queueQuickRail();
+chromeTop.append(root.querySelector('.profile'),navSlot);
 const sharedBottom=root.querySelector('.bottom-nav');
 chromeRoot.append(chromeStyle,root.querySelector('svg').cloneNode(true),chromeTop,sharedBottom);
 document.body.classList.add('pb-shared-tracker-chrome');
-const $=selector=>root.querySelector(selector)||chromeRoot.querySelector(selector),
- $$=selector=>[...root.querySelectorAll(selector),...chromeRoot.querySelectorAll(selector)];
+const $=selector=>root.querySelector(selector)||chromeRoot.querySelector(selector)||quickRoot.querySelector(selector),
+ $$=selector=>[...root.querySelectorAll(selector),...chromeRoot.querySelectorAll(selector),...quickRoot.querySelectorAll(selector)];
 // Reuse the live CV Hub card: same element, current art, markup, data and actions.
 const hubLevelCard=document.getElementById('pbLevelPlacement');
 const hubLevelPosition=document.createComment('current creator value hub card position');
@@ -24682,6 +24726,7 @@ function handleHomeNavigation(event){
 }
 root.addEventListener('click',handleHomeNavigation);
 chromeRoot.addEventListener('click',handleHomeNavigation);
+quickRoot.addEventListener('click',handleHomeNavigation);
 // Move the same hub grid to the shared header, not a second copy.
 const globalHubNav=document.createElement('div');
 globalHubNav.id='pbSharedHubNav';
@@ -26728,6 +26773,25 @@ body.dashboard-shell .pb-booster-row-tools{display:flex;gap:5px 8px;align-items:
 body.dashboard-shell .pb-booster-row-tools span{margin-inline-end:auto;color:#c3b4c7}
 body.dashboard-shell .pb-booster-toggle[aria-pressed="true"],body.dashboard-shell .pb-booster-checked[aria-pressed="true"]{background:#40334a;border-color:#857090}
 body.dashboard-shell input.pb-event-pick{width:19px;height:19px;margin-inline:8px;accent-color:#b586db}
+</style>
+
+<style id="pb-bot-row-fold">
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-bot-data-row{grid-template-rows:auto auto auto!important;min-height:84px!important;row-gap:2px!important}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-bot-data-row:has(.pb-row-fold[aria-expanded=true]){grid-template-rows:auto auto auto auto!important;}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-bot-data-row > td:nth-child(2){grid-area:2/1!important}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-bot-data-row > td:nth-child(4){grid-area:2/2!important}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-bot-data-row > td:nth-child(3){grid-area:2/3!important}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-name{column-gap:6px;min-height:24px}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-name .pb-bot-identity a{text-decoration:none!important}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-avatar{width:24px;height:24px;flex:0 0 24px;display:block;object-fit:cover;border-radius:5px}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-avatar[hidden],body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-tools[hidden]{display:none!important}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-ranking{grid-area:3/1/4/3;min-width:0;line-height:1.15}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-ranking .pb-performance-tag{font-size:11px!important;margin:0;color:#c8c8c8!important}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-fold{grid-area:3/3;justify-self:end;width:40px;height:26px;display:grid;place-items:center;justify-items:end;padding:0 1px 0 0;border:0!important;background:none!important;box-shadow:none!important;color:#c8c8c8;cursor:pointer}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-fold svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-fold[aria-expanded=true] svg{transform:rotate(180deg)}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-tools{grid-area:4/1/5/-1;padding-bottom:3px}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-tools :is(.pb-row-chart,.pb-row-event){display:inline-flex!important;gap:4px;width:auto;min-width:42px;padding-inline:8px;font-size:12px!important}
 </style>
 </body>
 </html>
