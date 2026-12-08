@@ -18222,6 +18222,44 @@ function dashboardProfileMilestoneNews(days){
   return rows;
 }
 
+// Buzz-only thresholds. The collection overview and goal suggestions use their own ladder.
+function dashboardCrossedMessageMilestones(start, end){
+  const values=[];
+  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end<=start)return values;
+  for(const [lower,upper,step] of [[0,10000,1000],[10000,100000,5000],[100000,1000000,50000],[1000000,end,500000]]){
+    const first=Math.max(lower+step,(Math.floor(start/step)+1)*step);
+    for(let value=first;value<=Math.min(upper,end);value+=step)values.push(value);
+  }
+  return values;
+}
+
+function dashboardCharacterMilestoneNews(days){
+  const news=[],highWater=new Map();
+  for(const [index,day] of days.entries()){
+    for(const bot of day.snapshot?.bots||[]){
+      const cid=String(bot?.cid||'');
+      if(!cid||!cvEligibleCharacter(cid))continue;
+      if(analyticsReliableNumber(bot,'messages')===null)continue;
+      const count=analyticsReliableNumber(trackerSafeBotAtEntry(day,cid),'messages');
+      if(!Number.isSafeInteger(count))continue;
+      let start=highWater.get(cid);
+      if(start===undefined && index>0){
+        const created=cvKnownCreationDate(cid);
+        if(created && created>days[0].date && created<=day.date)start=0;
+      }
+      highWater.set(cid,Math.max(start??0,count));
+      if(start===undefined)continue; // Unknown earlier history is not a zero count.
+      const crossed=dashboardCrossedMessageMilestones(start,count);
+      if(!crossed.length)continue;
+      const labels=crossed.map(dashboardCompactTotalMessages);
+      news.push({date:day.date,time:'',cid,kind:'milestone',
+        label:`reached ${labels.join(' · ')} messages.`,note:'',
+        key:`milestone|${day.date}|${cid}|${crossed.at(-1)}`});
+    }
+  }
+  return news;
+}
+
 function dashboardLatestEventRows(){
   const special=new Set([TOP_SLOTS_EVENT_CID,HISTORICAL_LEDGER_EVENT_CID]);
   const manual=(Array.isArray(eventsState?.events)?eventsState.events:[])
@@ -18235,10 +18273,8 @@ function dashboardLatestEventRows(){
   const days=[...state.daily].filter(day=>/^\d{4}-\d{2}-\d{2}$/.test(String(day?.date||'')))
     .sort((a,b)=>String(a.date).localeCompare(String(b.date)));
   const bestGrowth=new Map();
-  const thresholds=dashboardMilestoneRows().map(row=>row.value).sort((a,b)=>a-b);
-  const news=dashboardProfileMilestoneNews(days);
-  // Reconstruct records and milestones from actual saved snapshots, without
-  // inventing dates or claiming that a missing snapshot represents zero.
+  const news=[...dashboardProfileMilestoneNews(days),...dashboardCharacterMilestoneNews(days)];
+  // Reconstruct records from actual saved snapshots, not from missing history.
   for(let i=1;i<days.length;i++){
     const previous=new Map((days[i-1].snapshot?.bots||[]).map(bot=>[String(bot.cid),bot]));
     const exactDaily=freezeDateDiffDays(days[i-1].date,days[i].date)===1;
@@ -18254,11 +18290,6 @@ function dashboardLatestEventRows(){
       if(exactDaily && growth>0 && growth>(bestGrowth.get(cid)||0)){
         bestGrowth.set(cid,growth);
         news.push({date:days[i].date,time:'',cid,kind:'record',label:`reached a new personal daily growth record · +${fmt.format(growth)} messages.`,note:'',key:`record|${days[i].date}|${cid}|${growth}`});
-      }
-      const crossed=thresholds.filter(value=>start<value && bot.messages>=value);
-      if(crossed.length){
-        const milestone=crossed.at(-1);
-        news.push({date:days[i].date,time:'',cid,kind:'milestone',label:`reached ${dashboardCompactTotalMessages(milestone)} messages.`,note:'',key:`milestone|${days[i].date}|${cid}|${milestone}`});
       }
     }
   }
