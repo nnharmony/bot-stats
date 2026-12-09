@@ -25469,6 +25469,11 @@ body.dashboard-shell .pb-shared-toolbar input[type="date"]{width:auto;min-width:
 body.dashboard-shell .pb-shared-list{list-style:none;padding:0;margin:6px 0 14px;max-height:none;overflow:visible}
 body.dashboard-shell .pb-shared-bot-row{padding:7px 8px;border-bottom:1px solid #514258;margin:0}
 body.dashboard-shell .pb-shared-bot-main{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px 9px;min-height:32px;align-items:center}
+body.dashboard-shell #pbSharedEventBots .pb-event-row-identity{display:flex;align-items:center;gap:8px;min-width:0}
+body.dashboard-shell #pbSharedEventBots .pb-event-row-name{min-width:0;overflow-wrap:anywhere}
+body.dashboard-shell #pbSharedEventBots .pb-event-row-avatar{width:24px;height:24px;flex:0 0 24px;display:block;object-fit:cover;border-radius:5px}
+body.dashboard-shell #pbSharedEventBots .pb-event-row-avatar[hidden]{display:none!important}
+body.dashboard-shell #pbSharedEventBots .pb-event-row-with-avatar>.pb-shared-bot-meta{margin-inline-start:32px}
 body.dashboard-shell .pb-shared-bot-main .pb-performance-tag{font-size:10px!important}
 body.dashboard-shell .pb-shared-growth{white-space:nowrap;font-size:13px;font-weight:650;color:#dfc4df}
 body.dashboard-shell .pb-shared-bot-meta{margin-top:3px;color:#cbb9cc;font-size:12px;line-height:1.35;overflow-wrap:anywhere}
@@ -25835,6 +25840,11 @@ function pbBulkEventDraft(events,cid,date,tag){
     pbRefreshSharedEvents();
   });
   bulkTag.addEventListener('change',syncBulkEvents);
+  eventRows.addEventListener('error',e=>{
+    if(!e.target.matches?.('img.pb-event-row-avatar'))return;
+    e.target.hidden=true;
+    e.target.closest('.pb-event-row-with-avatar')?.classList.remove('pb-event-row-with-avatar');
+  },true);
   eventRows.addEventListener('change',e=>{
     const box=e.target.closest('[data-pb-event-pick]');if(!box||!bulkMode||bulkBusy)return;
     if(box.checked)bulkSelected.add(box.dataset.pbEventPick);else bulkSelected.delete(box.dataset.pbEventPick);
@@ -25889,9 +25899,13 @@ function pbBulkEventDraft(events,cid,date,tag){
       .filter(b=>(b.name+' '+b.cid).toLowerCase().includes(search))
       .sort((a,b)=>latest?pbEventsNewestFirst(a,b):a.order-b.order||a.name.localeCompare(b.name));
   }
-  function sharedRow(bot,rankMap,day,action='',meta='',editor='',linkRestrictions=false){
-    return `<li class="pb-shared-bot-row" data-pb-shared-cid="${archiveEscape(bot.cid)}">
-      <div class="pb-shared-bot-main"><span>${pbSharedBotIdentity(bot,rankMap)}${linkRestrictions?pbRestrictionLinks(bot.cid,bot.name,day):''}</span>
+  function sharedRow(bot,rankMap,day,action='',meta='',editor='',linkRestrictions=false,withAvatar=false){
+    const src=withAvatar&&bot.cid!=='__profile__'?pbSlotAvatar(String(bot.cid)):'';
+    const portrait=/^\.\/avatars\/[a-z\d_-]+\.(?:webp|svg)$/i.test(src)?src:'';
+    const identity=pbSharedBotIdentity(bot,rankMap)+(linkRestrictions?pbRestrictionLinks(bot.cid,bot.name,day):'');
+    const name=portrait?`<span class="pb-event-row-identity"><img class="pb-event-row-avatar" src="${archiveEscape(portrait)}" width="24" height="24" alt="" loading="lazy" decoding="async"><span class="pb-event-row-name">${identity}</span></span>`:`<span>${identity}</span>`;
+    return `<li class="pb-shared-bot-row${portrait?' pb-event-row-with-avatar':''}" data-pb-shared-cid="${archiveEscape(bot.cid)}">
+      <div class="pb-shared-bot-main">${name}
         <span class="pb-shared-growth">${pbSharedBotGrowth(bot,bot.growth,day)}</span>${action}</div>
       ${meta?`<div class="pb-shared-bot-meta">${meta}</div>`:''}${editor}</li>`;
   }
@@ -25929,7 +25943,7 @@ function pbBulkEventDraft(events,cid,date,tag){
         <button type="button" class="pb-shared-bot-action" data-pb-booster-copy="${id}" aria-label="copy CID for ${name}">copy CID</button>
         <button type="button" class="pb-shared-bot-action pb-booster-checked" data-pb-booster-check="${id}" aria-label="checked: ${name}" aria-pressed="${checked}">${checked?'checked ✓':'mark checked'}</button>
       </div>`:'';
-      return sharedRow(bot,map,day,editing?button:pbEventChartAction(bot.cid,day,bot.name),meta,checklist,bot.cid!=='__profile__');
+      return sharedRow(bot,map,day,editing?button:pbEventChartAction(bot.cid,day,bot.name),meta,checklist,bot.cid!=='__profile__',editing);
     }).join('')||(checking
       ? '<li class="dashboard-empty">'+(search&&boosterCandidates.length?'no matches in the booster checklist.':'no characters to check for this date.')+'</li>'
       : '<li class="dashboard-empty">no characters with events for this date.</li>');
