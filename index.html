@@ -10482,7 +10482,7 @@ function syncGraphSelectionTools(){
   const capButton=document.getElementById('graphCappedToggle');
   if(capButton){
     const nextText=cappedFilterMode==='capped'?'uncapped':cappedFilterMode==='uncapped'?'all growth':'capped';
-    capButton.textContent=nextText;
+    capButton.textContent=cappedFilterMode==='all'?'all growth':cappedFilterMode==='off'?'capped':cappedFilterMode;
     capButton.title=`next selection: ${nextText}`;
     capButton.classList.toggle('active',cappedFilterMode!=='off');
     capButton.setAttribute('aria-pressed',String(cappedFilterMode!=='off'));
@@ -10544,10 +10544,26 @@ function syncGraphBotOptions(){
     label.hidden=!graphCidInRange(cid)||(!!q&&!label.textContent.toLowerCase().includes(q));
   });
 }
+function graphCappedAt(cid,end){
+  return !!end&&(eventsState.events||[]).some(event=>
+    event.cid===cid && /^\d{4}-\d{2}-\d{2}$/.test(event.date||'') && event.date<=end &&
+    ((event.tags||[]).includes('capped')||event.status?.capped===true)
+  );
+}
+function applyGraphCapSelection(end){
+  if(cappedFilterMode==='off')return;
+  document.querySelectorAll('#compareBots .pb-chart-bot-list input[type="checkbox"]').forEach(input=>{
+    const inScope=graphCidInRange(input.value);
+    const capped=graphCappedAt(input.value,end);
+    input.checked=inScope&&!!end&&(cappedFilterMode==='all'||(cappedFilterMode==='capped'?capped:!capped));
+  });
+  const profile=document.getElementById('totalProfile');if(profile)profile.checked=false;
+}
 function drawCompareChart(){
   pbSyncChartFilterCaption();
   const sourceDays=getGraphDays();
   graphRangeCids=graphCidsForDays(sourceDays);
+  applyGraphCapSelection(document.getElementById('toDate')?.value||sourceDays.at(-1)?.date||'');
   syncGraphBotOptions();
   renderNewOverview();
   renderDailyGrowth();
@@ -11025,7 +11041,10 @@ document.querySelector('#compareBots')
     'change',
     e=>{
 
-      if(e.target.matches('input[type="checkbox"]')) cappedFilterMode='off';
+      if(e.target.matches('input[type="checkbox"]')){
+        cappedFilterMode='off';
+        document.querySelector('#compareBots [data-graph-tag="capped"]')?.classList.remove('active','uncapped');
+      }
       if(e.target.id==='selectAllBots'){
         document.querySelectorAll(
           '#compareBots input[type="checkbox"]:not(#selectAllBots):not(#totalProfile)'
@@ -11088,11 +11107,8 @@ function cidMatchesGraphTag(cid,tag){
   }
 
   if(tag==='capped'){
-    return eventsState.events.some(event=>
-      event.cid===cid &&
-      Array.isArray(event.tags) &&
-      event.tags.includes('capped')
-    );
+    const end=document.getElementById('toDate')?.value||graphEventDateRange().to;
+    return graphCappedAt(cid,end);
   }
 
   const dates=graphPeriodDates();
@@ -16659,7 +16675,11 @@ function renderFullscreenBots(){
     fsInput.addEventListener('change',()=>{
       const cid=fsInput.dataset.fsCid;
       const main=mainInputs.find(input=>input.value===cid);
-      if(main) main.checked=fsInput.checked;
+      if(main){
+        cappedFilterMode='off';
+        document.querySelector('#compareBots [data-graph-tag="capped"]')?.classList.remove('active','uncapped');
+        main.checked=fsInput.checked;
+      }
       refreshFullscreenGraph();
     });
   });
@@ -17234,8 +17254,8 @@ function pbAnalyticsOpenDestination(kind){
   if(!['collectors','messages','capped','uncapped'].includes(kind))return;
   const inAnalytics=dashboardCurrentView==='analytics';
   const range=inAnalytics?analyticsRange():null;
-  const start=range?analyticsDayBaselineForRange(range.from,range.to)?.date:'';
-  const end=range?analyticsDayAtOrBefore(range.to)?.date:'';
+  const start=range?.from||'';
+  const end=range?.to||'';
   pbGraphOpenPreset('total');
   const useRange=Boolean(start&&end&&start<=end);
   const period=document.getElementById('comparePeriod');if(period){period.value='all';period.disabled=useRange;}
@@ -17243,10 +17263,6 @@ function pbAnalyticsOpenDestination(kind){
   document.getElementById('fromDate').value=useRange?start:'';
   document.getElementById('toDate').value=useRange?end:'';
   cappedFilterMode=['capped','uncapped'].includes(kind)?kind:'off';
-  document.querySelectorAll('#compareBots .pb-chart-bot-list input[type="checkbox"]').forEach(input=>{
-    const isCapped=end?analyticsIsCappedBy(input.value,end):cidMatchesGraphTag(input.value,'capped');
-    input.checked=cappedFilterMode!=='off' && (kind==='capped'?isCapped:!isCapped);
-  });
   const total=document.getElementById('totalProfile');if(total)total.checked=cappedFilterMode==='off';
   syncGraphSelectionTools();syncGraphRankingButtons();drawCompareChart();
 }
@@ -22533,12 +22549,6 @@ document.addEventListener('click',e=>{
     document.querySelectorAll('#compareBots .graph-event-filter.active:not([data-graph-tag^="rank"])').forEach(b=>{
       b.classList.remove('active','uncapped');b.setAttribute('aria-pressed','false');
     });
-    const all=document.querySelectorAll('#compareBots .pb-chart-bot-list input[type="checkbox"]');
-    all.forEach(input=>{
-      const isCapped=cidMatchesGraphTag(input.value,'capped');
-      input.checked=cappedFilterMode==='all'||(cappedFilterMode==='capped'?isCapped:!isCapped);
-    });
-    const profile=document.querySelector('#totalProfile');if(profile)profile.checked=false;
     drawCompareChart();
   }
 });
