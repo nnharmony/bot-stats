@@ -8348,7 +8348,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
           <div><small>fixed message CV</small><strong id="cvBudgetFixed">—</strong></div>
           <div><small>estimated UCU CV</small><strong id="cvBudgetUcu">—</strong></div>
         </div>
-        <p class="cv-cap-recon-muted">Matched days only. Creation, corrections and settlements are separate. UCU shares are estimates within recorded CV.</p>
+        <p class="cv-cap-recon-muted">Bars and estimates cover matched days only. A full bar on a marked cap does not confirm 500 CV.</p>
         <div class="cv-cap-recon-toolbar">
           <label for="cvBudgetScenario">test 500 CV</label>
           <select id="cvBudgetScenario"></select>
@@ -13051,7 +13051,8 @@ function renderCvEstimator(){
   select.disabled=!options.length;
   const hypothesis=cvBudgetScenarioCid?cvBudgetHypothesis(source,cvBudgetScenarioCid):null;
   const model=cvBudgetAllocate(source.days,hypothesis);
-  const number=v=>cvObservedPrecision.format(v);
+  const displayNumber=new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2});
+  const number=v=>displayNumber.format(v);
   const any=source.days.length>0;
   panel.querySelector('#cvBudgetDates').textContent=any
     ? source.from+' → '+source.to+' · '+source.days.length+' days matched'
@@ -13078,16 +13079,23 @@ function renderCvEstimator(){
     const validScenario=cid===cvBudgetScenarioCid && model.check?.state==='fits';
     const value=row?number(row.messageCv+row.ucuCv)+' CV':'—';
     const cap=meta.cap?(validScenario?'500 CV · scenario':'capped · 500 CV unverified'):'';
+    const periodCv=row?row.messageCv+row.ucuCv:0;
+    const width=meta.cap?100:Math.min(100,Math.max(0,periodCv/5));
+    const colorClass=meta.cap?'cv-critical':periodCv>=480?'cv-critical':periodCv>=450?'cv-hot':periodCv>=400?'cv-near':'';
+    const barLabel=meta.cap?(validScenario?'500 CV scenario':'Marked capped; 500 CV unverified'):'CV in matched days only; not lifetime progress';
     const detail=(meta.cap?cvCapReconEsc(meta.cap)+' · ':'')+(row?
       fmt.format(row.messages)+' messages · '+number(row.messageCv)+' message CV + ≈'+number(row.ucuCv)+' UCU CV'
       :'no matched message contribution in this period');
     return `
-      <div class="cv-bot-estimator-row" data-cv-cap-cid="${cvCapReconEsc(cid)}">
+      <div class="cv-bot-estimator-row ${colorClass}" data-cv-cap-cid="${cvCapReconEsc(cid)}">
         <div class="cv-bot-estimator-top">
           <span class="cv-bot-estimator-name">${cvCapReconEsc(meta.name)}</span>
           <span class="cv-bot-estimator-value">${cap||value}</span>
         </div>
         <div class="cv-bot-estimator-detail">${detail}${cap&&row?' · '+value+' in matched period':''}</div>
+        <div class="cv-cap-track" role="img" aria-label="${barLabel}" title="${barLabel}">
+          <div class="cv-cap-bar" style="width:${width}%;--cv-gradient-size:${width>0?10000/width:100}%"></div>
+        </div>
         <div class="cv-manual-cap-controls">
           <label><input type="checkbox" data-cv-cap-toggle ${meta.cap?'checked':''}> capped</label>
           <button type="button" data-cv-cap-edit ${meta.cap?'':'hidden'}>date</button>
@@ -19674,7 +19682,9 @@ function dashboardRefresh(){
   try{
     const dayCv=cvDailyEstimate();
     dashboardShowCvMeta(dayCv
-      ? `${Number.isFinite(dayCv.messageCv)?cvFormatEstimate(dayCv.messageCv):'—'} msg • ${Number.isFinite(dayCv.ucuCv)?cvFormatEstimate(dayCv.ucuCv):'—'} ucu\n${cvFormatEstimateSigned(dayCv.actualDelta)} today`
+      ? (dayCv.mode==='unresolved-cap' && Number.isFinite(dayCv.rawMessages)
+        ? `${fmt.format(dayCv.rawMessages)} msg observed\n${cvFormatEstimateSigned(dayCv.actualDelta)} today`
+        : `${Number.isFinite(dayCv.messageCv)?cvFormatEstimate(dayCv.messageCv):'—'} msg • ${Number.isFinite(dayCv.ucuCv)?cvFormatEstimate(dayCv.ucuCv):'—'} ucu\n${cvFormatEstimateSigned(dayCv.actualDelta)} today`)
       : 'current');
   }catch(_){dashboardShowCvMeta('current')}
 
