@@ -21986,10 +21986,18 @@ function pbPortfolioComparisonRange(){
    : range.from;
  return {...range,baseline};
 }
-function pbPortfolioRows({baseline,to}=pbPortfolioComparisonRange()){
- const source=graphSourceDays(),start=source.find(e=>e.date===baseline),end=source.find(e=>e.date===to);
+function pbPortfolioRows({baseline,to,includeNew=true}=pbPortfolioComparisonRange()){
+ const source=graphSourceDays(),byDate=new Map(source.map(entry=>[entry.date,entry]));
+ const start=byDate.get(baseline),end=byDate.get(to);
+ const periodPair=includeNew?rankingsPeriodPairs(byDate):null;
  return [...state.meta.values()].map(meta=>{
-  const a=trackerSafeBotAtEntry(start,meta.cid),b=trackerSafeBotAtEntry(end,meta.cid);
+  let a=trackerSafeBotAtEntry(start,meta.cid);
+  const b=trackerSafeBotAtEntry(end,meta.cid);
+  // Same launch baseline as the rankings; no zero or reset for older bots with a missing reading.
+  if(!a&&b&&periodPair){
+   const pair=periodPair(baseline,to,meta.cid);
+   if(pair?.partial)a=trackerSafeBotAtEntry(byDate.get(pair.from),meta.cid);
+  }
   const am=analyticsReliableNumber(a,'messages'),bm=analyticsReliableNumber(b,'messages');
   const ac=analyticsReliableNumber(a,'collectors'),bc=analyticsReliableNumber(b,'collectors');
   return {cid:meta.cid,name:meta.name||meta.cid,url:meta.url,order:meta.creation_order??9999,isPublic:rankingsIsPublic({cid:meta.cid}),
@@ -25817,7 +25825,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   function botsForDate(day,query,latest=false,onlyCheck=false){
     const allDays=pbPortfolioDates(),baseline=onlyCheck?rankingsAddDays(day,-1):(allDays.filter(d=>d<day).at(-1)||day);
     const search=String(query||'').trim().toLowerCase();
-    return pbPortfolioRows({baseline,to:day})
+    return pbPortfolioRows({baseline,to:day,includeNew:false})
       .filter(b=>(b.name+' '+b.cid).toLowerCase().includes(search))
       .sort((a,b)=>latest?pbEventsNewestFirst(a,b):a.order-b.order||a.name.localeCompare(b.name));
   }
