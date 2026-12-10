@@ -8348,7 +8348,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
           <div><small>fixed message CV</small><strong id="cvBudgetFixed">—</strong></div>
           <div><small>estimated UCU CV</small><strong id="cvBudgetUcu">—</strong></div>
         </div>
-        <p class="cv-cap-recon-muted">Bars and estimates cover matched days only. A full bar on a marked cap does not confirm 500 CV.</p>
+        <p class="cv-cap-recon-muted">Message CV uses total messages, before cap. UCU is estimated only on matched days. A marked cap does not confirm 500 CV.</p>
         <div class="cv-cap-recon-toolbar">
           <label for="cvBudgetScenario">test 500 CV</label>
           <select id="cvBudgetScenario"></select>
@@ -13070,11 +13070,11 @@ function renderCvEstimator(){
   document.querySelector('#cvUncappedEstimated').textContent=any?number([...model.rows].reduce((sum,[cid,row])=>sum+(source.eligible.get(cid)?.cap?0:row.messageCv+row.ucuCv),0)):'—';
   document.querySelector('#cvUncappedRemaining').textContent=any?number(model.unassigned):'—';
   document.querySelector('#cvNearCapCount').textContent=any?fmt.format(source.days.length):'—';
+  const latestBots=new Map((getLatestEntry()?.snapshot?.bots||[]).map(bot=>[String(bot.cid),bot]));
   const rows=[...source.eligible].sort((a,b)=>Number(Boolean(a[1].cap))-Number(Boolean(b[1].cap)) ||
-    ((model.rows.get(b[0])?.messageCv??0)+(model.rows.get(b[0])?.ucuCv??0))-((model.rows.get(a[0])?.messageCv??0)+(model.rows.get(a[0])?.ucuCv??0)) ||
+    (latestBots.get(b[0])?.messages??-1)-(latestBots.get(a[0])?.messages??-1) ||
     a[1].name.localeCompare(b[1].name));
   if(!rows.length){box.innerHTML='<div class="freeze-empty">no characters found.</div>';return;}
-  const latestBots=new Map((getLatestEntry()?.snapshot?.bots||[]).map(bot=>[String(bot.cid),bot]));
   box.innerHTML=rows.map(([cid,meta])=>{
     const latestBot=latestBots.get(cid);
     const totalLine=Number.isSafeInteger(latestBot?.messages)
@@ -13082,12 +13082,12 @@ function renderCvEstimator(){
       : 'message total unavailable';
     const row=model.rows.get(cid);
     const validScenario=cid===cvBudgetScenarioCid && model.check?.state==='fits';
-    const value=row?number(row.messageCv+row.ucuCv)+' CV':'—';
+    const fullMessageCv=Number.isSafeInteger(latestBot?.messages)?Math.max(0,latestBot.messages)*CV_PER_MESSAGE:null;
+    const value=fullMessageCv!==null?number(fullMessageCv)+' message CV':'—';
     const cap=meta.cap?(validScenario?'500 CV · scenario':'capped · 500 CV unverified'):'';
-    const periodCv=row?row.messageCv+row.ucuCv:0;
-    const width=meta.cap?100:Math.min(100,Math.max(0,periodCv/5));
-    const colorClass=meta.cap?'cv-critical':periodCv>=480?'cv-critical':periodCv>=450?'cv-hot':periodCv>=400?'cv-near':'';
-    const barLabel=meta.cap?(validScenario?'500 CV scenario':'Marked capped; 500 CV unverified'):'CV in matched days only; not lifetime progress';
+    const width=meta.cap?100:Math.min(100,Math.max(0,(fullMessageCv??0)/5));
+    const colorClass=meta.cap?'cv-critical':fullMessageCv>=480?'cv-critical':fullMessageCv>=450?'cv-hot':fullMessageCv>=400?'cv-near':'';
+    const barLabel=meta.cap?(validScenario?'500 CV scenario':'Marked capped; 500 CV unverified'):'Message CV from full message count, before cap; not total earned CV';
     const detail=(meta.cap?cvCapReconEsc(meta.cap)+' · ':'')+(row?
       fmt.format(row.messages)+' messages on matched days · '+number(row.messageCv)+' message CV + ≈'+number(row.ucuCv)+' UCU CV'
       :'no matched message contribution in this period');
@@ -13097,7 +13097,7 @@ function renderCvEstimator(){
           <span class="cv-bot-estimator-name">${cvCapReconEsc(meta.name)}</span>
           <span class="cv-bot-estimator-value">${cap||value}</span>
         </div>
-        <div class="cv-bot-estimator-detail"><b>${totalLine}</b><br>${detail}${cap&&row?' · '+value+' in matched period':''}</div>
+        <div class="cv-bot-estimator-detail"><b>${totalLine}</b>${fullMessageCv!==null?(cap?' · '+value+' before cap':' · before cap'):''}<br>${detail}</div>
         <div class="cv-cap-track" role="img" aria-label="${barLabel}" title="${barLabel}">
           <div class="cv-cap-bar" style="width:${width}%;--cv-gradient-size:${width>0?10000/width:100}%"></div>
         </div>
