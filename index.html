@@ -7875,10 +7875,6 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
     </table>
     </div>
 
-  <div class="pb-bot-pager" id="pbBotPager" hidden>
-    <p id="pbBotPageStatus" role="status"></p>
-    <button type="button" id="pbBotMore" class="pb-chart-bottom-shortcut" aria-controls="rows"><span></span> <span aria-hidden="true">⌄</span></button>
-  </div>
   </div>
 </details>
 <details class="pb-bots-lower-card" id="pbBotsTopSlots" open>
@@ -21910,8 +21906,7 @@ function analyticsInitPersonalRecordControls(){
 
 /* === 23 October: portfolio presentation, retaining underlying data and editor === */
 const pbPortfolioUi={filter:'all',highlights:false,slotView:'list',slotDate:'',from:'',to:'',lastRecordKey:'',recordCache:[]};
-const PB_BOTS_PAGE_SIZE=25;
-let pbBotsVisible=PB_BOTS_PAGE_SIZE,pbBotsPageKey='',pbBotsExport='';
+let pbBotsExport='';
 // A single small inline ranking tag per bot. Never recolor Home Top Growth.
 // Freeze/watching use separate, monochrome status marks, also in Top Slots.
 const pbTinyCrownSvg=(()=>{
@@ -22280,9 +22275,7 @@ function pbRenderBots(){if(!state.meta.size)return;
  const label=cid=>tableDisplayLabel(cid),signed=n=>Number.isFinite(n)?(n>0?'+':'')+fmt.format(n):'—';
  const {baseline, to:statusDate}=pbPortfolioComparisonRange();
  const box=document.getElementById('rows');if(!box)return;
- const key=JSON.stringify([query,sort,baseline,statusDate,pbPortfolioUi.filter,pbPortfolioUi.highlights]);
- if(key!==pbBotsPageKey){pbBotsPageKey=key;pbBotsVisible=PB_BOTS_PAGE_SIZE;}
- const shown=filtered.slice(0,pbBotsVisible);
+ const shown=filtered;
  const statusMarks=b=>pbManualBoosterInline(b.cid,statusDate)+pbRestrictionLinks(b.cid,b.name,statusDate)+
    (pbAttentionStatus(b.cid,statusDate)==='violation'?pbAttentionInline(b.cid,statusDate):'');
  pbSyncCompactBotToolbar?.(allRows,filtered);
@@ -22313,14 +22306,6 @@ function pbRenderBots(){if(!state.meta.size)return;
   ...filtered.map(b=>[label(b.cid),counts(b.startMessages),counts(b.messages),signed(b.growth),counts(b.collectors),signed(b.collectorGrowth)]),
   ['total',sums('startMessages'),sums('messages'),totalsGrowth,sums('collectors'),collectorChanges.length?signed(collectorChanges.reduce((sum,n)=>sum+n,0)):'—']
  ]);
- const pager=document.getElementById('pbBotPager'),more=document.getElementById('pbBotMore');
- if(pager&&more){
-  const remaining=filtered.length-shown.length;
-  pager.hidden=filtered.length<=PB_BOTS_PAGE_SIZE;
-  more.hidden=remaining<=0;
-  document.getElementById('pbBotPageStatus').textContent=shown.length+' of '+filtered.length+' characters';
-  more.firstElementChild.textContent='show '+Math.min(PB_BOTS_PAGE_SIZE,remaining)+' more';
- }
  const heading=document.getElementById('pbAllBotsHeading');if(heading)heading.textContent=`${allRows.length} characters`;
  const highlight=document.getElementById('pbBotsHighlights');if(highlight){highlight.classList.toggle('active',pbPortfolioUi.highlights);highlight.setAttribute('aria-pressed',String(pbPortfolioUi.highlights));}
  document.querySelectorAll('[data-pb-bot-filter]').forEach(el=>{let on=el.dataset.pbBotFilter===pbPortfolioUi.filter;el.classList.toggle('active',on);el.setAttribute('aria-pressed',String(on))});
@@ -26615,13 +26600,6 @@ function pbBulkEventDraft(events,cid,date,tag){
     home.append(style);
   }
   const filterRow=all.querySelector('.pb-bots-filters');
-  $('pbBotMore').addEventListener('click',()=>{
-    const index=pbBotsVisible;
-    pbBotsVisible+=PB_BOTS_PAGE_SIZE;
-    pbRenderBots();
-    const row=$('rows').querySelectorAll('.pb-bot-data-row')[index];
-    if(row){row.tabIndex=-1;row.focus({preventScroll:true});}
-  });
   const date=el('select');date.id='pbBotDay';date.setAttribute('aria-label','character comparison day');$('sort').after(date);
   const botPeriod=el('select');botPeriod.id='pbBotPeriod';botPeriod.setAttribute('aria-label','character comparison period');
   botPeriod.replaceChildren(new Option('24H','1'),new Option('7D','7'),new Option('30D','30'));date.before(botPeriod);
@@ -26652,7 +26630,37 @@ function pbBulkEventDraft(events,cid,date,tag){
   top.append($('sort'),chooser,$('pbBotsHighlights'),$('pbBotsDisplayToggle'));
   actions.append(compare,events,inactive,active,$('copyAllBots'));
   toolbar.append(top,actions,picker);
-  filterRow.before(toolbar);filterRow.hidden=true;all.querySelector('.table-controls-row').hidden=true;
+  const toolbarAnchor=el('div','pb-bot-toolbar-anchor');
+  toolbarAnchor.append(toolbar);
+  all.querySelector('.all-bots-content').prepend(toolbarAnchor);
+  filterRow.hidden=true;all.querySelector('.table-controls-row').hidden=true;
+  const quickRail=document.getElementById('pbSharedQuickRail');
+  let pinFrame=0;
+  function positionBotToolbar(){
+    pinFrame=0;
+    const rect=toolbarAnchor.getBoundingClientRect();
+    const rail=quickRail?.shadowRoot?.querySelector('.quick-rail-inner')?.getBoundingClientRect();
+    const top=(rail?.bottom||0)+4;
+    const height=toolbar.getBoundingClientRect().height;
+    const pinned=dashboardCurrentView==='bots'&&!all.classList.contains('pb-bots-fullscreen')&&
+      rect.width>0&&rect.top<=top&&all.getBoundingClientRect().bottom>=top+height;
+    if(pinned){
+      toolbarAnchor.style.minHeight=(height+8)+'px';
+      toolbar.style.left=rect.left+'px';toolbar.style.width=rect.width+'px';toolbar.style.top=top+'px';
+    }else{
+      toolbarAnchor.style.minHeight='';toolbar.style.left='';toolbar.style.width='';toolbar.style.top='';
+    }
+    toolbar.classList.toggle('pb-bot-toolbar-pinned',pinned);
+  }
+  function queueBotToolbar(){if(!pinFrame)pinFrame=requestAnimationFrame(positionBotToolbar);}
+  window.addEventListener('scroll',queueBotToolbar,{passive:true});
+  window.addEventListener('resize',queueBotToolbar,{passive:true});
+  if(window.ResizeObserver){
+    const observer=new ResizeObserver(queueBotToolbar);
+    observer.observe(toolbar);observer.observe(toolbarAnchor);observer.observe(all);
+    if(quickRail)observer.observe(quickRail);
+  }
+  queueBotToolbar();
   let choices=[],graphIds=new Set(),choiceSignature=null;
   function repaintChoices(){
     const query=search.value.trim().toLowerCase();
@@ -26843,6 +26851,25 @@ body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-fold svg{width:14px;he
 body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-fold[aria-expanded=true] svg{transform:rotate(180deg)}
 body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-tools{grid-area:4/1/5/-1;padding-bottom:3px}
 body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-tools :is(.pb-row-chart,.pb-row-event){display:inline-flex!important;gap:4px;width:auto;min-width:42px;padding-inline:8px;font-size:12px!important}
+</style>
+<style id="pb-sticky-bot-controls">
+body.dashboard-shell:not(.pb-bots-screen-active) #pbBotsView:not([data-buzzing-list]) #pbAllBots .pb-bot-toolbar-anchor{position:relative;z-index:12}
+body.dashboard-shell:not(.pb-bots-screen-active) #pbBotsView:not([data-buzzing-list]) #pbAllBots{
+ overflow:visible!important;
+}
+body.dashboard-shell:not(.pb-bots-screen-active) #pbBotsView:not([data-buzzing-list]) #pbAllBots .pb-bot-toolbar-v2{
+ position:relative;
+ z-index:12;
+ background:#212121;
+ box-sizing:border-box;
+ border-radius:11px;
+ padding:7px 0 8px;
+ margin-bottom:8px;
+}
+body.dashboard-shell:not(.pb-bots-screen-active) #pbBotsView:not([data-buzzing-list]) #pbAllBots .pb-bot-toolbar-v2.pb-bot-toolbar-pinned{
+ position:fixed!important;
+ margin:0;
+}
 </style>
 </body>
 </html>
