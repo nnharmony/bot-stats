@@ -8663,6 +8663,7 @@ const state={
 };
 
 let compareChart=null;
+let graphRangeCids=null;
 let graphUiInteracted=false;
 
 
@@ -10472,7 +10473,7 @@ function syncGraphRankingButtons(){
   });
 }
 function syncGraphSelectionTools(){
-  const all=[...document.querySelectorAll('#compareBots input[type="checkbox"]:not(#selectAllBots):not(#totalProfile)')];
+  const all=[...document.querySelectorAll('#compareBots input[type="checkbox"]:not(#selectAllBots):not(#totalProfile)')].filter(input=>graphCidInRange(input.value));
   const allOn=all.length>0&&all.every(input=>input.checked);
   const totalOn=!!document.querySelector('#totalProfile')?.checked;
   const select=document.querySelector('#selectAllBots');if(select)select.checked=allOn;
@@ -10528,8 +10529,26 @@ function pbSyncChartFilterCaption(){
   }
 }
 
+function graphCidsForDays(days){
+  return new Set(days.flatMap(day=>(day.snapshot?.bots||[])
+    .filter(bot=>Number.isFinite(bot.messages)||Number.isFinite(bot.collectors))
+    .map(bot=>String(bot.cid))));
+}
+function graphCidInRange(cid){
+  return cid==='__total__'||!graphRangeCids||graphRangeCids.has(String(cid));
+}
+function syncGraphBotOptions(){
+  const q=(document.getElementById('pbGraphBotSearch')?.value||'').trim().toLowerCase();
+  document.querySelectorAll('#compareBots .pb-chart-bot-option').forEach(label=>{
+    const cid=label.querySelector('input')?.value;
+    label.hidden=!graphCidInRange(cid)||(!!q&&!label.textContent.toLowerCase().includes(q));
+  });
+}
 function drawCompareChart(){
   pbSyncChartFilterCaption();
+  const sourceDays=getGraphDays();
+  graphRangeCids=graphCidsForDays(sourceDays);
+  syncGraphBotOptions();
   renderNewOverview();
   renderDailyGrowth();
   renderFreezeOverview();
@@ -10548,7 +10567,7 @@ function drawCompareChart(){
     ]
     .map(
       i=>i.value
-    );
+    ).filter(graphCidInRange);
 
   const realSelected=
     selected.filter(
@@ -10597,7 +10616,6 @@ function drawCompareChart(){
   document.querySelector('.chart-area')?.classList.remove('chart-empty');
   document.querySelector('.compare-table')?.classList.remove('graph-empty');
 
-  const sourceDays=getGraphDays();
   // FINAL is a WEEKLY SERIES (one observed point per completed Monday), not
   // a daily line with seven times as many empty slots.
   const days=(metric==='rankHot'&&graphHotRange==='final')
@@ -11013,7 +11031,7 @@ document.querySelector('#compareBots')
           '#compareBots input[type="checkbox"]:not(#selectAllBots):not(#totalProfile)'
         )
         .forEach(cb=>{
-          cb.checked=e.target.checked;
+          if(graphCidInRange(cb.value))cb.checked=e.target.checked;
         });
       }
 
@@ -16198,7 +16216,7 @@ function fullscreenEventTags(event){
 function fullscreenSelectedCids(){
   return [...document.querySelectorAll(
     '#compareBots input[type="checkbox"]:checked:not(#selectAllBots)'
-  )].map(input=>input.value);
+  )].map(input=>input.value).filter(graphCidInRange);
 }
 
 
@@ -16580,7 +16598,7 @@ function renderFullscreenBots(){
     ...document.querySelectorAll(
       '#compareBots input[type="checkbox"]:not(#selectAllBots)'
     )
-  ];
+  ].filter(input=>graphCidInRange(input.value));
 
   const activeTags=[...document.querySelectorAll(
     '#compareBots .graph-event-filter.active'
@@ -22526,10 +22544,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('input',e=>{
   if(e.target.id!=='pbGraphBotSearch')return;
-  const q=String(e.target.value||'').trim().toLowerCase();
-  document.querySelectorAll('#compareBots .pb-chart-bot-option').forEach(label=>{
-    label.hidden=!!q&&!label.textContent.toLowerCase().includes(q);
-  });
+  syncGraphBotOptions();
 });
 // Mark selection activity; never make the user's edits turn into fake historical records.
 document.addEventListener('change',e=>{
