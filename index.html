@@ -8315,24 +8315,34 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 
 </section>
 <section class="cv-upgrade-view" id="cvView-caps" role="tabpanel" aria-labelledby="cvTab-caps" hidden>
-  <h2 class="cv-tab-heading">caps</h2>
-    <details class="cv-cap-recon" id="cvCapReconstructionPanel" open>
-      <summary><span>cap reconstruction</span><span class="cv-cap-recon-mini" id="cvCapReconstructionShort">cv + messages</span></summary>
+  <div class="cv-upgrade-tabs cv-caps-subtabs" role="tablist" aria-label="cap views">
+    <button type="button" id="cvCapsTab-character" role="tab" data-cv-caps-tab="character" aria-controls="cvCaps-character" aria-selected="true">character value</button>
+    <button type="button" id="cvCapsTab-reconstruction" role="tab" data-cv-caps-tab="reconstruction" aria-controls="cvCaps-reconstruction" aria-selected="false" tabindex="-1">reconstruction</button>
+    <button type="button" id="cvCapsTab-capped" role="tab" data-cv-caps-tab="capped" aria-controls="cvCaps-capped" aria-selected="false" tabindex="-1">capped</button>
+  </div>
+  <div id="cvCaps-character" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-character">
+    <div class="cv-bot-estimator"><div id="cvBotEstimatorRows" class="cv-bot-estimator-rows"></div></div>
+  </div>
+  <div id="cvCaps-reconstruction" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-reconstruction" hidden>
+    <div class="cv-cap-recon" id="cvCapReconstructionPanel">
       <div class="cv-cap-recon-body">
         <div class="cv-cap-recon-toolbar">
-          <label for="cvCapReconDate">historical cv update</label>
+          <label for="cvCapReconDate">cv update date</label>
           <select id="cvCapReconDate" aria-label="select historical cv date"></select>
         </div>
+        <p class="cv-caps-explainer">Compares recorded CV with message CV for the selected update. Bots marked capped before that date are already left out.</p>
+        <div class="cv-cap-recon-mini" id="cvCapReconstructionShort">cv + messages</div>
         <div id="cvCapReconResult" aria-live="polite">select a cv update to inspect cap estimates.</div>
       </div>
-    </details>
-
-    <details class="cv-bot-estimator" open>
-      <summary>cap estimator</summary>
-      <div id="cvBotEstimatorRows" class="cv-bot-estimator-rows"></div>
-    </details>
-
-<details class="cv-reached" open><summary>reached cap <span id="cvReachedCount"></span></summary><div id="cvReachedRows"></div></details></section>
+    </div>
+  </div>
+  <div id="cvCaps-capped" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-capped" hidden>
+    <div class="cv-reached">
+      <div class="cv-caps-explainer"><span id="cvReachedCount"></span> characters marked capped</div>
+      <div id="cvReachedRows"></div>
+    </div>
+  </div>
+</section>
 <section class="cv-upgrade-view" id="cvView-ledger" role="tabpanel" aria-labelledby="cvTab-ledger" hidden>    <details class="cv-ledger" open>
       <summary>cv ledger</summary>
 
@@ -13781,12 +13791,12 @@ function cvRenderCharacterEvents(estimate){
   }
 }
 function cvRenderReached(){
-  const node=document.getElementById('cvReachedRows');if(!node || !node.closest('details').open)return;
+  const node=document.getElementById('cvReachedRows');if(!node)return;
   const rows=[...state.meta].map(([cid,meta])=>({name:meta?.name||cid,date:cvCappedDate(cid)}))
     .filter(x=>x.date).sort((a,b)=>b.date.localeCompare(a.date)||a.name.localeCompare(b.name));
   cvSetText('cvReachedCount',String(rows.length));node.replaceChildren();
   for(const row of rows)cvUpgradeRow(node,row.name,row.date);
-  if(!rows.length)cvUpgradeRow(node,'no confirmed capped characters','—');
+  if(!rows.length)cvUpgradeRow(node,'no characters marked capped','—');
 }
 function cvRenderMonthBreakdown(data){
   const panel=document.getElementById('cvMonthBreakdown');
@@ -13823,6 +13833,16 @@ function cvSelectHubTab(tab,focus=false){
   if(entry&&tab==='update')entry.open=true;
   for(const button of document.querySelectorAll('[data-cv-tab]')){
     const yes=button.dataset.cvTab===tab;
+    button.setAttribute('aria-selected',String(yes));button.tabIndex=yes?0:-1;
+    document.getElementById(button.getAttribute('aria-controls')).hidden=!yes;
+    if(yes&&focus)button.focus();
+  }
+}
+function cvSelectCapsTab(tab,focus=false){
+  const buttons=[...document.querySelectorAll('[data-cv-caps-tab]')];
+  if(!buttons.some(button=>button.dataset.cvCapsTab===tab))return;
+  for(const button of buttons){
+    const yes=button.dataset.cvCapsTab===tab;
     button.setAttribute('aria-selected',String(yes));button.tabIndex=yes?0:-1;
     document.getElementById(button.getAttribute('aria-controls')).hidden=!yes;
     if(yes&&focus)button.focus();
@@ -24836,6 +24856,11 @@ body.dashboard-shell .buzzing-source-lists #pbBotsView #pbAllBots.pb-bots-fullsc
 body.dashboard-shell #cvPanel :is(.cv-upgrade-view,#cvMonthBreakdown,#cvCharacterDetails)[hidden],#pbWebHub[hidden],.pb-integrated-section[hidden],#analyticsPanel [hidden],#eventsPrivate [hidden],#pbBotsView>#pbAllBots[hidden],#pbBotsView>#pbBotsTopSlots[hidden]{display:none!important}
 .cv-upgrade-tabs,.pb-integrated-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:0 0 12px;min-width:0}
 .pb-integrated-tabs.pb-rank-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+body.dashboard-shell #cvPanel .cv-caps-subtabs{grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 10px}
+body.dashboard-shell #cvPanel .cv-caps-view[hidden]{display:none!important}
+body.dashboard-shell #cvPanel .cv-caps-view .cv-cap-recon-body{border-top:0}
+body.dashboard-shell #cvPanel .cv-caps-explainer{margin:0 0 8px;color:#c6b0c3;font-size:12px;line-height:1.45}
+body.dashboard-shell #cvPanel .cv-caps-view .cv-cap-recon-mini{text-align:left;margin:0 0 8px}
 #pbPopularityHub{min-width:0}
 #pbPopularityHub .pb-popularity-heading{margin:0 0 12px;font-size:clamp(20px,6vw,27px);line-height:1.2}
 #pbPopularityHub .pb-popularity-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -24934,7 +24959,14 @@ body.dashboard-shell .pb-row-tools button,body.dashboard-shell .pb-bot-tools but
     document.getElementById('cvMonthBreakdown').hidden=!e.target.open;
     if(e.target.open){const data=pbCvMonthData(pbCvMonthKey);if(data)cvRenderMonthBreakdown(data);}
   });
-  document.querySelector('.cv-reached').addEventListener('toggle',cvRenderReached);
+  const capsTabs=[...document.querySelectorAll('[data-cv-caps-tab]')];
+  for(const [i,button] of capsTabs.entries()){
+    button.addEventListener('click',()=>cvSelectCapsTab(button.dataset.cvCapsTab));
+    button.addEventListener('keydown',e=>{
+      const next=e.key==='Home'?0:e.key==='End'?capsTabs.length-1:e.key==='ArrowRight'?(i+1)%capsTabs.length:e.key==='ArrowLeft'?(i+capsTabs.length-1)%capsTabs.length:-1;
+      if(next>=0){e.preventDefault();cvSelectCapsTab(capsTabs[next].dataset.cvCapsTab,true);}
+    });
+  }
 })();
 </script>
 <style id="pb-rankings-compact-toolbar">
