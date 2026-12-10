@@ -13622,6 +13622,14 @@ function cvCapReconEsc(value){
   return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 }
 
+const cvObservedPrecision=new Intl.NumberFormat('nl-NL',{maximumFractionDigits:4});
+function cvObservedSigned(value){
+  return Number.isFinite(value)?(value>0?'+':'')+cvObservedPrecision.format(value):'—';
+}
+function cvSmallDisplayDifference(organic,message){
+  const gap=message-organic;
+  return Number.isInteger(organic) && Number.isFinite(message) && gap>1e-7 && gap<0.5;
+}
 function renderCvCapReconstruction(){
   const select=document.querySelector('#cvCapReconDate');
   const box=document.querySelector('#cvCapReconResult');
@@ -13640,14 +13648,15 @@ function renderCvCapReconstruction(){
     if(status) status.textContent='awaiting data';
     return;
   }
-  if(status) status.textContent=r.needsBoundary?'check cap and update dates':r.reconciled?`${fmt.format(r.excluded)} messages excluded`:
+  const smallDifference=!r.reconciled && cvSmallDisplayDifference(r.organic,r.messageCv);
+  if(status) status.textContent=smallDifference?'within rounding range':r.needsBoundary?'difference unresolved':r.reconciled?`${fmt.format(r.excluded)} messages excluded`:
     r.minExcluded?`≥ ${fmt.format(r.minExcluded)} to check`:'no cap excess';
   const n=v=>fmt.format(Math.round(v));
   const money=v=>cvFormatEstimate(v);
   const main=`<div class="cv-cap-recon-score">
     <div><small>organic cv</small><strong>${cvFormatEstimateSigned(r.organic)}</strong></div>
-    <div><small>message cv before cap check</small><strong>${cvFormatEstimateSigned(r.messageCv)}</strong></div>
-    <div><small>minimum excluded messages</small><strong>${r.minExcluded?`≥ ${n(r.minExcluded)}`:'0'}</strong></div>
+    <div><small>message cv before cap check</small><strong>${cvObservedSigned(r.messageCv)}</strong></div>
+    <div><small>${r.reconciled?'excluded messages':smallDifference?'cv difference':'message equivalent · if exact'}</small><strong>${r.reconciled?n(r.excluded):smallDifference?cvObservedSigned(r.messageCv-r.organic):r.minExcluded?n(r.minExcluded):'—'}</strong></div>
   </div>`;
   const result=r.reconciled?`<div class="cv-cap-recon-answer">
       <strong>${n(r.excluded)} messages not contributing to cv</strong>
@@ -13661,7 +13670,12 @@ function renderCvCapReconstruction(){
     <small>cap records</small>
     ${r.candidates.map(c=>`<div><span>${cvCapReconEsc(c.name)}</span><span>${Number.isFinite(c.capAtMessages)?`${n(c.excluded)} excluded`:c.possibleWithUcu&&!c.certainAtLeast&&!c.manuallyDated?'possible · estimated ucu':'cap messages needed'}</span></div>`).join('')}
   </div>`:'';
-  const why=r.reason?'<p class="cv-cap-recon-muted">'+cvCapReconEsc(r.reason)+'</p>':'';
+  const explanation=smallDifference
+    ? 'This fits whole-CV rounding. No messages or character can be assigned to a cap from this difference.'
+    : r.needsBoundary
+      ? 'Compare matching update dates and recorded adjustments first. An unexplained difference is not a confirmed cap.'
+      : r.reason;
+  const why=explanation?'<p class="cv-cap-recon-muted">'+cvCapReconEsc(explanation)+'</p>':'';
   box.innerHTML=main+result+info+candidates+why;
 }
 
@@ -13790,7 +13804,8 @@ function cvDailyEstimate(date=''){
 
 function cvMessageContributionBreakdown(date){
   const estimate=cvDailyEstimate(date);
-  const actual=estimate && ['exact','cap-reconstructed'].includes(estimate.mode);
+  const observed=estimate?.mode==='unresolved-cap';
+  const actual=estimate && ['exact','cap-reconstructed','unresolved-cap'].includes(estimate.mode);
   if(!actual)return {estimate,rows:[],available:false};
   const interval=cvUncappedMessagesForDate(estimate.date);
   if(!interval || !Array.isArray(interval.contributions))return {estimate,rows:[],available:false};
@@ -13816,8 +13831,9 @@ function cvMessageContributionBreakdown(date){
   }
   rows=rows.filter(row=>row.messages>0).sort((a,b)=>b.messageCv-a.messageCv||a.name.localeCompare(b.name));
   const sum=rows.reduce((total,row)=>total+row.messageCv,0);
-  if(Math.abs(sum-estimate.messageCv)>1e-7)return {estimate,rows:[],available:false};
-  return {estimate,rows,available:true};
+  const totalCv=observed?interval.uncappedMessages*CV_PER_MESSAGE:estimate.messageCv;
+  if(!Number.isFinite(totalCv)||Math.abs(sum-totalCv)>1e-7)return {estimate,rows:[],available:false};
+  return {estimate,rows,available:true,observed,totalMessages:observed?interval.uncappedMessages:estimate.uncappedMessages,totalCv};
 }
 function renderCvMessageDetails(){
   const date=document.getElementById('cvDayHistoryDate')?.value||'';
@@ -13830,7 +13846,8 @@ function renderCvMessageDetails(){
     return;
   }
   const cv=value=>'+'+new Intl.NumberFormat('nl-NL',{maximumFractionDigits:4}).format(value);
-  body.innerHTML='<div class="cv-message-details-scroll"><table><thead><tr><th>bot</th><th>eligible messages</th><th>Message CV</th></tr></thead><tbody>'+result.rows.map(row=>'<tr><td>'+cvCapReconEsc(row.name)+(row.shared?'<small>Shared cap correction; individual contributions unknown.</small>':'')+'</td><td>'+fmt.format(row.messages)+'</td><td>'+cv(row.messageCv)+'</td></tr>').join('')+'</tbody><tfoot><tr><th>total</th><td>'+fmt.format(estimate.uncappedMessages)+'</td><td>'+cv(estimate.messageCv)+'</td></tr></tfoot></table></div>'+(result.rows.length?'':'<p class="cv-message-details-empty">No bots contributed Message CV in this update.</p>');
+  const note=result.observed?'<p class="cv-message-details-empty">Counts before any cap correction for this update. Message CV below is not confirmed as earned.</p>':'';
+  body.innerHTML=note+'<div class="cv-message-details-scroll"><table><thead><tr><th>bot</th><th>'+(result.observed?'observed messages':'eligible messages')+'</th><th>'+(result.observed?'cv before cap check':'Message CV')+'</th></tr></thead><tbody>'+result.rows.map(row=>'<tr><td>'+cvCapReconEsc(row.name)+(row.shared?'<small>Shared cap correction; individual contributions unknown.</small>':'')+'</td><td>'+fmt.format(row.messages)+'</td><td>'+cv(row.messageCv)+'</td></tr>').join('')+'</tbody><tfoot><tr><th>total</th><td>'+fmt.format(result.totalMessages)+'</td><td>'+cv(result.totalCv)+'</td></tr></tfoot></table></div>'+(result.rows.length?'':'<p class="cv-message-details-empty">No bots contributed Message CV in this update.</p>');
 }
 function cvMessageDetailsInit(){
   const link=document.getElementById('cvMessageDetailsLink');
@@ -14019,7 +14036,7 @@ function renderCvDayEstimate(){
     set('#cvMessagesPerUcuSource','estimated · awaiting messages');
   }else{
     set('#cvMessagesPerUcu','—');
-    set('#cvMessagesPerUcuSource','awaiting data');
+    set('#cvMessagesPerUcuSource',estimate?.mode==='unresolved-cap'?'not determined':'awaiting data');
   }
 
   if(!estimate){
@@ -14073,14 +14090,18 @@ function renderCvDayEstimate(){
   }
 
   if(estimate.mode==='unresolved-cap'){
-    set('#cvDayDate','check cap and update dates');
-    set('#cvDayMessageCv','—');
-    set('#cvDayMessages',`${fmt.format(Math.round(estimate.rawMessages))} observed messages · cap check needed`);
+    const observedCv=Number.isFinite(estimate.rawMessages)?estimate.rawMessages*CV_PER_MESSAGE:null;
+    const smallDifference=cvSmallDisplayDifference(estimate.organicCv,observedCv);
+    set('#cvDayDate',smallDifference?'within rounding range':'cv split not confirmed');
+    set('#cvDayMessageCv',cvObservedSigned(observedCv));
+    set('#cvDayMessages',Number.isFinite(estimate.rawMessages)?`${fmt.format(estimate.rawMessages)} observed messages · before cap check`:'message snapshot not available');
     set('#cvDayUcuCv','—');
-    set('#cvDayUcu','—');
-    const minimum=Number.isFinite(estimate.minimumExcluded)&&estimate.minimumExcluded>0
-      ? ` At least ${fmt.format(estimate.minimumExcluded)} messages require cap exclusion.`:'';
-    set('#cvDayFormula',`${cvFormatEstimateSigned(estimate.organicCv)} CV recorded. Check the capped bot and matching update dates.${minimum}`);
+    set('#cvDayUcu','not determined');
+    const recorded=`${cvObservedSigned(estimate.organicCv)} organic CV recorded`;
+    const explanation=smallDifference
+      ? `${cvObservedSigned(observedCv-estimate.organicCv)} CV difference fits whole-CV rounding. No cap confirmed.`
+      : 'Check the matching update dates and adjustments. No cap confirmed.';
+    set('#cvDayFormula',`${recorded}. ${explanation}`);
     return;
   }
 
