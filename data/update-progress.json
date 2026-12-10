@@ -334,6 +334,41 @@
       "url": "https://www.polybuzz.ai/character/profile/tyger-XVWHL?pre_source=1",
       "messages": 1540,
       "collectors": 1
+    },
+    "XUUmn": {
+      "cid": "XUUmn",
+      "name": "Armin",
+      "url": "https://www.polybuzz.ai/character/profile/armin-XUUmn?pre_source=1",
+      "messages": 502394,
+      "collectors": 120
+    },
+    "XUEfB": {
+      "cid": "XUEfB",
+      "name": "Jarek Dragan",
+      "url": "https://www.polybuzz.ai/character/profile/jarek-dragan-XUEfB?pre_source=1",
+      "messages": 112982,
+      "collectors": 47
+    },
+    "XA5He": {
+      "cid": "XA5He",
+      "name": "Benjamin",
+      "url": "https://www.polybuzz.ai/character/profile/benjamin-XA5He?pre_source=1",
+      "messages": 359,
+      "collectors": 4
+    },
+    "XAFVe": {
+      "cid": "XAFVe",
+      "name": "Jonathan",
+      "url": "https://www.polybuzz.ai/character/profile/jonathan-XAFVe?pre_source=1",
+      "messages": 560,
+      "collectors": 4
+    },
+    "XS5br": {
+      "cid": "XS5br",
+      "name": "Psych ward",
+      "url": "https://www.polybuzz.ai/character/profile/psych-ward-XS5br?pre_source=1",
+      "messages": 11782,
+      "collectors": 3
     }
   }
 }
