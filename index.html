@@ -12859,10 +12859,27 @@ function cvCapNumber(value){
 }
 function cvCapSigned(value){return Number.isFinite(value)?`${value>0?'+':''}${cvCapNumber(value)}`:'—';}
 
+function cvCapBoundaryForCid(cid){
+  const date=cvCappedDate(cid);if(!date)return null;
+  const r=cvCapReconstruct(date);
+  if(r.state==='ready' && r.reconciled){
+    const bot=(r.candidates||[]).find(bot=>String(bot.cid)===String(cid));
+    if(Number.isFinite(bot?.capAtMessages))return {date,messages:bot.capAtMessages,source:'cv-reconstructed'};
+    if(r.excluded>0)return null;
+    const snapshot=snapshotBot(cvExactDailyEntry(date)?.snapshot||{bots:[]},cid);
+    if(Number.isFinite(snapshot?.messages))return {date,messages:snapshot.messages,source:'recorded'};
+  }
+  const event=(eventsState.events||[]).find(e=>String(e.cid)===String(cid) && e.date===date && cvCapEventHasMarker(e));
+  const match=String(event?.note||'').match(/^Cap messages: (\d+)\s*$/m);
+  const messages=match?Number(match[1]):NaN;
+  return Number.isSafeInteger(messages) && messages>=0?{date,messages,source:'recorded'}:null;
+}
+
 function renderCvEstimator(){
   const box=document.querySelector('#cvBotEstimatorRows');
   if(!box) return;
   const number=v=>new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2}).format(v);
+  const ratio=cvCalibration().rolling;
   const eligible=new Map();
   for(const [cid,meta] of state.meta) if(cvEligibleCharacter(cid)){
     eligible.set(String(cid),{name:meta.name||cid,cap:cvCappedDate(cid)});
@@ -12878,18 +12895,32 @@ function renderCvEstimator(){
       ? fmt.format(latestBot.messages)+(latestBot.stale?' last known messages':' total messages')
       : 'message total unavailable';
     const fullMessageCv=Number.isSafeInteger(latestBot?.messages)?Math.max(0,latestBot.messages)*CV_PER_MESSAGE:null;
-    const value=fullMessageCv!==null?number(fullMessageCv)+' message CV':'—';
-    const cap=meta.cap?'capped · 500 CV unverified':'';
-    const width=meta.cap?100:Math.min(100,Math.max(0,(fullMessageCv??0)/5));
-    const colorClass=meta.cap?'cv-critical':fullMessageCv>=480?'cv-critical':fullMessageCv>=450?'cv-hot':fullMessageCv>=400?'cv-near':'';
-    const barLabel=meta.cap?'Marked capped; 500 CV unverified':'Message CV from full message count, before cap; not total earned CV';
+    const character=cvCharacterValueForCid(cid,meta.cap||getLatestEntry()?.date||'');
+    const beforeCap=meta.cap?cvCapBoundaryForCid(cid):null;
+    const messageCv=meta.cap?(beforeCap?beforeCap.messages*CV_PER_MESSAGE:null):fullMessageCv;
+    const estimatedUcuCv=!meta.cap && Number.isFinite(ratio) && ratio>0 && fullMessageCv!==null
+      ? latestBot.messages/ratio*CV_PER_UCU : null;
+    const neededAt500=meta.cap && messageCv!==null ? 500-character.characterCv-messageCv : null;
+    const estimate=messageCv!==null?character.characterCv+messageCv+(estimatedUcuCv??0):null;
+    const value=meta.cap?'capped · 500 CV unverified':estimate===null?'—':
+      (estimatedUcuCv===null?'≥ ':'≈ ')+number(estimate)+' / 500';
+    const width=meta.cap?100:Math.min(100,Math.max(0,(estimate??0)/5));
+    const colorClass=meta.cap?'cv-critical':estimate>=480?'cv-critical':estimate>=450?'cv-hot':estimate>=400?'cv-near':'';
+    const barLabel=meta.cap?'Marked capped; 500 CV unverified':'Estimated progress toward 500 CV';
+    const corrections=character.adjustmentCv?(' · '+cvCapReconEsc(cvCapSigned(character.adjustmentCv))+' adjustment CV'):'';
+    const messageLabel=messageCv===null
+      ? (meta.cap && fullMessageCv!==null?number(fullMessageCv)+' message CV before cap check':'message CV not determined')
+      : number(messageCv)+(meta.cap?' estimated message CV at cap':' message CV');
+    const ucuLabel=meta.cap
+      ? (neededAt500!==null && neededAt500>=0?number(neededAt500)+' UCU CV needed if cap is 500':'UCU CV not determined')
+      : (estimatedUcuCv===null?'UCU CV not determined':'≈ '+number(estimatedUcuCv)+' UCU CV');
     return `
       <div class="cv-bot-estimator-row ${colorClass}" data-cv-cap-cid="${cvCapReconEsc(cid)}">
         <div class="cv-bot-estimator-top">
           <span class="cv-bot-estimator-name">${cvCapReconEsc(meta.name)}</span>
-          <span class="cv-bot-estimator-value">${cap||value}</span>
+          <span class="cv-bot-estimator-value">${value}</span>
         </div>
-        <div class="cv-bot-estimator-detail"><b>${totalLine}</b>${fullMessageCv!==null?(cap?' · '+value+' before cap':' · before cap'):''}${meta.cap?' · '+cvCapReconEsc(meta.cap):''}</div>
+        <div class="cv-bot-estimator-detail"><b>${totalLine}</b>${meta.cap?' · '+cvCapReconEsc(meta.cap):''}<br>${number(character.creationCv)} creation CV${corrections} · ${messageLabel} · ${ucuLabel}</div>
         <div class="cv-cap-track" role="img" aria-label="${barLabel}" title="${barLabel}">
           <div class="cv-cap-bar" style="width:${width}%;--cv-gradient-size:${width>0?10000/width:100}%"></div>
         </div>
