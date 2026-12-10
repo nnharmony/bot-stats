@@ -8350,6 +8350,9 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
         No event time is used. The selected date is the cv date. Multiple updates on the same date are kept in entry order.
       </div>
 
+      <div class="cv-ledger-actions">
+        <button type="button" class="copy-table-button" id="cvLedgerCopy" disabled>copy</button>
+      </div>
       <div class="cv-ledger-table-wrap">
         <table class="cv-ledger-table">
           <thead>
@@ -13033,34 +13036,42 @@ function cvInitManualCaps(){
   });
 }
 
+function cvLedgerSelectedRows(asc,range){
+  return asc.map((entry,index)=>({
+    entry,delta:index>0?Number(entry.total)-Number(asc[index-1].total):null
+  })).filter(({entry})=>(!range?.from||entry.date>=range.from)&&(!range?.to||entry.date<=range.to)).reverse();
+}
+function cvLedgerCopyText(rows){
+  const cell=value=>String(value??'').replace(/[\t\r\n]+/g,' ').trim();
+  return [
+    ['date','cv','Δ','type','bot','adj.','note'],
+    ...rows.map(({entry,delta})=>[entry.date,entry.total,delta,cvTypeLabel(entry.type),entry.botCid?cvBotName(entry.botCid):'',entry.adjustment||'',entry.note])
+  ].map(row=>row.map(cell).join('\t')).join('\n');
+}
 function renderCvLedger(){
   const rows=document.querySelector('#cvLedgerRows');
   if(!rows) return;
 
   const asc=cvSortedEntriesAsc();
+  const selected=cvLedgerSelectedRows(asc,window.pbSharedHeaderLedgerRange?.());
+  const copy=document.getElementById('cvLedgerCopy');
+  if(copy)copy.disabled=!selected.length;
 
-  if(!asc.length){
-    rows.innerHTML='<tr><td colspan="8">no cv updates yet</td></tr>';
+  if(!selected.length){
+    rows.innerHTML='<tr><td colspan="8">'+(asc.length?'no cv entries in this period':'no cv updates yet')+'</td></tr>';
     return;
   }
 
-  const previousById=new Map();
   const orderById=new Map();
   const dateCount=new Map();
 
-  asc.forEach((entry,index)=>{
-    previousById.set(entry.id,index>0 ? asc[index-1] : null);
+  asc.forEach(entry=>{
     const n=(dateCount.get(entry.date) || 0)+1;
     dateCount.set(entry.date,n);
     orderById.set(entry.id,n);
   });
 
-  rows.innerHTML=[...asc].reverse().map(entry=>{
-    const previous=previousById.get(entry.id);
-    const delta=previous
-      ? Number(entry.total)-Number(previous.total)
-      : null;
-
+  rows.innerHTML=selected.map(({entry,delta})=>{
     const order=orderById.get(entry.id) || 1;
     const count=dateCount.get(entry.date) || 1;
 
@@ -13837,6 +13848,8 @@ function cvSelectHubTab(tab,focus=false){
     document.getElementById(button.getAttribute('aria-controls')).hidden=!yes;
     if(yes&&focus)button.focus();
   }
+  window.pbSyncSharedDates?.();
+  if(tab==='ledger')renderCvLedger();
 }
 function cvSelectCapsTab(tab,focus=false){
   const buttons=[...document.querySelectorAll('[data-cv-caps-tab]')];
@@ -14328,6 +14341,10 @@ function initCvTracker(){
   document.querySelector('#cvDayHistoryDate')
     ?.addEventListener('change',renderCvDayEstimate);
 
+  document.getElementById('cvLedgerCopy')?.addEventListener('click',event=>{
+    const selected=cvLedgerSelectedRows(cvSortedEntriesAsc(),window.pbSharedHeaderLedgerRange?.());
+    if(selected.length)copyTableText(cvLedgerCopyText(selected),event.currentTarget);
+  });
   document.querySelector('#cvLedgerRows')
     .addEventListener('click',event=>{
       const edit=event.target.closest('[data-cv-edit]');
@@ -24286,9 +24303,14 @@ const signed=n=>Number.isFinite(n)?(n>0?'+':'')+fmt.format(n):'—';
 const dateText=date=>/^\d{4}-\d{2}-\d{2}$/.test(date||'')?new Date(date+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}).toLowerCase():'';
 const sharedDates={period:'1',from:'',to:''};
 function sharedDateRange(){
- const dates=pbPortfolioDates(),latest=getLatestEntry()?.date||dates.at(-1)||'';
+ const ledger=dashboardCurrentView==='cv'&&document.getElementById('cvTab-ledger')?.getAttribute('aria-selected')==='true';
+ const baseDates=pbPortfolioDates();
+ const ledgerDates=ledger?cvSortedEntriesAsc().map(entry=>entry.date).filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date)):[];
+ const dates=ledgerDates.length?[...new Set([...baseDates,...ledgerDates])].sort():baseDates;
+ const latest=ledger?dates.at(-1)||'':getLatestEntry()?.date||dates.at(-1)||'';
  const earliest=dates[0]||latest;
- const to=sharedDates.to||latest;
+ const picked=sharedDates.to||latest;
+ const to=ledger?picked:(picked&&picked<earliest?earliest:picked);
  const previous=dates.filter(day=>day<to).at(-1)||to;
  const planned=sharedDates.period==='1'?previous:sharedDates.period==='all'?earliest:
   sharedDates.period==='custom'?sharedDates.from||previous:rankingsAddDays(to,-Number(sharedDates.period));
@@ -24728,6 +24750,11 @@ function syncSharedDateInputs(){
  }
  rangePicker.value=sharedDates.period;
 }
+window.pbSharedHeaderLedgerRange=()=>{
+ if(dashboardCurrentView==='cv'&&document.getElementById('cvTab-ledger')?.getAttribute('aria-selected')==='true')syncSharedDateInputs();
+ return sharedDateRange();
+};
+window.pbSyncSharedDates=syncSharedDateInputs;
 function applySharedDates(){
  const range=sharedDateRange();
  if(!range.from||!range.to)return;
@@ -24735,6 +24762,8 @@ function applySharedDates(){
   if(activePage===2&&rankingTab==='top bots')syncPage(activePage);
  }else if(dashboardCurrentView==='bots'){
   pbRenderBots();
+ }else if(dashboardCurrentView==='cv'){
+  renderCvLedger();
  }else if(dashboardCurrentView==='analytics'){
   document.getElementById('analyticsFrom').value=range.from;
   document.getElementById('analyticsTo').value=range.to;
@@ -25296,6 +25325,7 @@ body.dashboard-shell #dashboardRankings #rankingsHubRows,
 body.dashboard-shell #dashboardRankings .rankings-weekly-minirows,
 body.dashboard-shell #dashboardFreeze .freeze-center-list,
 body.dashboard-shell #cvView-caps .cv-bot-estimator-rows,
+body.dashboard-shell #cvView-ledger .cv-ledger-actions{display:flex;justify-content:flex-end;margin:0 0 8px}
 body.dashboard-shell #cvView-ledger .cv-ledger-table-wrap{
   max-height:none!important;height:auto!important;overflow:visible!important;
   overscroll-behavior:auto!important;touch-action:auto!important;
