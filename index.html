@@ -12907,7 +12907,10 @@ function renderCvEstimator(){
     const width=meta.cap?100:Math.min(100,Math.max(0,(estimate??0)/5));
     const colorClass=meta.cap?'cv-critical':estimate>=480?'cv-critical':estimate>=450?'cv-hot':estimate>=400?'cv-near':'';
     const barLabel=meta.cap?'Marked capped; 500 CV unverified':'Estimated progress toward 500 CV';
-    const corrections=character.adjustmentCv?(' · '+cvCapReconEsc(cvCapSigned(character.adjustmentCv))+' adjustment CV'):'';
+    const corrections=character.adjustments.filter(entry=>entry.value!==0).map(entry=>{
+      const label=String(cvTypeLabel(entry.type)).replace(/\s*[+−-]\d+\s*$/,'');
+      return ' · '+cvCapReconEsc(cvCapSigned(entry.value)+' '+label+' CV');
+    }).join('');
     const messageLabel=messageCv===null
       ? (meta.cap && fullMessageCv!==null?number(fullMessageCv)+' message CV before cap check':'message CV not determined')
       : number(messageCv)+(meta.cap?' estimated message CV at cap':' message CV');
