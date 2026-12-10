@@ -13074,7 +13074,12 @@ function renderCvEstimator(){
     ((model.rows.get(b[0])?.messageCv??0)+(model.rows.get(b[0])?.ucuCv??0))-((model.rows.get(a[0])?.messageCv??0)+(model.rows.get(a[0])?.ucuCv??0)) ||
     a[1].name.localeCompare(b[1].name));
   if(!rows.length){box.innerHTML='<div class="freeze-empty">no characters found.</div>';return;}
+  const latestBots=new Map((getLatestEntry()?.snapshot?.bots||[]).map(bot=>[String(bot.cid),bot]));
   box.innerHTML=rows.map(([cid,meta])=>{
+    const latestBot=latestBots.get(cid);
+    const totalLine=Number.isSafeInteger(latestBot?.messages)
+      ? fmt.format(latestBot.messages)+(latestBot.stale?' last known messages':' total messages')
+      : 'message total unavailable';
     const row=model.rows.get(cid);
     const validScenario=cid===cvBudgetScenarioCid && model.check?.state==='fits';
     const value=row?number(row.messageCv+row.ucuCv)+' CV':'—';
@@ -13084,7 +13089,7 @@ function renderCvEstimator(){
     const colorClass=meta.cap?'cv-critical':periodCv>=480?'cv-critical':periodCv>=450?'cv-hot':periodCv>=400?'cv-near':'';
     const barLabel=meta.cap?(validScenario?'500 CV scenario':'Marked capped; 500 CV unverified'):'CV in matched days only; not lifetime progress';
     const detail=(meta.cap?cvCapReconEsc(meta.cap)+' · ':'')+(row?
-      fmt.format(row.messages)+' messages · '+number(row.messageCv)+' message CV + ≈'+number(row.ucuCv)+' UCU CV'
+      fmt.format(row.messages)+' messages on matched days · '+number(row.messageCv)+' message CV + ≈'+number(row.ucuCv)+' UCU CV'
       :'no matched message contribution in this period');
     return `
       <div class="cv-bot-estimator-row ${colorClass}" data-cv-cap-cid="${cvCapReconEsc(cid)}">
@@ -13092,7 +13097,7 @@ function renderCvEstimator(){
           <span class="cv-bot-estimator-name">${cvCapReconEsc(meta.name)}</span>
           <span class="cv-bot-estimator-value">${cap||value}</span>
         </div>
-        <div class="cv-bot-estimator-detail">${detail}${cap&&row?' · '+value+' in matched period':''}</div>
+        <div class="cv-bot-estimator-detail"><b>${totalLine}</b><br>${detail}${cap&&row?' · '+value+' in matched period':''}</div>
         <div class="cv-cap-track" role="img" aria-label="${barLabel}" title="${barLabel}">
           <div class="cv-cap-bar" style="width:${width}%;--cv-gradient-size:${width>0?10000/width:100}%"></div>
         </div>
