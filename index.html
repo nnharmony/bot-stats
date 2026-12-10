@@ -8308,15 +8308,15 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 
     <div class="cv-estimate-summary">
       <div>
-        <span>≈ uncapped cv</span>
+        <span>≈ uncapped cv in matched days</span>
         <strong id="cvUncappedEstimated">—</strong>
       </div>
       <div>
-        <span>≈ remaining until caps</span>
+        <span>unassigned ucu cv</span>
         <strong id="cvUncappedRemaining">—</strong>
       </div>
       <div>
-        <span>near cap</span>
+        <span>matched cv days</span>
         <strong id="cvNearCapCount">—</strong>
       </div>
       <div title="Estimated 5% settlement if current recorded CV were the settlement base; changes with the latest CV entry.">
@@ -8328,15 +8328,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 </section>
 <section class="cv-upgrade-view" id="cvView-caps" role="tabpanel" aria-labelledby="cvTab-caps" hidden>
   <h2 class="cv-tab-heading">caps</h2>
-    <details class="cv-bot-estimator" open>
-      <summary>cap estimator</summary>
-      <div class="cv-estimator-note">
-        message cv = 0.0025 per message. UCU cv = 0.05 per UCU. Character creation value is included in the 500 character cap.
-      </div>
-      <div id="cvBotEstimatorRows" class="cv-bot-estimator-rows"></div>
-    </details>
-
-    <details class="cv-cap-recon" id="cvCapReconstructionPanel">
+    <details class="cv-cap-recon" id="cvCapReconstructionPanel" open>
       <summary><span>cap reconstruction</span><span class="cv-cap-recon-mini" id="cvCapReconstructionShort">cv + messages</span></summary>
       <div class="cv-cap-recon-body">
         <div class="cv-cap-recon-toolbar">
@@ -8345,6 +8337,25 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
         </div>
         <div id="cvCapReconResult" aria-live="polite">select a cv update to inspect cap estimates.</div>
       </div>
+    </details>
+
+    <details class="cv-bot-estimator" open>
+      <summary>cap estimator</summary>
+      <div id="cvBudgetPanel" class="cv-cap-recon-body">
+        <p id="cvBudgetDates" class="cv-cap-recon-muted"></p>
+        <div class="cv-cap-recon-score">
+          <div><small>recorded organic CV</small><strong id="cvBudgetRecorded">—</strong></div>
+          <div><small>fixed message CV</small><strong id="cvBudgetFixed">—</strong></div>
+          <div><small>estimated UCU CV</small><strong id="cvBudgetUcu">—</strong></div>
+        </div>
+        <p class="cv-cap-recon-muted">Matched days only. Creation, corrections and settlements are separate. UCU shares are estimates within recorded CV.</p>
+        <div class="cv-cap-recon-toolbar">
+          <label for="cvBudgetScenario">test 500 CV</label>
+          <select id="cvBudgetScenario"></select>
+        </div>
+        <p id="cvBudgetStatus" class="cv-cap-recon-muted" aria-live="polite"></p>
+      </div>
+      <div id="cvBotEstimatorRows" class="cv-bot-estimator-rows"></div>
     </details>
 
 <details class="cv-reached" open><summary>reached cap <span id="cvReachedCount"></span></summary><div id="cvReachedRows"></div></details></section>
@@ -12868,217 +12879,226 @@ function cvCharacterValueForCid(cid,throughDate=''){
   return {creationCv,adjustments,adjustmentCv,characterCv:creationCv+adjustmentCv};
 }
 
-function cvUncappedEstimator(){
-  const latest=getLatestEntry();
-  const ratio=cvCalibration().rolling;
 
-  if(!latest){
-    return {
-      ratio,
-      rows:[],
-      estimatedTotal:null,
-      remainingTotal:null,
-      nearCap:null
-    };
-  }
-
-  const rows=[];
-
-  for(const [cid,meta] of state.meta){
-    if(!cvEligibleCharacter(cid)) continue;
-    const cappedDate=cvCappedDate(cid);
-    const capped=cvIsCappedBy(cid,latest.date);
-
-    const bot=snapshotBot(latest.snapshot,cid);
-
-    const messages=Number.isFinite(bot?.messages)?bot.messages:null;
-    const characterValue=cvCharacterValueForCid(cid,capped?cappedDate:latest.date);
-    const {creationCv,adjustmentCv,characterCv}=characterValue;
-    let messageCv=messages===null?null:Math.max(0,messages*CV_PER_MESSAGE);
-    const minimumCv=messageCv===null?null:Math.min(500,characterCv+messageCv);
-
-    let estimatedUcu=null;
-    let ucuCv=null;
-    let estimatedCv=null;
-
-    if(messages!==null && Number.isFinite(ratio) && ratio>0){
-      estimatedUcu=messages/ratio;
-      ucuCv=Math.max(0,estimatedUcu*CV_PER_UCU);
-      estimatedCv=Math.min(500,characterCv+messageCv+ucuCv);
-    }
-    let capMessages=null;
-    if(capped){
-      // A manual cap fixes the total at 500. Calibrated UCU is no longer the
-      // total's source; calculate its remainder at the reconstructed cap boundary.
-      const boundary=cvCapBoundaryForCid(cid);
-      capMessages=boundary?.messages??null;
-      const capMessageCv=capMessages===null?null:capMessages*CV_PER_MESSAGE;
-      const residual=capMessageCv===null?null:500-characterCv-capMessageCv;
-      messageCv=residual!==null && residual>=0?capMessageCv:null;
-      ucuCv=residual!==null && residual>=0?residual:null;
-      estimatedUcu=ucuCv===null?null:ucuCv/CV_PER_UCU;
-      estimatedCv=500;
-    }
-
-    rows.push({
-      cid,
-      capped,
-      cappedDate,
-      capMessages,
-      name:meta?.name || cid,
-      messages,
-      creationCv,
-      adjustmentCv,
-      characterCv,
-      characterAdjustments:characterValue.adjustments,
-      messageCv,
-      minimumCv,
-      estimatedUcu,
-      ucuCv,
-      estimatedCv,
-      remaining:
-        Number.isFinite(estimatedCv)
-          ? Math.max(0,500-estimatedCv)
-          : null
-    });
-  }
-
-  rows.sort((a,b)=>
-    Number(a.capped)-Number(b.capped) ||
-    (b.estimatedCv ?? b.minimumCv)-
-    (a.estimatedCv ?? a.minimumCv) ||
-    b.messages-a.messages
-  );
-
-  const usable=rows.filter(row=>!row.capped && Number.isFinite(row.estimatedCv));
-  const allCapped=rows.length>0 && rows.every(row=>row.capped);
-
-  return {
-    ratio,
-    rows,
-    estimatedTotal:
-      usable.length
-        ? usable.reduce((sum,row)=>sum+row.estimatedCv,0)
-        : allCapped?0:null,
-    remainingTotal:
-      usable.length
-        ? usable.reduce((sum,row)=>sum+row.remaining,0)
-        : allCapped?0:null,
-    nearCap:
-      usable.length
-        ? usable.filter(row=>row.estimatedCv>=400).length
-        : allCapped?0:null
+function cvBudgetAllocate(days, scenario=null){
+  const eps=1e-7;
+  const rows=new Map();
+  let unassigned=0;
+  let observed=0;
+  let fixed=0;
+  let ucu=0;
+  const get=cid=>{
+    if(!rows.has(cid)) rows.set(cid,{messages:0,messageCv:0,ucuCv:0});
+    return rows.get(cid);
   };
+  const working=days.map(day=>{
+    const messages=day.bots.reduce((sum,bot)=>sum+bot.messages,0);
+    const messageCv=messages*CV_PER_MESSAGE;
+    const available=Math.max(0,day.organicCv-messageCv);
+    observed+=day.organicCv;
+    fixed+=messageCv;
+    ucu+=available;
+    const shares=day.bots.map(bot=>({
+      cid:bot.cid,messages:bot.messages,value:messages?available*bot.messages/messages:0
+    }));
+    if(!shares.length) unassigned+=available;
+    return {date:day.date,available,shares};
+  });
+  let check=null;
+  if(scenario){
+    const periods=working.filter(day=>day.date>=scenario.from && day.date<=scenario.to);
+    const eligible=periods.filter(day=>day.shares.some(row=>row.cid===scenario.cid));
+    const own=eligible.map(day=>day.shares.find(row=>row.cid===scenario.cid));
+    const base=scenario.characterCv+own.reduce((sum,row)=>sum+row.messages*CV_PER_MESSAGE,0);
+    const pool=eligible.reduce((sum,day)=>sum+day.available,0);
+    const ownEstimate=own.reduce((sum,row)=>sum+row.value,0);
+    const locked=eligible.filter(day=>day.shares.length===1).reduce((sum,day)=>sum+day.available,0);
+    const need=500-base;
+    if(need < locked-eps || need > pool+eps){
+      check={state:'does-not-fit',min:base+locked,max:base+pool};
+    }else{
+      const swing=Math.max(0,Math.min(pool,need))-ownEstimate;
+      const capacity=swing>=0?Math.max(0,pool-ownEstimate):Math.max(0,ownEstimate-locked);
+      if(Math.abs(swing)>eps && capacity>eps){
+        for(const day of eligible){
+          const selected=day.shares.find(row=>row.cid===scenario.cid);
+          const donors=day.available-selected.value;
+          if(swing>0 && donors>eps){
+            const fraction=Math.min(1,swing/capacity);
+            for(const row of day.shares) if(row!==selected) row.value*=1-fraction;
+            selected.value+=donors*fraction;
+          }else if(swing<0 && selected.value>eps && day.shares.length>1){
+            const move=selected.value*Math.min(1,-swing/capacity);
+            const otherMessages=day.shares.reduce((n,row)=>n+(row===selected?0:row.messages),0);
+            for(const row of day.shares) if(row!==selected) row.value+=move*row.messages/otherMessages;
+            selected.value-=move;
+          }
+        }
+      }
+      const attained=base+own.reduce((sum,row)=>sum+row.value,0);
+      check={state:Math.abs(attained-500)<eps?'fits':'does-not-fit',min:base+locked,max:base+pool,attained};
+      if(check.state!=='fits') return {...cvBudgetAllocate(days),check};
+    }
+  }
+  for(const day of working) for(const bot of day.shares){
+    const row=get(bot.cid);
+    row.messages+=bot.messages;
+    row.messageCv+=bot.messages*CV_PER_MESSAGE;
+    row.ucuCv+=bot.value;
+  }
+  return {rows,observed,fixed,ucu,unassigned,check};
 }
 
-function cvCapClass(value){
-  if(!Number.isFinite(value)) return '';
-  if(value>=480) return 'cv-critical';
-  if(value>=450) return 'cv-hot';
-  if(value>=400) return 'cv-near';
-  return '';
+function cvBudgetSource(){
+  const entries=cvSortedEntriesAsc();
+  const updates=new Map();
+  entries.forEach((entry,index)=>{
+    if(entry.type==='update' && /^\d{4}-\d{2}-\d{2}$/.test(entry.date) && Number.isFinite(Number(entry.total))) updates.set(entry.date,{entry,index});
+  });
+  const snapshots=new Map(state.daily.map(day=>[day.date,day.snapshot]));
+  const creationTypes=new Set(['new','hq_new','compliant_new']);
+  const creation=new Map();
+  for(const entry of entries){
+    if(entry.botCid && creationTypes.has(entry.type) && !creation.has(String(entry.botCid))) creation.set(String(entry.botCid),entry);
+  }
+  const eligible=new Map();
+  for(const [cid,meta] of state.meta) if(cvEligibleCharacter(cid)){
+    eligible.set(String(cid),{name:meta.name||cid,cap:cvCappedDate(cid),creation:cvKnownCreationDate(cid)});
+  }
+  const dates=[...updates.keys()].filter(date=>snapshots.has(date));
+  const result={days:[],skipped:[],eligible,creation,entries,from:dates[0]||'',to:dates.at(-1)||''};
+  for(let i=1;i<dates.length;i++){
+    const from=dates[i-1],to=dates[i];
+    const fail=reason=>result.skipped.push({date:to,reason});
+    if(Date.parse(to)-Date.parse(from)!==86400000){fail('gap');continue;}
+    const before=updates.get(from),after=updates.get(to);
+    let adjustments=0,invalid=false;
+    for(let j=before.index+1;j<=after.index;j++){
+      const entry=entries[j];
+      if(entry.type==='update'){
+        if(j!==after.index){invalid=true;break;}
+        continue;
+      }
+      if(!Number.isFinite(Number(entry.total))){invalid=true;break;}
+      if(entry.type==='settlement'){
+        const previous=Number(entries[j-1]?.total);
+        if(!Number.isFinite(previous)){invalid=true;break;}
+        adjustments+=Number(entry.total)-previous;
+      }else if(CV_CHARACTER_ADJUSTMENT_TYPES.has(entry.type) || entry.type==='manual'){
+        const value=entry.adjustment;
+        if(value==null || value==='' || !Number.isFinite(Number(value))){invalid=true;break;}
+        adjustments+=Number(value);
+      }else{invalid=true;break;}
+    }
+    const organicCv=Number(after.entry.total)-Number(before.entry.total)-adjustments;
+    if(invalid || organicCv<0){fail('ledger adjustment');continue;}
+    const a=new Map((snapshots.get(from)?.bots||[]).map(bot=>[String(bot.cid),bot]));
+    const b=new Map((snapshots.get(to)?.bots||[]).map(bot=>[String(bot.cid),bot]));
+    const bots=[];
+    let uncertain=false;
+    for(const [cid,meta] of eligible){
+      if(meta.cap && meta.cap<to || meta.creation>to) continue;
+      const old=a.get(cid),now=b.get(cid);
+      if(!old&&!now){
+        if(meta.creation && meta.creation<=to) uncertain=true;
+        continue;
+      }
+      if(!now || now.stale || !Number.isSafeInteger(now.messages) || old?.stale){uncertain=true;continue;}
+      const start=Number.isSafeInteger(old?.messages)?old.messages:
+        meta.creation && meta.creation>from && meta.creation<=to?0:null;
+      if(start===null || now.messages<start){uncertain=true;continue;}
+      if(now.messages>start) bots.push({cid,messages:now.messages-start});
+    }
+    if(uncertain){fail('incomplete messages');continue;}
+    if(bots.reduce((sum,row)=>sum+row.messages,0)*CV_PER_MESSAGE>organicCv+1e-7){fail('message CV exceeds recorded CV');continue;}
+    result.days.push({from,date:to,bots,organicCv});
+  }
+  return result;
+}
+
+let cvBudgetScenarioCid='';
+function cvBudgetHypothesis(source,cid){
+  const meta=source.eligible.get(cid),entry=source.creation.get(cid);
+  if(!meta?.cap || !entry || !source.from || entry.date<=source.from || entry.date>meta.cap || meta.cap>source.to) return null;
+  const intervalDays=source.days.filter(day=>day.date>=entry.date && day.date<=meta.cap);
+  if(intervalDays.length !== 1+Math.round((Date.parse(meta.cap)-Date.parse(entry.date))/86400000)) return null;
+  const adjustments=source.entries.filter(e=>String(e.botCid||'')===cid && e.date>=entry.date && e.date<=meta.cap && CV_CHARACTER_ADJUSTMENT_TYPES.has(e.type));
+  if(!adjustments.length || adjustments.some(e=>e.adjustment==null || e.adjustment==='' || !Number.isFinite(Number(e.adjustment)))) return null;
+  return {cid,from:entry.date,to:meta.cap,characterCv:adjustments.reduce((sum,e)=>sum+Number(e.adjustment),0)};
 }
 
 function cvCapNumber(value){
   return Number.isFinite(value)?cvPresent(value):'—';
 }
 function cvCapSigned(value){return Number.isFinite(value)?`${value>0?'+':''}${cvCapNumber(value)}`:'—';}
-function cvCapBoundaryForCid(cid){
-  const date=cvCappedDate(cid);if(!date)return null;
-  const r=cvCapReconstruct(date);
-  if(r.state==='ready' && r.reconciled){
-    const bot=(r.candidates||[]).find(bot=>String(bot.cid)===String(cid));
-    if(Number.isFinite(bot?.capAtMessages))return {date,messages:bot.capAtMessages,source:'cv-reconstructed'};
-    if(r.excluded>0)return null;
-    const snapshot=snapshotBot(cvExactDailyEntry(date)?.snapshot||{bots:[]},cid);
-    if(Number.isFinite(snapshot?.messages))return {date,messages:snapshot.messages,source:'recorded'};
-  }
-  const event=(eventsState.events||[]).find(e=>String(e.cid)===String(cid) && e.date===date && cvCapEventHasMarker(e));
-  const match=String(event?.note||'').match(/^Cap messages: (\d+)\s*$/m);
-  const messages=match?Number(match[1]):NaN;
-  return Number.isSafeInteger(messages) && messages>=0?{date,messages,source:'recorded'}:null;
-}
 
 function renderCvEstimator(){
   const box=document.querySelector('#cvBotEstimatorRows');
-  if(!box) return;
-
-  const estimate=cvUncappedEstimator();
-
-  document.querySelector('#cvUncappedEstimated').textContent=
-    Number.isFinite(estimate.estimatedTotal)
-      ? `≈ ${fmt.format(Math.round(estimate.estimatedTotal))}`
-      : '—';
-
-  document.querySelector('#cvUncappedRemaining').textContent=
-    Number.isFinite(estimate.remainingTotal)
-      ? `≈ ${fmt.format(Math.round(estimate.remainingTotal))}`
-      : '—';
-
-  document.querySelector('#cvNearCapCount').textContent=
-    Number.isFinite(estimate.nearCap)
-      ? fmt.format(estimate.nearCap)
-      : '—';
-
-  if(!estimate.rows.length){
-    box.innerHTML='<div class="freeze-empty">no characters found.</div>';
-    return;
+  const panel=document.querySelector('#cvBudgetPanel');
+  if(!box || !panel) return;
+  const source=cvBudgetSource();
+  const options=[...source.eligible].filter(([,meta])=>meta.cap)
+    .sort((a,b)=>a[1].name.localeCompare(b[1].name));
+  const select=panel.querySelector('#cvBudgetScenario');
+  if(!select.dataset.ready){
+    select.dataset.ready='1';
+    select.addEventListener('change',()=>{cvBudgetScenarioCid=select.value;renderCvEstimator();});
   }
-
-  box.innerHTML=estimate.rows.map(row=>{
-    const known=Number.isFinite(row.estimatedCv);
-    const displayCv=row.capped?'500 / 500':known
-      ? `≈${fmt.format(row.estimatedCv)} / 500`
-      : Number.isFinite(row.minimumCv)?`≥${fmt.format(row.minimumCv)} / 500`:'— / 500';
-
-    const width=Math.max(
-      0,
-      Math.min(
-        100,
-        ((known ? row.estimatedCv : row.minimumCv??0)/500)*100
-      )
-    );
-
-    const creationPart=row.creationCv>0
-      ? `${fmt.format(row.creationCv)} creation CV + `
-      : '';
-    const correctionPart=row.characterAdjustments.filter(entry=>entry.value!==0).map(entry=>
-      `${entry.value<0?'−':'+'}${fmt.format(Math.abs(entry.value))} ${cvCapReconEsc(String(cvTypeLabel(entry.type)).replace(/\s*[+−-]\d+\s*$/,''))} CV`
-    ).join(' ');
-    const characterPart=correctionPart
-      ? `${row.creationCv?`${fmt.format(row.creationCv)} creation CV `:''}${correctionPart} + `
-      : creationPart;
-
-    const detail=row.capped
-      ? `capped · ${cvCapReconEsc(row.cappedDate)} · `+(Number.isFinite(row.ucuCv)
-        ? `${fmt.format(row.capMessages)} eligible messages · ${characterPart}${cvCapNumber(row.messageCv)} message cv + ${cvCapNumber(row.ucuCv)} ucu cv · ${cvCapNumber(row.estimatedUcu)} UCU`
-        : '500 CV · message / UCU split unavailable')
-      : !Number.isFinite(row.messages)?'message snapshot unavailable':known
-      ? `${compactAxisValue(row.messages)} msg · ${characterPart}${cvCapNumber(row.messageCv)} message cv + ≈${fmt.format(row.ucuCv)} ucu cv`
-      : `${compactAxisValue(row.messages)} msg · ${characterPart}${cvCapNumber(row.messageCv)} message cv · ucu estimate needs calibration`;
-
+  if(!options.some(([cid])=>cid===cvBudgetScenarioCid)) cvBudgetScenarioCid='';
+  select.innerHTML='<option value="">no 500 CV scenario</option>'+options.map(([cid,meta])=>
+    '<option value="'+cvCapReconEsc(cid)+'">'+cvCapReconEsc(meta.name)+'</option>').join('');
+  select.value=cvBudgetScenarioCid;
+  select.disabled=!options.length;
+  const hypothesis=cvBudgetScenarioCid?cvBudgetHypothesis(source,cvBudgetScenarioCid):null;
+  const model=cvBudgetAllocate(source.days,hypothesis);
+  const number=v=>cvObservedPrecision.format(v);
+  const any=source.days.length>0;
+  panel.querySelector('#cvBudgetDates').textContent=any
+    ? source.from+' → '+source.to+' · '+source.days.length+' days matched'
+    : 'no matched cv and message updates';
+  panel.querySelector('#cvBudgetRecorded').textContent=any?number(model.observed):'—';
+  panel.querySelector('#cvBudgetFixed').textContent=any?number(model.fixed):'—';
+  panel.querySelector('#cvBudgetUcu').textContent=any?number(model.ucu):'—';
+  const lines=[];
+  if(source.skipped.length) lines.push(source.skipped.length+' intervals not included (incomplete or do not reconcile). Latest: '+source.skipped.at(-1).date+' · '+source.skipped.at(-1).reason+'.');
+  if(model.unassigned>1e-7) lines.push(number(model.unassigned)+' UCU CV unassigned.');
+  if(cvBudgetScenarioCid&&!hypothesis) lines.push('Not enough matched history from creation to cap to test 500 CV.');
+  if(model.check?.state==='fits') lines.push('500 CV fits this scenario. Only estimated UCU shares changed; this does not confirm the cap.');
+  if(model.check?.state==='does-not-fit') lines.push('500 CV does not fit using these matched updates. Possible range: '+number(model.check.min)+'–'+number(model.check.max)+' CV. No shares changed.');
+  panel.querySelector('#cvBudgetStatus').textContent=lines.join(' ');
+  document.querySelector('#cvUncappedEstimated').textContent=any?number([...model.rows].reduce((sum,[cid,row])=>sum+(source.eligible.get(cid)?.cap?0:row.messageCv+row.ucuCv),0)):'—';
+  document.querySelector('#cvUncappedRemaining').textContent=any?number(model.unassigned):'—';
+  document.querySelector('#cvNearCapCount').textContent=any?fmt.format(source.days.length):'—';
+  const rows=[...source.eligible].sort((a,b)=>Number(Boolean(a[1].cap))-Number(Boolean(b[1].cap)) ||
+    ((model.rows.get(b[0])?.messageCv??0)+(model.rows.get(b[0])?.ucuCv??0))-((model.rows.get(a[0])?.messageCv??0)+(model.rows.get(a[0])?.ucuCv??0)) ||
+    a[1].name.localeCompare(b[1].name));
+  if(!rows.length){box.innerHTML='<div class="freeze-empty">no characters found.</div>';return;}
+  box.innerHTML=rows.map(([cid,meta])=>{
+    const row=model.rows.get(cid);
+    const validScenario=cid===cvBudgetScenarioCid && model.check?.state==='fits';
+    const value=row?number(row.messageCv+row.ucuCv)+' CV':'—';
+    const cap=meta.cap?(validScenario?'500 CV · scenario':'capped · 500 CV unverified'):'';
+    const detail=(meta.cap?cvCapReconEsc(meta.cap)+' · ':'')+(row?
+      fmt.format(row.messages)+' messages · '+number(row.messageCv)+' message CV + ≈'+number(row.ucuCv)+' UCU CV'
+      :'no matched message contribution in this period');
     return `
-      <div class="cv-bot-estimator-row ${cvCapClass(row.estimatedCv)}" data-cv-cap-cid="${cvCapReconEsc(row.cid)}">
+      <div class="cv-bot-estimator-row" data-cv-cap-cid="${cvCapReconEsc(cid)}">
         <div class="cv-bot-estimator-top">
-          <span class="cv-bot-estimator-name">${cvCapReconEsc(row.name)}</span>
-          <span class="cv-bot-estimator-value">${displayCv}</span>
+          <span class="cv-bot-estimator-name">${cvCapReconEsc(meta.name)}</span>
+          <span class="cv-bot-estimator-value">${cap||value}</span>
         </div>
-        <div class="cv-bot-estimator-detail">${detail}</div>
-        <div class="cv-cap-track">
-          <div class="cv-cap-bar" style="width:${width}%;--cv-gradient-size:${width>0?10000/width:100}%"></div>
-        </div>
+        <div class="cv-bot-estimator-detail">${detail}${cap&&row?' · '+value+' in matched period':''}</div>
         <div class="cv-manual-cap-controls">
-          <label><input type="checkbox" data-cv-cap-toggle ${row.cappedDate?'checked':''}> capped</label>
-          <button type="button" data-cv-cap-edit ${row.cappedDate?'':'hidden'}>date</button>
+          <label><input type="checkbox" data-cv-cap-toggle ${meta.cap?'checked':''}> capped</label>
+          <button type="button" data-cv-cap-edit ${meta.cap?'':'hidden'}>date</button>
           <div class="cv-manual-cap-editor" hidden>
-            <input type="date" data-cv-cap-date aria-label="Cap date for ${cvCapReconEsc(row.name)}" value="${cvCapReconEsc(row.cappedDate || cvManualCapDefaultDate())}">
+            <input type="date" data-cv-cap-date aria-label="Cap date for ${cvCapReconEsc(meta.name)}" value="${cvCapReconEsc(meta.cap||cvManualCapDefaultDate())}">
             <button type="button" data-cv-cap-save>save</button>
             <button type="button" data-cv-cap-cancel>cancel</button>
           </div>
           <span data-cv-cap-status aria-live="polite"></span>
         </div>
-      </div>
-    `;
+      </div>`;
   }).join('');
 }
 
@@ -13611,7 +13631,7 @@ function cvCapReconstruct(date=''){
       suggested={...bot,beforeCap,fraction:bot.count>0?beforeCap/bot.count:null};
     }
   }
-  const reason=reconciled?(excluded?'Messages fill recorded CV; UCU is zero above the cap.':'No cap correction needed ✓'):
+  const reason=reconciled?(excluded?'This scenario assigns the full gap to messages and assumes no UCU CV for this update.':'No extra correction with the saved cap tags. Earlier capped bots are already excluded.'):
     organic<0?'Negative CV is a correction.':!wholeMessages?'CV difference does not match a whole-message boundary.':candidates.some(bot=>!bot.manuallyDated&&!bot.certainAtLeast)?'Possible cap with historical UCU; confirm the character before assigning a boundary.':'Check cap bot and matching update dates.';
   return {state:'ready',date:interval.date,fromDate:interval.fromDate,organic,raw,messageCv,ratio:null,
     minExcluded:Math.ceil(excluded),bestExcluded:excluded,excluded,reconciled,needsBoundary,
@@ -13649,7 +13669,7 @@ function renderCvCapReconstruction(){
     return;
   }
   const smallDifference=!r.reconciled && cvSmallDisplayDifference(r.organic,r.messageCv);
-  if(status) status.textContent=smallDifference?'within rounding range':r.needsBoundary?'difference unresolved':r.reconciled?`${fmt.format(r.excluded)} messages excluded`:
+  if(status) status.textContent=smallDifference?'within rounding range':r.needsBoundary?'difference unresolved':r.reconciled?(r.excluded?`${fmt.format(r.excluded)} messages to reconcile`:'no additional exclusion'):
     r.minExcluded?`≥ ${fmt.format(r.minExcluded)} to check`:'no cap excess';
   const n=v=>fmt.format(Math.round(v));
   const money=v=>cvFormatEstimate(v);
@@ -13659,12 +13679,12 @@ function renderCvCapReconstruction(){
     <div><small>${r.reconciled?'excluded messages':smallDifference?'cv difference':'message equivalent · if exact'}</small><strong>${r.reconciled?n(r.excluded):smallDifference?cvObservedSigned(r.messageCv-r.organic):r.minExcluded?n(r.minExcluded):'—'}</strong></div>
   </div>`;
   const result=r.reconciled?`<div class="cv-cap-recon-answer">
-      <strong>${n(r.excluded)} messages not contributing to cv</strong>
+      <strong>${n(r.excluded)} additional messages in this estimate</strong>
       <span>${n(r.raw)} → ${n(r.remaining)} eligible messages</span>
       <span>${cvCapNumber(r.recalculatedMessageCv)} message cv + ${cvCapNumber(r.remainingUcuCv)} ucu cv = ${cvCapNumber(r.organic)} organic cv</span>
     </div>`:'';
   const info=r.suggested?`<p class="cv-cap-recon-timing"><b>${cvCapReconEsc(r.suggested.name)}</b>
-    <br>${n(r.suggested.capAtMessages)} messages at cap · ${n(r.suggested.beforeCap)} eligible messages in this interval
+    <br>${n(r.suggested.capAtMessages)} estimated messages at cap · ${n(r.suggested.beforeCap)} eligible messages in this interval
   </p>`:'';
   const candidates=r.candidates.length?`<div class="cv-cap-recon-candidates">
     <small>cap records</small>
