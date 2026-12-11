@@ -8347,6 +8347,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
       </div>
 
       <div class="cv-ledger-actions">
+        <button type="button" class="copy-table-button" id="cvLedgerRangeToggle" aria-label="Filter ledger by header date range" aria-pressed="true" aria-controls="cvLedgerRows"><span>all</span><span aria-hidden="true"> / </span><span>range</span></button>
         <button type="button" class="copy-table-button" id="cvLedgerCopy" disabled>copy</button>
       </div>
       <div class="cv-ledger-table-wrap">
@@ -13066,6 +13067,11 @@ function cvInitManualCaps(){
   });
 }
 
+let cvLedgerUsesRange=true;
+function cvLedgerActiveRange(){
+  const range=window.pbSharedHeaderLedgerRange?.();
+  return cvLedgerUsesRange?range:null;
+}
 function cvLedgerSelectedRows(asc,range){
   return asc.map((entry,index)=>({
     entry,delta:index>0?Number(entry.total)-Number(asc[index-1].total):null
@@ -13083,7 +13089,7 @@ function renderCvLedger(){
   if(!rows) return;
 
   const asc=cvSortedEntriesAsc();
-  const selected=cvLedgerSelectedRows(asc,window.pbSharedHeaderLedgerRange?.());
+  const selected=cvLedgerSelectedRows(asc,cvLedgerActiveRange());
   const copy=document.getElementById('cvLedgerCopy');
   if(copy)copy.disabled=!selected.length;
 
@@ -14371,8 +14377,13 @@ function initCvTracker(){
   document.querySelector('#cvDayHistoryDate')
     ?.addEventListener('change',renderCvDayEstimate);
 
+  document.getElementById('cvLedgerRangeToggle')?.addEventListener('click',event=>{
+    cvLedgerUsesRange=!cvLedgerUsesRange;
+    event.currentTarget.setAttribute('aria-pressed',String(cvLedgerUsesRange));
+    renderCvLedger();
+  });
   document.getElementById('cvLedgerCopy')?.addEventListener('click',event=>{
-    const selected=cvLedgerSelectedRows(cvSortedEntriesAsc(),window.pbSharedHeaderLedgerRange?.());
+    const selected=cvLedgerSelectedRows(cvSortedEntriesAsc(),cvLedgerActiveRange());
     if(selected.length)copyTableText(cvLedgerCopyText(selected),event.currentTarget);
   });
   document.querySelector('#cvLedgerRows')
@@ -25330,7 +25341,10 @@ body.dashboard-shell #graphPanel .pb-graph-event-context[hidden]{display:none!im
 .pb-row-name,.pb-row-select{display:contents}
 .pb-row-event-bots,.pb-row-chart,.pb-bot-utility{display:none!important}
 :where(#pbBotsView,#eventsPrivate,#dashboardFreeze) .pb-shared-list{min-width:0}
-body.dashboard-shell #cvView-ledger .cv-ledger-actions{display:flex;justify-content:flex-end;margin:0 0 8px}
+body.dashboard-shell #cvView-ledger .cv-ledger-actions{display:flex;justify-content:flex-end;gap:6px;margin:0 0 8px}
+body.dashboard-shell #cvView-ledger #cvLedgerRangeToggle span{opacity:.55}
+body.dashboard-shell #cvView-ledger #cvLedgerRangeToggle[aria-pressed=true] span:last-child,
+body.dashboard-shell #cvView-ledger #cvLedgerRangeToggle[aria-pressed=false] span:first-child{opacity:1;font-weight:650!important}
 body.dashboard-shell #pbBotsView #pbAllBots:not(.pb-bots-fullscreen) .all-bots-table-wrap,
 body.dashboard-shell #dashboardRankings #rankingsHubRows,
 body.dashboard-shell #dashboardRankings .rankings-weekly-minirows,
