@@ -7630,6 +7630,23 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
     </div>
   </div>
 
+  <div class="backfill-mode" role="group" aria-label="backfill entry mode">
+    <button type="button" id="backfillModeDate" aria-pressed="true">by date</button>
+    <button type="button" id="backfillModeCharacter" aria-pressed="false">by character</button>
+  </div>
+  <section id="backfillByCharacter" class="backfill-editor-card backfill-character" hidden>
+    <div class="backfill-character-fields">
+      <label>character<select id="backfillCharacterBot"></select></label>
+      <label>growth date<input id="backfillCharacterDate" type="date"></label>
+      <label>messages<input id="backfillCharacterMessages" type="text" inputmode="decimal" autocomplete="off"></label>
+      <label>collectors<input id="backfillCharacterCollectors" type="text" inputmode="numeric" autocomplete="off"></label>
+    </div>
+    <div id="backfillCharacterPrevious" class="backfill-status"></div>
+    <label id="backfillCharacterFlatLabel" class="backfill-character-check" hidden><input id="backfillCharacterFlat" type="checkbox"> unchanged until the day before</label>
+    <div class="backfill-character-actions"><button type="button" class="primary" id="backfillCharacterSave">save &amp; next</button></div>
+    <div id="backfillCharacterStatus" class="backfill-status" role="status"></div>
+  </section>
+  <div id="backfillByDate">
   <div class="backfill-date-nav">
     <button id="backfillPrevDay" type="button" aria-label="previous day">‹</button>
     <input id="backfillDate" type="date" aria-label="historical date">
@@ -7686,6 +7703,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
     </div>
     <div id="backfillSaveStatus" class="backfill-status" style="padding:0 12px 12px"></div>
   </section>
+  </div>
 </section>
 
 <section id="dashboardMore" class="dashboard-more" data-dashboard-view="more" hidden>
@@ -19681,6 +19699,10 @@ function backfillNormalizeRecord(record){
     collectorsExplicitZero:Boolean(record.collectorsExplicitZero),
     savedAt:String(record.savedAt || '')
   };
+  if(/^\d{4}-\d{2}-\d{2}$/.test(record.messagesUnchangedSince||'') && Number.isSafeInteger(record.messagesUnchangedValue) && record.messagesUnchangedValue>=0){
+    out.messagesUnchangedSince=record.messagesUnchangedSince;
+    out.messagesUnchangedValue=record.messagesUnchangedValue;
+  }
   if(backfillHasStoredValue(record.messages,record.messagesRaw)){
     out.messages=Math.max(0,Math.round(Number(record.messages)));
     out.messagesRaw=String(record.messagesRaw ?? record.messages);
@@ -19930,7 +19952,7 @@ function backfillSyncFromEvents(){
     drawCompareChart();
     renderDailyGrowth();
   }catch(_){ }
-  if(dashboardCurrentView==='backfill') backfillRenderEditor();
+  if(dashboardCurrentView==='backfill'){backfillRenderEditor();backfillCharacterRefresh();}
   if(dashboardCurrentView==='archive') renderDashboardArchive();
 }
 
@@ -20100,6 +20122,8 @@ function historicalMessageValue(cid,date){
     return {cid:String(cid),date:String(date),messages:Number(observed.messages),raw:String(observed.messagesRaw || observed.messages),approximate:Boolean(observed.messagesApproximate),inferred:false,carried:Boolean(observed.messagesCarried)};
   }
 
+  const confirmed=backfillConfirmedFlatMessage(cid,date);
+  if(confirmed)return confirmed;
   const carried=backfillPreviousObservedField(cid,date,'messages');
   if(carried){
     return {cid:String(cid),date:String(date),messages:Number(carried.value),raw:String(carried.raw),approximate:Boolean(carried.approximate),inferred:false,carried:true,carriedFrom:carried.date};
@@ -20318,6 +20342,10 @@ function backfillFieldDisplay(cid,date,field,record){
     };
   }
 
+  if(field==='messages'){
+    const confirmed=backfillConfirmedFlatMessage(cid,date);
+    if(confirmed)return {raw:'',parsed:null,carried:null,inferred:{value:confirmed.messages},observed:false,draft:false};
+  }
   const carried=backfillPreviousObservedField(cid,date,field);
   if(carried){
     return {
@@ -20707,6 +20735,7 @@ async function backfillSaveDate(){
     }
 
     existing[cid]={
+      ...backfillRetainFlatRange(existing[cid],savedMsg),
       messages:savedMsg.value,
       messagesRaw:savedMsg.raw,
       messagesApproximate:savedMsg.approximate,
@@ -20738,6 +20767,7 @@ async function backfillSaveDate(){
     const savedCol=backfillFieldForSave(cid,date,'collectors',col);
     if(savedMsg.value===null && savedCol.value===null){delete existing[cid];return}
     existing[cid]={
+      ...backfillRetainFlatRange(existing[cid],savedMsg),
       messages:savedMsg.value,
       messagesRaw:savedMsg.raw,
       messagesApproximate:savedMsg.approximate,
@@ -20972,9 +21002,130 @@ function backfillBulkApply(){
   }
 }
 
+let backfillCharacterMode=false,backfillCharacterBusy=false;
+function backfillCharacterEntries(cid){
+  return backfillObservedFieldSeries(cid,'messages').filter(item=>!item.record.messagesCarried);
+}
+function backfillCharacterAnchor(cid,date){
+  return backfillCharacterEntries(cid).filter(item=>item.date<date).at(-1)||null;
+}
+function backfillRetainFlatRange(record,msg){
+  if(record?.messagesUnchangedSince && !msg.carried && Number(record.messages)===msg.value){
+    return {messagesUnchangedSince:record.messagesUnchangedSince,messagesUnchangedValue:record.messagesUnchangedValue};
+  }
+  return {};
+}
+function backfillConfirmedFlatMessage(cid,date){
+  const markers=Object.entries(backfillState.snapshots).filter(([end,rows])=>end>date&&rows[cid]?.messagesUnchangedSince&&rows[cid].messagesUnchangedSince<date).sort(([a],[b])=>a.localeCompare(b));
+  if(!markers.length)return null;
+  const [end,rows]=markers[0],record=rows[cid];
+  const {messagesUnchangedSince:since,messagesUnchangedValue:value}=record;
+  const entries=backfillCharacterEntries(cid),anchor=entries.find(item=>item.date===since);
+  if(!anchor||anchor.record.messagesApproximate||anchor.value!==value||record.messages<value)return null;
+  if(entries.some(item=>item.date>since&&item.date<end&&(item.record.messagesApproximate||item.value!==value)))return null;
+  return {cid:String(cid),date,messages:value,raw:String(value),approximate:false,inferred:true,carried:false};
+}
+function backfillCharacterRefresh({reset=false}={}){
+  if(!backfillCharacterMode)return;
+  const get=id=>document.getElementById('backfillCharacter'+id);
+  const bot=get('Bot'),date=get('Date'),messages=get('Messages'),collectors=get('Collectors'),flat=get('Flat');
+  const choices=[...state.meta.entries()].sort((a,b)=>backfillCurrentName(a[0]).localeCompare(backfillCurrentName(b[0])));
+  if(bot.options.length!==choices.length+1){
+    const selected=bot.value;
+    bot.replaceChildren(new Option('choose character',''),...choices.map(([cid])=>new Option(backfillCurrentName(cid),cid)));
+    if(selected)bot.value=selected;
+  }
+  if(!date.value)date.value=backfillState.editDate||backfillDefaultDate();
+  const previous=backfillCharacterAnchor(bot.value,date.value);
+  const dayBefore=backfillAddDays(date.value,-1);
+  const record=backfillSnapshot(date.value)[bot.value];
+  const canFill=Boolean(previous&&!previous.record.messagesApproximate&&previous.date<dayBefore);
+  get('FlatLabel').hidden=!canFill;
+  if(reset){
+    messages.value=record&&!record.messagesCarried?record.messagesRaw||String(record.messages??''):'';
+    collectors.value=record&&!record.collectorsCarried?record.collectorsRaw||String(record.collectors??''):'';
+    flat.checked=canFill&&Boolean(record?.messagesUnchangedSince);
+  }
+  if(!canFill)flat.checked=false;
+  get('Previous').textContent=previous?'previous: '+(previous.record.messagesApproximate?'≈':'')+fmt.format(previous.value)+' · '+shortGraphDate(previous.date):bot.value?'no earlier message stand':'';
+  get('Save').disabled=backfillCharacterBusy||!bot.value||!date.value;
+}
+async function backfillSaveCharacter(){
+  if(backfillCharacterBusy)return;
+  const get=id=>document.getElementById('backfillCharacter'+id);
+  const cid=get('Bot').value,date=get('Date').value,status=get('Status');
+  const say=(value,error=false)=>{status.textContent=value;status.className='backfill-status'+(error?' error':'');};
+  if(!state.meta.has(cid)||!/^\d{4}-\d{2}-\d{2}$/.test(date))return;
+  const entries=backfillCharacterEntries(cid);
+  const previous=entries.filter(item=>item.date<date).at(-1);
+  const next=entries.find(item=>item.date>date);
+  const existing=backfillSnapshot(date)[cid]||{};
+  const msg=backfillParseValue(get('Messages').value,{field:'messages',cid,date,previous});
+  const col=backfillParseValue(get('Collectors').value,{field:'collectors',cid,date});
+  if(!msg.valid||msg.empty||!Number.isSafeInteger(msg.value)||!col.valid||(!col.empty&&!Number.isSafeInteger(col.value))){
+    say('enter the message stand and, optionally, a whole collector count.',true);return;
+  }
+  if(!msg.approximate&&((previous&&!previous.record.messagesApproximate&&msg.value<previous.value)||(next&&!next.record.messagesApproximate&&msg.value>next.value))){
+    say('this stand conflicts with the earlier or later recorded stand.',true);return;
+  }
+  const sameDay=snapshotBot(state.daily.find(day=>day.date===date)?.snapshot,cid);
+  if(sameDay&&!sameDay.stale&&Number.isFinite(sameDay.messages)){
+    say('this character already has an automatic reading for this date.',true);return;
+  }
+  if(backfillHasStoredValue(existing.messages,existing.messagesRaw)&&!existing.messagesCarried&&
+    (Number(existing.messages)!==msg.value||Boolean(existing.messagesApproximate)!==Boolean(msg.approximate))&&
+    !window.confirm('Replace the saved message stand for this character and date?'))return;
+  if(!col.empty&&backfillHasStoredValue(existing.collectors,existing.collectorsRaw)&&!existing.collectorsCarried&&Number(existing.collectors)!==col.value&&
+    !window.confirm('Replace the saved collector stand for this character and date?'))return;
+  const unchanged=get('Flat').checked;
+  if(unchanged&&(!previous||previous.record.messagesApproximate||previous.date>=backfillAddDays(date,-1)||msg.value<previous.value)){
+    say('an exact earlier stand is needed for an unchanged period.',true);return;
+  }
+  const updated={...existing,messages:msg.value,messagesRaw:msg.raw,messagesApproximate:msg.approximate,messagesCarried:false,messagesExplicitZero:msg.value===0,savedAt:new Date().toISOString()};
+  if(!col.empty)Object.assign(updated,{collectors:col.value,collectorsRaw:col.raw,collectorsApproximate:col.approximate,collectorsCarried:false,collectorsExplicitZero:col.value===0});
+  delete updated.messagesUnchangedSince;delete updated.messagesUnchangedValue;
+  if(unchanged){updated.messagesUnchangedSince=previous.date;updated.messagesUnchangedValue=previous.value;}
+  backfillState.snapshots[date]={...backfillSnapshot(date),[cid]:updated};
+  backfillCharacterBusy=true;backfillCharacterRefresh();say('saving…');
+  backfillPersist();
+  try{
+    if(eventsState.unlocked){
+      const remote=(eventsState.events||[]).find(event=>event.date===date&&event.cid===HISTORICAL_LEDGER_EVENT_CID);
+      await eventsRequest('/events',{method:'POST',body:JSON.stringify({id:remote?.id||undefined,date,cid:HISTORICAL_LEDGER_EVENT_CID,tags:[HISTORICAL_LEDGER_EVENT_TAG],status:{},note:backfillRemoteNote(date)})});
+      await loadEvents();
+    }
+    const label=backfillCurrentName(cid)+' · '+shortGraphDate(date);
+    say((eventsState.unlocked?'saved & synced: ':'saved on this device: ')+label+(unchanged?' · unchanged days filled':''));
+    if(get('Bot').value===cid&&get('Date').value===date){
+      get('Date').value=backfillAddDays(date,1);backfillCharacterRefresh({reset:true});
+    }
+  }catch(error){say('saved on this device · sync failed: '+error.message,true);}
+  finally{
+    backfillCharacterBusy=false;backfillCharacterRefresh();
+    try{refreshGraphDateBounds();renderDailyGrowth();renderDashboardArchive()}catch(_){}
+  }
+}
+function backfillCharacterInit(){
+  const get=id=>document.getElementById(id);
+  const choose=character=>{
+    backfillCharacterMode=character;
+    get('backfillByCharacter').hidden=!character;
+    get('backfillByDate').hidden=character;
+    get('backfillModeDate').setAttribute('aria-pressed',String(!character));
+    get('backfillModeCharacter').setAttribute('aria-pressed',String(character));
+    if(character)backfillCharacterRefresh({reset:true});
+    else backfillRenderEditor();
+  };
+  get('backfillModeDate')?.addEventListener('click',()=>choose(false));
+  get('backfillModeCharacter')?.addEventListener('click',()=>choose(true));
+  for(const id of ['backfillCharacterBot','backfillCharacterDate'])get(id)?.addEventListener('change',()=>backfillCharacterRefresh({reset:true}));
+  get('backfillCharacterSave')?.addEventListener('click',backfillSaveCharacter);
+}
+
 function backfillRefreshView(){
   if(!ENABLE_HISTORICAL_BACKFILL) return;
   backfillRenderEditor();
+  backfillCharacterRefresh();
 }
 
 function backfillInit(){
@@ -20982,6 +21133,7 @@ function backfillInit(){
   document.querySelectorAll('[data-backfill-feature]').forEach(el=>{el.hidden=!ENABLE_HISTORICAL_BACKFILL});
   if(!ENABLE_HISTORICAL_BACKFILL) return;
 
+  backfillCharacterInit();
   document.querySelector('#backfillDate')?.addEventListener('change',event=>backfillPrepareDate(event.target.value));
   document.querySelector('#backfillPrevDay')?.addEventListener('click',()=>backfillPrepareDate(backfillAddDays(backfillState.editDate||backfillDefaultDate(),-1)));
   document.querySelector('#backfillNextDay')?.addEventListener('click',()=>backfillPrepareDate(backfillAddDays(backfillState.editDate||backfillDefaultDate(),1)));
@@ -21042,6 +21194,7 @@ function backfillInit(){
     const row=event.target.closest('[data-open-backfill-date]');
     if(!row) return;
     backfillPrepareDate(row.dataset.openBackfillDate);
+    document.getElementById('backfillModeDate')?.click();
     dashboardShowView('backfill');
   });
 
@@ -26906,6 +27059,17 @@ body.dashboard-shell:not(.pb-bots-screen-active) #pbBotsView:not([data-buzzing-l
  position:fixed!important;
  margin:0;
 }
+</style>
+<style id="backfill-character-style">
+#dashboardHistoricalBackfill .backfill-mode{display:flex;gap:6px;margin:0 12px 10px}
+#dashboardHistoricalBackfill .backfill-mode button[aria-pressed=true]{background:#42344a;border-color:#a483ae}
+#dashboardHistoricalBackfill :is(#backfillByCharacter,#backfillByDate,#backfillCharacterFlatLabel)[hidden]{display:none!important}
+#dashboardHistoricalBackfill .backfill-character{display:grid;gap:8px;padding:12px}
+#dashboardHistoricalBackfill .backfill-character-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#dashboardHistoricalBackfill .backfill-character-fields label{min-width:0;display:grid;gap:4px}
+#dashboardHistoricalBackfill .backfill-character-fields :is(input,select){width:100%;min-width:0;box-sizing:border-box;font-size:16px}
+#dashboardHistoricalBackfill .backfill-character-check{display:flex;align-items:center;gap:6px}
+#dashboardHistoricalBackfill .backfill-character-actions{display:flex;justify-content:flex-end}
 </style>
 </body>
 </html>
