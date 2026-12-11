@@ -21034,7 +21034,7 @@ function backfillCharacterAdd(cid){
     flat:node.querySelector('input[type=checkbox]'),flatLabel:node.querySelector('.backfill-character-check'),previous:node.querySelector('.backfill-status'),
     summaryMessages:node.querySelector('.backfill-character-count'),summaryCollectors:node.querySelector('.backfill-character-heart')};
   backfillCharacterRows.set(cid,row);
-  backfillCharacterGet('Rows').append(node);
+  backfillCharacterGet('Rows').prepend(node);
   remove.addEventListener('click',()=>{
     if(backfillCharacterBusy||backfillCharacterDirty(row)&&!window.confirm('Discard unsaved input for '+name+'?'))return;
     backfillCharacterRows.delete(cid);node.remove();backfillCharacterRefresh();backfillCharacterGet('Bot').focus();
