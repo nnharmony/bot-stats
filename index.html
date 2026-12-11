@@ -21013,25 +21013,25 @@ const backfillCharacterRows=new Map();
 const backfillCharacterGet=id=>document.getElementById('backfillCharacter'+id);
 function backfillCharacterDirty(row){
   return row.messages.value.trim()!==row.initialMessages.trim()||
-    row.collectors.value.trim()!==row.initialCollectors.trim()||row.flat.checked!==row.initialFlat;
+    row.collectors.value.trim()!==row.initialCollectors.trim();
 }
 function backfillCharacterAdd(cid){
   if(!state.meta.has(cid)||backfillCharacterRows.has(cid))return;
   const node=document.createElement('details');
   node.className='backfill-character-row';
-  node.innerHTML='<summary class="backfill-character-row-head"><strong></strong><span class="backfill-character-count"></span>'+
-    '<span class="backfill-character-heart"></span><span class="backfill-character-arrow" aria-hidden="true"></span></summary>'+
+  node.innerHTML='<summary class="backfill-character-row-head"><strong></strong><span class="backfill-character-arrow" aria-hidden="true"></span>'+
+    '<span class="backfill-character-stats"><span class="backfill-character-heart"></span><span class="backfill-character-count"></span></span></summary>'+
     '<div class="backfill-character-row-body"><div class="backfill-character-fields">'+
-    '<label>messages<input data-field="messages" type="text" inputmode="decimal" autocomplete="off"></label>'+
-    '<label>collectors<input data-field="collectors" type="text" inputmode="numeric" autocomplete="off"></label></div>'+
-    '<div class="backfill-status"></div><label class="backfill-character-check" hidden><input type="checkbox"> unchanged until the day before</label>'+
+    '<label><span aria-hidden="true">♡</span><input aria-label="collectors" data-field="collectors" type="text" inputmode="numeric" autocomplete="off"></label>'+
+    '<label>messages<input data-field="messages" type="text" inputmode="decimal" autocomplete="off"></label></div>'+
+    '<div class="backfill-status"></div>'+
     '<button type="button" class="backfill-character-remove">remove from selection</button></div>';
   const name=backfillCurrentName(cid),remove=node.querySelector('button');
   const title=node.querySelector('strong');
   title.textContent=name;title.title=name;
   remove.setAttribute('aria-label','remove '+name+' from selection');
   const row={node,remove,messages:node.querySelector('[data-field=messages]'),collectors:node.querySelector('[data-field=collectors]'),
-    flat:node.querySelector('input[type=checkbox]'),flatLabel:node.querySelector('.backfill-character-check'),previous:node.querySelector('.backfill-status'),
+    previous:node.querySelector('.backfill-status'),
     summaryMessages:node.querySelector('.backfill-character-count'),summaryCollectors:node.querySelector('.backfill-character-heart')};
   backfillCharacterRows.set(cid,row);
   backfillCharacterGet('Rows').prepend(node);
@@ -21044,7 +21044,7 @@ function backfillCharacterAdd(cid){
 }
 function backfillCharacterButtons(){
   backfillCharacterGet('Save').disabled=backfillCharacterBusy||!backfillCharacterGet('Date').value||
-    ![...backfillCharacterRows.values()].some(row=>backfillCharacterDirty(row)&&(row.messages.value.trim()||row.collectors.value.trim()||row.flat.checked));
+    ![...backfillCharacterRows.values()].some(row=>backfillCharacterDirty(row)&&(row.messages.value.trim()||row.collectors.value.trim()));
 }
 function backfillCharacterStandLabel(value,raw,approximate){
   return approximate&&/[km]$/i.test(String(raw).trim())?String(raw).trim():(approximate?'≈':'')+fmt.format(value);
@@ -21059,17 +21059,14 @@ function backfillCharacterRefresh({reset=false}={}){
   bot.disabled=backfillCharacterBusy||!choices.length;
   date.disabled=backfillCharacterBusy;
   if(!date.value)date.value=backfillState.editDate||backfillDefaultDate();
-  const dayBefore=backfillAddDays(date.value,-1),snapshot=backfillSnapshot(date.value);
+  const snapshot=backfillSnapshot(date.value);
   for(const [cid,row] of backfillCharacterRows){
     const previous=backfillCharacterAnchor(cid,date.value),record=snapshot[cid];
-    const canFill=Boolean(previous&&!previous.record.messagesApproximate&&previous.date<dayBefore);
-    row.flatLabel.hidden=!canFill;
     if(reset||row.date!==date.value){
-      const {messages,collectors,flat}=row;
+      const {messages,collectors}=row;
       row.date=date.value;
       row.initialMessages=messages.value=record&&!record.messagesCarried?record.messagesRaw||String(record.messages??''):'';
       row.initialCollectors=collectors.value=record&&!record.collectorsCarried?record.collectorsRaw||String(record.collectors??''):'';
-      row.initialFlat=flat.checked=canFill&&Boolean(record?.messagesUnchangedSince);
     }
     const priorCollectors=backfillPreviousObservedField(cid,date.value,'collectors');
     row.messages.placeholder=previous?'last: '+(previous.record.messagesApproximate?'≈':'')+fmt.format(previous.value):'';
@@ -21083,7 +21080,7 @@ function backfillCharacterRefresh({reset=false}={}){
     row.summaryCollectors.textContent=colLabel+' ♡';
     row.summaryCollectors.setAttribute('aria-label',colLabel==='—'?'collectors unknown':colLabel+' collectors');
     row.previous.textContent=previous?'previous: '+(previous.record.messagesApproximate?'≈':'')+fmt.format(previous.value)+' · '+shortGraphDate(previous.date):'no earlier message stand';
-    for(const ctrl of [row.remove,row.messages,row.collectors,row.flat])ctrl.disabled=backfillCharacterBusy;
+    for(const ctrl of [row.remove,row.messages,row.collectors])ctrl.disabled=backfillCharacterBusy;
   }
   backfillCharacterButtons();
 }
@@ -21109,14 +21106,8 @@ function backfillCharacterPrepareRow(cid,date,row,say){
     !window.confirm('Replace the saved message stand for '+backfillCurrentName(cid)+' on '+shortGraphDate(date)+'?'))return;
   if(!col.empty&&backfillHasStoredValue(existing.collectors,existing.collectorsRaw)&&!existing.collectorsCarried&&Number(existing.collectors)!==col.value&&
     !window.confirm('Replace the saved collector stand for '+backfillCurrentName(cid)+' on '+shortGraphDate(date)+'?'))return;
-  const unchanged=row.flat.checked;
-  if(unchanged&&(!previous||previous.record.messagesApproximate||previous.date>=backfillAddDays(date,-1)||msg.value<previous.value)){
-    say('an exact earlier stand is needed for an unchanged period.',true);return;
-  }
   const updated={...existing,messages:msg.value,messagesRaw:msg.raw,messagesApproximate:msg.approximate,messagesCarried:false,messagesExplicitZero:msg.value===0,savedAt:new Date().toISOString()};
   if(!col.empty)Object.assign(updated,{collectors:col.value,collectorsRaw:col.raw,collectorsApproximate:col.approximate,collectorsCarried:false,collectorsExplicitZero:col.value===0});
-  delete updated.messagesUnchangedSince;delete updated.messagesUnchangedValue;
-  if(unchanged){updated.messagesUnchangedSince=previous.date;updated.messagesUnchangedValue=previous.value;}
   return updated;
 }
 async function backfillSaveCharacter(){
@@ -21126,7 +21117,7 @@ async function backfillSaveCharacter(){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return;
   const updates=[];
   for(const [cid,row] of backfillCharacterRows){
-    if(!backfillCharacterDirty(row)||!(row.messages.value.trim()||row.collectors.value.trim()||row.flat.checked))continue;
+    if(!backfillCharacterDirty(row)||!(row.messages.value.trim()||row.collectors.value.trim()))continue;
     if(!state.meta.has(cid))continue;
     const updated=backfillCharacterPrepareRow(cid,date,row,(message,error)=>{
       say(backfillCurrentName(cid)+': '+message,error);
@@ -27125,21 +27116,22 @@ body.dashboard-shell:not(.pb-bots-screen-active) #pbBotsView:not([data-buzzing-l
 <style id="backfill-character-style">
 #dashboardHistoricalBackfill .backfill-mode{display:flex;gap:6px;margin:0 12px 10px}
 #dashboardHistoricalBackfill .backfill-mode button[aria-pressed=true]{background:#42344a;border-color:#a483ae}
-#dashboardHistoricalBackfill :is(#backfillByCharacter,#backfillByDate,.backfill-character-check)[hidden]{display:none!important}
+#dashboardHistoricalBackfill :is(#backfillByCharacter,#backfillByDate)[hidden]{display:none!important}
 #dashboardHistoricalBackfill .backfill-character{display:grid;gap:8px;padding:12px}
 #dashboardHistoricalBackfill .backfill-character-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #dashboardHistoricalBackfill .backfill-character-fields label{min-width:0;display:grid;gap:4px}
 #dashboardHistoricalBackfill .backfill-character-fields :is(input,select){width:100%;min-width:0;box-sizing:border-box;font-size:16px}
-#dashboardHistoricalBackfill .backfill-character-check{display:flex;align-items:center;gap:6px}
 #dashboardHistoricalBackfill .backfill-character-actions{display:flex;justify-content:flex-end}
 #backfillCharacterRows{min-width:0}
 #backfillCharacterRows:empty{display:none}
-#dashboardHistoricalBackfill .backfill-character-row{min-width:0;border-bottom:1px solid rgba(255,255,255,.13)}
-#dashboardHistoricalBackfill .backfill-character-row-head{display:grid;grid-template-columns:minmax(0,1fr) max-content max-content 10px;align-items:center;gap:clamp(7px,2vw,14px);padding:7px 2px;min-height:36px;box-sizing:border-box;cursor:pointer;list-style:none}
+#dashboardHistoricalBackfill .backfill-character-row{min-width:0}
+#dashboardHistoricalBackfill .backfill-character-row-head{display:grid;grid-template-columns:minmax(0,1fr) 12px;align-items:center;gap:3px 12px;padding:8px 2px;box-sizing:border-box;cursor:pointer;list-style:none}
 #dashboardHistoricalBackfill .backfill-character-row-head::-webkit-details-marker{display:none}
-#dashboardHistoricalBackfill .backfill-character-row-head strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#c9adea}
-#dashboardHistoricalBackfill .backfill-character-count{color:#e2d4f4;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
-#dashboardHistoricalBackfill .backfill-character-heart{color:#d2c8d8;white-space:nowrap;font-variant-numeric:tabular-nums}
+#dashboardHistoricalBackfill .backfill-character-row-head strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#c68ea9;font-size:15px}
+#dashboardHistoricalBackfill .backfill-character-stats{display:flex;align-items:center;gap:9px;min-width:0;font-size:13px;font-variant-numeric:tabular-nums}
+#dashboardHistoricalBackfill .backfill-character-count{border-left:1px solid rgba(255,255,255,.18);padding-left:9px;color:#d8cbd7;white-space:nowrap}
+#dashboardHistoricalBackfill .backfill-character-heart{color:#bcb0bd;white-space:nowrap}
+#dashboardHistoricalBackfill .backfill-character-row-body .backfill-character-fields{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
 #dashboardHistoricalBackfill .backfill-character-arrow{width:6px;height:6px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg);margin-top:-3px}
 #dashboardHistoricalBackfill .backfill-character-row[open] .backfill-character-arrow{transform:rotate(225deg);margin-top:3px}
 #dashboardHistoricalBackfill .backfill-character-row-body{display:grid;gap:6px;padding:4px 2px 8px;min-width:0}
