@@ -6470,7 +6470,6 @@ body.dashboard-shell .pb-summary-bottom strong{font-size:clamp(11px,3.3vw,14px);
 body.dashboard-shell .pb-summary-bottom small{font-size:9px;color:#baa7bb;white-space:nowrap}
 body.dashboard-shell .pb-summary-bottom>div:last-child{text-align:right;align-items:flex-end}
 /* CV estimate four equal gentle tiles, without special effects. */
-body.dashboard-shell #cvFollowingSettlement{color:#ecc3c5!important}
 /* Ledger: legible compact rows, bounded scroll + sticky headings, no data truncated from storage. */
 body.dashboard-shell .cv-ledger-table-wrap{max-height:clamp(260px,55dvh,520px);
   overflow:auto!important;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
@@ -8318,13 +8317,6 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 
     <div id="cvSettlementFormula" class="cv-formula">
       add a settlement entry from the 1st to calculate the next settlement.
-    </div>
-
-    <div class="cv-estimate-summary">
-      <div title="Estimated 5% settlement if current recorded CV were the settlement base; changes with the latest CV entry.">
-        <span>≈ settlement</span>
-        <strong id="cvFollowingSettlement">—</strong>
-      </div>
     </div>
 
 </section>
@@ -14161,11 +14153,6 @@ function renderCvDashboard(){
   }
 
   pbRenderCvMonthHistory();
-  const following=document.getElementById('cvFollowingSettlement');
-  if(following){
-    following.textContent=Number.isFinite(currentValue) && current
-      ? `≈ −${fmt.format(Math.round(Math.max(0,currentValue)*0.05))}` : '—';
-  }
 
   const calibration=cvCalibration();
 
