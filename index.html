@@ -21063,6 +21063,9 @@ function backfillCharacterRefresh({reset=false}={}){
       row.initialCollectors=collectors.value=record&&!record.collectorsCarried?record.collectorsRaw||String(record.collectors??''):'';
       row.initialFlat=flat.checked=canFill&&Boolean(record?.messagesUnchangedSince);
     }
+    const priorCollectors=backfillPreviousObservedField(cid,date.value,'collectors');
+    row.messages.placeholder=previous?'last: '+(previous.record.messagesApproximate?'≈':'')+fmt.format(previous.value):'';
+    row.collectors.placeholder=priorCollectors?'last: '+(priorCollectors.approximate?'≈':'')+fmt.format(priorCollectors.value):'';
     row.previous.textContent=previous?'previous: '+(previous.record.messagesApproximate?'≈':'')+fmt.format(previous.value)+' · '+shortGraphDate(previous.date):'no earlier message stand';
     for(const ctrl of [row.remove,row.messages,row.collectors,row.flat])ctrl.disabled=backfillCharacterBusy;
   }
