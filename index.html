@@ -8796,26 +8796,30 @@ function getPreviousEntry(entry){
 
 
 
+let trackerPriorStandCache=null;
 function trackerLastKnownBotBeforeEntry(entry,cid){
   if(!entry) return null;
-  const index=state.daily.findIndex(day=>day.date===entry.date);
-  if(index<=0) return null;
-
-  let best=null;
-  let bestMessages=-Infinity;
-
-  for(let i=0;i<index;i++){
-    const bot=(state.daily[i]?.snapshot?.bots||[]).find(item=>item.cid===cid);
-    if(!bot || !Number.isFinite(bot.messages)) continue;
-
-    // Message totals are cumulative. Keep the highest valid earlier stand so
-    // a failed fetch that wrote 0 (or another rollback) cannot become baseline.
-    if(bot.messages>=bestMessages){
-      bestMessages=bot.messages;
-      best=bot;
-    }
+  const daily=state.daily;
+  if(trackerPriorStandCache?.daily!==daily){
+    const dates=new Map();
+    daily.forEach((day,i)=>{if(!dates.has(day.date))dates.set(day.date,i);});
+    trackerPriorStandCache={daily,dates,byCid:new Map()};
   }
-
+  const {dates,byCid}=trackerPriorStandCache;
+  const index=dates.get(entry.date);
+  if(!(index>0)) return null;
+  if(!byCid.has(cid)){
+    let best=null,bestMessages=-Infinity;
+    byCid.set(cid,daily.map(day=>{
+      const bot=(day?.snapshot?.bots||[]).find(item=>item.cid===cid);
+      if(bot&&Number.isFinite(bot.messages)&&bot.messages>=bestMessages){
+        best=bot;
+        bestMessages=bot.messages;
+      }
+      return best;
+    }));
+  }
+  const best=byCid.get(cid)[index-1];
   return best ? {...best} : null;
 }
 
@@ -8979,7 +8983,13 @@ function getTableRows(){
 }
 
 
+let graphSourceCache=null;
 function graphSourceDays(){
+  backfillLoad();
+  const version=backfillReadRevision;
+  const daily=state.daily;
+  const metaSize=state.meta.size;
+  if(graphSourceCache?.daily===daily&&graphSourceCache.version===version&&graphSourceCache.metaSize===metaSize) return graphSourceCache.days.slice();
   const byDate=new Map(
     (state.daily || []).map(day=>[
       String(day.date || ''),
@@ -8990,9 +9000,8 @@ function graphSourceDays(){
     ])
   );
 
+  let complete=true;
   try{
-    backfillLoad();
-
     backfillSavedDates().forEach(date=>{
       const resolved=backfillResolvedSnapshot(date);
       const historicalBots=Object.entries(resolved || {})
@@ -9049,11 +9058,13 @@ function graphSourceDays(){
         });
       }
     });
-  }catch(_){ }
+  }catch(_){complete=false;}
 
-  return [...byDate.values()]
+  const days=[...byDate.values()]
     .filter(day=>/^\d{4}-\d{2}-\d{2}$/.test(day.date))
     .sort((a,b)=>a.date.localeCompare(b.date));
+  if(complete)graphSourceCache={daily,version,metaSize,days};
+  return days.slice();
 }
 
 function refreshGraphDateBounds(){
@@ -19639,7 +19650,13 @@ function backfillNormalizeRecord(record){
   return out;
 }
 
+let backfillReadRevision=0,backfillReadIndex=null;
+function backfillInvalidateReads(){
+  backfillReadRevision++;
+  backfillReadIndex=null;
+}
 function backfillMaterializeMissingCarries(){
+  backfillInvalidateReads();
   const dates=Object.keys(backfillState.snapshots)
     .filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date))
     .sort();
@@ -19972,9 +19989,27 @@ function backfillParseValue(raw,{field='messages',cid='',date='',previous=null}=
   };
 }
 
-function backfillSavedDates(){
+function backfillReadData(){
   backfillLoad();
-  return Object.keys(backfillState.snapshots).filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
+  if(backfillReadIndex)return backfillReadIndex;
+  const dates=Object.keys(backfillState.snapshots).filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
+  const byCid=new Map();
+  for(const date of dates){
+    for(const [cid,record] of Object.entries(backfillState.snapshots[date]||{})){
+      if(!record)continue;
+      if(!byCid.has(cid))byCid.set(cid,{messages:[],collectors:[],markers:[]});
+      const index=byCid.get(cid);
+      for(const field of ['messages','collectors']){
+        const {key,rawKey}=backfillFieldKeys(field);
+        if(backfillHasStoredValue(record[key],record[rawKey]))index[field].push({date,record,value:Number(record[key])});
+      }
+      if(record.messagesUnchangedSince)index.markers.push({date,record});
+    }
+  }
+  return backfillReadIndex={dates,byCid};
+}
+function backfillSavedDates(){
+  return backfillReadData().dates.slice();
 }
 
 function backfillSnapshot(date){
@@ -19992,18 +20027,22 @@ function backfillFieldKeys(field){
 }
 
 function backfillObservedFieldSeries(cid,field){
-  const {key,rawKey}=backfillFieldKeys(field);
-  return backfillSavedDates().map(date=>{
-    const record=backfillState.snapshots[date]?.[String(cid)];
-    if(!record || !backfillHasStoredValue(record[key],record[rawKey])) return null;
-    const value=Number(record[key]);
-    return {date,record,value};
-  }).filter(Boolean);
+  return backfillReadData().byCid.get(String(cid))?.[backfillFieldKeys(field).key] || [];
+}
+function backfillNeighborIndex(series,date,after){
+  let low=0,high=series.length;
+  while(low<high){
+    const mid=(low+high)>>>1;
+    if(after ? series[mid].date<=date : series[mid].date<date)low=mid+1;
+    else high=mid;
+  }
+  return after ? low : low-1;
 }
 
 function backfillPreviousObservedField(cid,date,field){
   const {key,rawKey,approxKey}=backfillFieldKeys(field);
-  const entry=[...backfillObservedFieldSeries(cid,field)].reverse().find(item=>item.date<date) || null;
+  const series=backfillObservedFieldSeries(cid,field);
+  const entry=series[backfillNeighborIndex(series,date,false)] || null;
   if(!entry) return null;
   return {
     value:Number(entry.record[key]),
@@ -20018,8 +20057,8 @@ function backfillInferredField(cid,date,field){
   const {key,approxKey}=backfillFieldKeys(field);
   const series=backfillObservedFieldSeries(cid,field);
   if(!series.length) return null;
-  const before=[...series].reverse().find(item=>item.date<date) || null;
-  const after=series.find(item=>item.date>date) || null;
+  const before=series[backfillNeighborIndex(series,date,false)] || null;
+  const after=series[backfillNeighborIndex(series,date,true)] || null;
   if(!before || !after) return null;
   if(before.record[approxKey] || after.record[approxKey]) return null;
   if(Number(before.record[key])!==Number(after.record[key])) return null;
@@ -20073,7 +20112,7 @@ function historicalCollectorValue(cid,date){
 function backfillResolvedSnapshot(date){
   backfillLoad();
   const result={};
-  const cids=new Set([...state.meta.keys(),...Object.values(backfillState.snapshots).flatMap(records=>Object.keys(records||{}))]);
+  const cids=new Set([...state.meta.keys(),...backfillReadData().byCid.keys()]);
   cids.forEach(cid=>{
     const observed=backfillSnapshot(date)[String(cid)] || null;
     const msg=historicalMessageValue(cid,date);
@@ -20525,9 +20564,9 @@ function backfillRetainFlatRange(record,msg){
   return {};
 }
 function backfillConfirmedFlatMessage(cid,date){
-  const markers=Object.entries(backfillState.snapshots).filter(([end,rows])=>end>date&&rows[cid]?.messagesUnchangedSince&&rows[cid].messagesUnchangedSince<date).sort(([a],[b])=>a.localeCompare(b));
-  if(!markers.length)return null;
-  const [end,rows]=markers[0],record=rows[cid];
+  const marker=backfillReadData().byCid.get(String(cid))?.markers.find(item=>item.date>date&&item.record.messagesUnchangedSince<date);
+  if(!marker)return null;
+  const {date:end,record}=marker;
   const {messagesUnchangedSince:since,messagesUnchangedValue:value}=record;
   const entries=backfillCharacterEntries(cid),anchor=entries.find(item=>item.date===since);
   if(!anchor||anchor.record.messagesApproximate||anchor.value!==value||record.messages<value)return null;
@@ -20653,6 +20692,7 @@ async function backfillSaveCharacter(){
   }
   if(!updates.length)return;
   backfillState.snapshots[date]={...backfillSnapshot(date),...Object.fromEntries(updates)};
+  backfillInvalidateReads();
   backfillCharacterBusy=true;backfillCharacterRefresh();say('saving…');
   backfillPersist();
   try{
