@@ -103,36 +103,6 @@ const characterTimelineRecovery=(()=>{
    return out;
  }
  const reservedDate=i=>new Date(Date.UTC(2020,0,i+2)).toISOString().slice(0,10);
- function readLegacyPrefix(note){
-   if(typeof note!=='string')return {};
-   try{return JSON.parse(note)?.snapshot||{};}catch(_){}
-   // Some old online notes stop mid-record. Recover only complete JSON objects,
-   // keep the originals untouched, and never turn incomplete fragments into data.
-   const start=/^\s*\{\s*(?:"version"\s*:\s*\d+\s*,\s*)?"snapshot"\s*:\s*\{/.exec(note);
-   if(!start)return {};
-   let cursor=start[0].length;
-   const complete={};
-   while(cursor<note.length){
-     const key=/^\s*,?\s*"([a-zA-Z0-9_-]{1,60})"\s*:\s*\{/.exec(note.slice(cursor));
-     if(!key)break;
-     const begin=cursor+key[0].length-1;
-     let level=1,quoted=false,escaped=false,end=begin+1;
-     while(end<note.length&&level){
-       const ch=note[end++];
-       if(quoted){
-         if(escaped)escaped=false;
-         else if(ch==='\\')escaped=true;
-         else if(ch==='"')quoted=false;
-       }else if(ch==='"')quoted=true;
-       else if(ch==='{')level++;
-       else if(ch==='}')level--;
-     }
-     if(level)break;
-     try{complete[key[1]]=JSON.parse(note.slice(begin,end));}catch(_){break;}
-     cursor=end;
-   }
-   return complete;
- }
  async function restore(file,request,progress){
    const rows=observations(file);
    view(rows);
@@ -142,18 +112,23 @@ const characterTimelineRecovery=(()=>{
    const before=await request('/events');
    if(!Array.isArray(before.events))throw Error('Could not read the private tracker');
    const incoming=view(rows);
-   // Abort if someone added or changed a measured value online since the comparison.
-   for(const event of before.events.filter(e=>e.cid==='__historical_ledger__')){
-     const snapshot=readLegacyPrefix(event.note);
-     if(!snapshot || typeof snapshot!=='object'||!isDay(event.date))continue;
+   // Compare the same readable snapshots the old tracker actually displayed.
+   // Unreadable originals are kept unchanged. An incomplete row is not a measurement.
+   const legacyByDate=new Map();
+   for(const event of before.events.filter(e=>e.cid==='__historical_ledger__').sort((a,b)=>String(a.updatedAt||'').localeCompare(String(b.updatedAt||'')))){
+     let note; try{note=JSON.parse(event.note||'{}');}catch(_){continue;}
+     if(isDay(event.date)&&note&&note.snapshot&&typeof note.snapshot==='object'&&!Array.isArray(note.snapshot))
+       legacyByDate.set(event.date,note.snapshot);
+   }
+   for(const [date,snapshot] of legacyByDate){
      for(const [cid,r] of Object.entries(snapshot)){
        if(!isCid(cid)||!r||typeof r!=='object')continue;
-       const candidate=incoming.get(event.date)?.get(cid);
+       const candidate=incoming.get(date)?.get(cid);
        for(const f of ['messages','collectors']){
          const current=rowField(r,f);
          if(!current)continue;
          if(!candidate||candidate[f]!==current[0]||candidate[f+'Approximate']!==current[2])
-           throw Error('A different measured value exists online ('+event.date+' · '+f+'); no data was replaced');
+           throw Error('A different measured value exists online ('+date+' · '+f+'); no data was replaced');
        }
      }
    }
