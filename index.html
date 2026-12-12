@@ -26843,6 +26843,31 @@ body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-preview-date-too
 body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-preview-date-tools button[aria-pressed="true"]{
  background:#362b40!important;color:#f5eaf7!important;border-color:#665571!important;
 }
+
+/* Same bottom rack for graph, comparison, daily growth and events. Document lists still scroll normally. */
+body.dashboard-shell.pb-charts-preview #pbGraphControlPanel:not([hidden]){
+ position:fixed!important;z-index:18;left:50%;right:auto;
+ bottom:calc(var(--charts-main-nav-height,68px) + 4px);top:auto;
+ transform:translateX(-50%);margin:0!important;
+ width:min(var(--charts-preview-width,calc(100% - 24px)),430px)!important;
+ padding:8px!important;border-radius:11px!important;
+ background:#201b26!important;border:1px solid #38303e!important;
+}
+body.dashboard-shell.pb-charts-preview.graph-fullscreen-open #pbGraphControlPanel{visibility:hidden!important}
+body.dashboard-shell.pb-charts-preview #pbGraphTables + .pb-preview-dock-clearance{display:none}
+body.dashboard-shell.pb-charts-preview #pbGraphTables:not([hidden]) + .pb-preview-dock-clearance{
+ display:block;height:calc(var(--charts-dock-height,172px) + 10px);width:100%;pointer-events:none;
+}
+body.dashboard-shell.pb-charts-preview #compareBots{position:static!important}
+body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-chart-menu-panels{
+ position:absolute!important;z-index:1;bottom:calc(100% + 5px);
+ left:0;right:0;width:auto!important;max-height:min(43dvh,340px);overflow:auto;
+ margin:0!important;padding:0!important;overscroll-behavior:contain;border-radius:11px;background:#201b26;
+}
+body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-chart-menu-panels:not(:has(> details[open])){display:none!important}
+body.dashboard-shell.pb-charts-preview:has(#pbGraphControlPanel:not([hidden])) #pbBackToTop{
+ bottom:calc(var(--charts-main-nav-height,68px) + var(--charts-dock-height,172px) + 12px)!important;
+}
 </style>
 <script id="pb-charts-preview-script">(function chartsPreview(){
  if(new URLSearchParams(location.search).get('charts-preview')!=='1')return;
@@ -26863,6 +26888,19 @@ body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-preview-date-too
  const drawer=get('pbGraphFilterDrawer'), filter=drawer.querySelector('.pb-graph-filter-body');
  drawer.append(labels);
  drawer.after(filter);
+ const spacer=document.createElement('div');spacer.className='pb-preview-dock-clearance';spacer.setAttribute('aria-hidden','true');
+ tables.after(spacer);
+ const mainNav=get('pbSharedTrackerChrome')?.shadowRoot?.querySelector('.bottom-nav')||get('dashboardBottomNav');
+ const placeDock=()=>{
+  const navHeight=mainNav?.getBoundingClientRect().height||0;
+  if(navHeight>0)document.body.style.setProperty('--charts-main-nav-height',Math.ceil(navHeight)+'px');
+  const dockHeight=box.getBoundingClientRect().height;
+  if(dockHeight>0)document.body.style.setProperty('--charts-dock-height',Math.ceil(dockHeight)+'px');
+ };
+ if(typeof ResizeObserver==='function'){
+  const observer=new ResizeObserver(placeDock);observer.observe(box);if(mainNav)observer.observe(mainNav);
+ }
+ window.addEventListener('resize',placeDock,{passive:true});
  const tabBar=document.createElement('div');tabBar.className='pb-preview-tabs';tabBar.setAttribute('role','tablist');tabBar.setAttribute('aria-label','charts');
  const keys=[['graph','graph',graph],['compare','compare',compare],['daily','daily growth',daily],['events','events',null]];
  daily.id='pbChartsPreviewDaily';
@@ -26870,7 +26908,7 @@ body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-preview-date-too
  events.innerHTML='<div class="pb-preview-events-title"><span>events</span><button type="button" class="copy-table-button">copy</button></div><div class="pb-preview-event-scroll"><table><thead><tr><th>date</th><th>character</th><th>event</th></tr></thead><tbody></tbody></table></div>';
  tables.append(events);keys.at(-1)[2]=events;
  let active='graph',lastDates=null,lastSelectionRange=null;
- function tabs(key,scroll=false){
+ function tabs(key){
   active=key;document.body.dataset.previewChartTab=active;
   for(const button of tabBar.children){
    const on=button.dataset.chartTab===active;
@@ -26879,12 +26917,12 @@ body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-preview-date-too
   compare.open=true;get('dailyGrowthPanel').open=true;
   if(active==='events')renderEventsTab();
   if(active==='graph')requestAnimationFrame(()=>compareChart?.resize?.());
-  if(scroll)requestAnimationFrame(()=>tabBar.scrollIntoView({block:'nearest'}));
+  requestAnimationFrame(placeDock);
  }
  for(const [key,label,panel] of keys){
   const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.chartTab=key;button.id='pbChartsTab-'+key;
   button.setAttribute('role','tab');button.setAttribute('aria-controls',panel.id);panel.setAttribute('aria-labelledby',button.id);
-  button.addEventListener('click',()=>tabs(key,true));tabBar.append(button);
+  button.addEventListener('click',()=>tabs(key));tabBar.append(button);
  }
  tabBar.addEventListener('keydown',e=>{
   const buttons=[...tabBar.children],n=buttons.indexOf(e.target);
