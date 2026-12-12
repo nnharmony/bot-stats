@@ -2,7 +2,7 @@
 <html lang="nl">
 <head>
 <script src="timeline-recovery.js?v=5"></script>
-<script>if(new URLSearchParams(location.search).get("cv-replay")==="1"){document.addEventListener("DOMContentLoaded",()=>{const s=document.createElement("script");s.src="cv-replay.js?v=4";document.head.appendChild(s);},{once:true});}</script>
+<script>window.pbEnsureCvReplay=function(){if(document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=5";document.head.appendChild(s);};if(new URLSearchParams(location.search).get("cv-replay")==="1")document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stats</title>
 <style>
@@ -17393,6 +17393,7 @@ function dashboardShowView(view,{scroll=true,remember=true}={}){
     el.hidden=key!==view;
   });
 
+  if(view==='cv')window.pbEnsureCvReplay?.();
   const current=targets[view];
   if(current?.tagName==='DETAILS') current.open=true;
 

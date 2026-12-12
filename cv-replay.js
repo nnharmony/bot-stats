@@ -215,6 +215,64 @@ function installCvReplay(document,source) {
  get('marks').addEventListener('change',e=>{const key=e.target.dataset.mark;if(!key)return;if(e.target.checked)marks.add(key);else marks.delete(key);refresh();});
  return {panel,refresh};
 }
+function installCharacterCapSuggestions(document,getRows){
+ const box=document.getElementById('cvBotEstimatorRows');
+ const view=document.getElementById('cvCaps-character');
+ const caps=document.getElementById('cvView-caps');
+ const hub=document.getElementById('cvPanel');
+ if(!box||!view||!caps||!hub)return;
+ const number=new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2});
+ let scheduled=false;
+ const visible=()=>!view.hidden&&!caps.hidden&&!hub.hidden;
+ const refresh=()=>{
+  if(!visible()||scheduled)return;
+  scheduled=true;
+  setTimeout(()=>{
+   scheduled=false;if(!visible())return;
+   const lookup=getRows();if(!lookup)return;
+   for(const row of box.querySelectorAll('[data-cv-cap-cid]')){
+    const item=lookup.get(row.dataset.cvCapCid), detail=item?.capDetail;
+    const current=row.querySelector('[data-r-cap-inline]'), key=detail?JSON.stringify(detail):'';
+    if(current&&current.dataset.rCapInline===key)continue;
+    current?.remove();if(!detail)continue;
+    const section=document.createElement('details');section.dataset.rCapInline=key;
+    section.className='cv-bot-estimator-detail';
+    const title=document.createElement('summary');title.textContent=(item.capSource==='anchor'?'cap checkpoint · ':'estimated cap · ')+detail.date.split('-').reverse().join('-');
+    const line=document.createElement('div');line.textContent=number.format(Math.round(detail.at))+' messages at cap · '+number.format(Math.round(detail.included))+' counted · '+number.format(Math.round(detail.cut))+' above cap';
+    const bottom=document.createElement('div');bottom.textContent='profile '+number.format(detail.profile)+' CV · character '+number.format(detail.total)+' CV · '+number.format(detail.ucu)+' UCU CV that day';
+    const use=document.createElement('button');use.type='button';use.className='copy-table-button';use.textContent='use date';
+    use.addEventListener('click',()=>{
+     const editor=row.querySelector('.cv-manual-cap-editor');
+     const checked=row.querySelector('[data-cv-cap-toggle]'), date=row.querySelector('[data-cv-cap-date]');
+     if(!editor||!checked||!date)return;
+     checked.checked=true;date.disabled=false;date.value=detail.date;editor.hidden=false;date.focus();
+    });
+    section.append(title,line,bottom,use);
+    row.querySelector('.cv-manual-cap-controls')?.before(section);
+   }
+  },35);
+ };
+ const observer=new MutationObserver(refresh);
+ observer.observe(box,{childList:true});
+ for(const node of [hub,caps,view])observer.observe(node,{attributes:true,attributeFilter:['hidden']});
+ refresh();
+}
+function liveCharacterCapSuggestions(){
+ let cached=null, refs=[], tried=null;
+ return installCharacterCapSuggestions(document,()=>{
+  if(!cvState.loaded||!state.meta.size)return null;
+  const stamp=typeof characterTimelineRecovery==='undefined'?0:(characterTimelineRecovery?.dates()?.length||0);
+  const next=[cvState.entries,state.meta,state.meta.size,state.daily,state.daily.length,stamp];
+  if(next.every((v,i)=>v===refs[i]))return cached;
+  if(tried&&next.every((v,i)=>v===tried[i]))return null;
+  try{
+   const i=buildReplayInputs(...liveCvReplaySource());
+   const result=runChronologicalCv({ledger:i.periods,series:i.byCid,baseline:i.baseline,capAnchors:i.capAnchors,point:'mid',reserveAmbiguous:false});
+   cached=new Map(replayCapOverview(result,i.name).map(row=>[row.cid,row]));
+   refs=next; return cached;
+  }catch{tried=next;return null;}
+ });
+}
 function liveCvReplaySource(){
  backfillLoad();
  const restored=typeof characterTimelineRecovery==='undefined'?null:characterTimelineRecovery;
@@ -225,9 +283,10 @@ function liveCvReplaySource(){
  };
  return [state.meta,state.daily,dateList,view,cvSortedEntriesAsc()];
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={messageRange,buildReplayInputs,runChronologicalCv,installCvReplay,replayCapOverview};
+if(typeof module!=='undefined'&&module.exports)module.exports={messageRange,buildReplayInputs,runChronologicalCv,installCvReplay,replayCapOverview,installCharacterCapSuggestions};
 else if(typeof document!=='undefined'){
  const ready=()=>{
+  liveCharacterCapSuggestions();
   if(new URLSearchParams(location.search).get('cv-replay')!=='1')return;
   const replay=installCvReplay(document,liveCvReplaySource);
   if(!replay)return;
