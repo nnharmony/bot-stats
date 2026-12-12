@@ -1,7 +1,7 @@
 /* Private character observations. This module contains no account data. */
 'use strict';
 const characterTimelineRecovery=(()=>{
- const CID='__character_timeline_v1__', CHUNK=2800, MAX=80;
+ const CID='__character_timeline_v1__', CHUNK=850, MAX=80;
  let dates=new Map(), ready=false;
  const isDay=s=>typeof s==='string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s+'T00:00:00Z')) && new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
  const isCid=s=>typeof s==='string' && /^[a-zA-Z0-9_-]{1,60}$/.test(s);
@@ -103,6 +103,36 @@ const characterTimelineRecovery=(()=>{
    return out;
  }
  const reservedDate=i=>new Date(Date.UTC(2020,0,i+2)).toISOString().slice(0,10);
+ function readLegacyPrefix(note){
+   if(typeof note!=='string')return {};
+   try{return JSON.parse(note)?.snapshot||{};}catch(_){}
+   // Some old online notes stop mid-record. Recover only complete JSON objects,
+   // keep the originals untouched, and never turn incomplete fragments into data.
+   const start=/^\s*\{\s*(?:"version"\s*:\s*\d+\s*,\s*)?"snapshot"\s*:\s*\{/.exec(note);
+   if(!start)return {};
+   let cursor=start[0].length;
+   const complete={};
+   while(cursor<note.length){
+     const key=/^\s*,?\s*"([a-zA-Z0-9_-]{1,60})"\s*:\s*\{/.exec(note.slice(cursor));
+     if(!key)break;
+     const begin=cursor+key[0].length-1;
+     let level=1,quoted=false,escaped=false,end=begin+1;
+     while(end<note.length&&level){
+       const ch=note[end++];
+       if(quoted){
+         if(escaped)escaped=false;
+         else if(ch==='\\')escaped=true;
+         else if(ch==='"')quoted=false;
+       }else if(ch==='"')quoted=true;
+       else if(ch==='{')level++;
+       else if(ch==='}')level--;
+     }
+     if(level)break;
+     try{complete[key[1]]=JSON.parse(note.slice(begin,end));}catch(_){break;}
+     cursor=end;
+   }
+   return complete;
+ }
  async function restore(file,request,progress){
    const rows=observations(file);
    view(rows);
@@ -114,15 +144,16 @@ const characterTimelineRecovery=(()=>{
    const incoming=view(rows);
    // Abort if someone added or changed a measured value online since the comparison.
    for(const event of before.events.filter(e=>e.cid==='__historical_ledger__')){
-     let snapshot; try{snapshot=JSON.parse(event.note||'{}').snapshot;}catch(_){throw Error('Existing history could not be verified');}
-     if(!snapshot || typeof snapshot!=='object')continue;
+     const snapshot=readLegacyPrefix(event.note);
+     if(!snapshot || typeof snapshot!=='object'||!isDay(event.date))continue;
      for(const [cid,r] of Object.entries(snapshot)){
+       if(!isCid(cid)||!r||typeof r!=='object')continue;
        const candidate=incoming.get(event.date)?.get(cid);
        for(const f of ['messages','collectors']){
          const current=rowField(r,f);
          if(!current)continue;
          if(!candidate||candidate[f]!==current[0]||candidate[f+'Approximate']!==current[2])
-           throw Error('A different measured value exists online; no data was replaced');
+           throw Error('A different measured value exists online ('+event.date+' · '+f+'); no data was replaced');
        }
      }
    }
