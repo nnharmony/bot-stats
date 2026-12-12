@@ -1,7 +1,9 @@
 /* Private character observations. This module contains no account data. */
 'use strict';
 const characterTimelineRecovery=(()=>{
- const CID='__character_timeline_v1__', CHUNK=850, MAX=80;
+ const CID='__historical_ledger__', PRIOR_CID='__character_timeline_v1__', CHUNK=850, MAX=80;
+ const migrationDates=/^2020-0[1-3]-\d{2}$/;
+ const isPrivatePart=r=>r.cid===PRIOR_CID||(r.cid===CID&&migrationDates.test(r.date)&&typeof r.note==='string'&&r.note.includes('"timelineRecovery":'));
  let dates=new Map(), ready=false;
  const isDay=s=>typeof s==='string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s+'T00:00:00Z')) && new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
  const isCid=s=>typeof s==='string' && /^[a-zA-Z0-9_-]{1,60}$/.test(s);
@@ -34,9 +36,9 @@ const characterTimelineRecovery=(()=>{
  function parseEvents(events){
    const parts=[];
    for(const row of events){
-     if(row.cid!==CID)continue;
+     if(!isPrivatePart(row))continue;
      try{
-       const p=JSON.parse(row.note);
+       const body=JSON.parse(row.note); const p=row.cid===CID?body.timelineRecovery:body;
        if(p && p.v===1 && /^[a-f0-9]{64}$/.test(p.h) && Number.isInteger(p.n) && p.n>0 && p.n<=MAX && Number.isInteger(p.i) && p.i>=-1 && p.i<p.n && typeof p.s==='string' && p.s.length<=CHUNK)
          parts.push(p);
      }catch(_){}
@@ -109,13 +111,13 @@ const characterTimelineRecovery=(()=>{
    const data=await encode(rows), h=await digest(data);
    const n=Math.ceil(data.length/CHUNK);
    if(n>MAX)throw Error('Too many timeline segments');
-   const before=await request('/events');
+   const before=await request('/events').catch(e=>{throw Error('private history read: '+e.message);});
    if(!Array.isArray(before.events))throw Error('Could not read the private tracker');
    const incoming=view(rows);
    // Compare the same readable snapshots the old tracker actually displayed.
    // Unreadable originals are kept unchanged. An incomplete row is not a measurement.
    const legacyByDate=new Map();
-   for(const event of before.events.filter(e=>e.cid==='__historical_ledger__').sort((a,b)=>String(a.updatedAt||'').localeCompare(String(b.updatedAt||'')))){
+   for(const event of before.events.filter(e=>e.cid===CID&&!isPrivatePart(e)).sort((a,b)=>String(a.updatedAt||'').localeCompare(String(b.updatedAt||'')))){
      let note; try{note=JSON.parse(event.note||'{}');}catch(_){continue;}
      if(isDay(event.date)&&note&&note.snapshot&&typeof note.snapshot==='object'&&!Array.isArray(note.snapshot))
        legacyByDate.set(event.date,note.snapshot);
@@ -143,10 +145,10 @@ const characterTimelineRecovery=(()=>{
        return;
      }
      if(before.events.some(r=>r.cid===CID&&r.date===reservedDate(i)))throw Error('Reserved date already in use');
-     await request('/events',{method:'POST',body:JSON.stringify({date:reservedDate(i),cid:CID,tags:['history'],status:{},note:JSON.stringify({v:1,h,n,i,s})})});
+     await request('/events',{method:'POST',body:JSON.stringify({date:reservedDate(i),cid:CID,tags:['history'],status:{},note:JSON.stringify({version:7,snapshot:{},timelineRecovery:{v:1,h,n,i,s}})})});
    }
    for(let i=0;i<n;i++){
-     await write(i,data.slice(i*CHUNK,(i+1)*CHUNK));
+     try{await write(i,data.slice(i*CHUNK,(i+1)*CHUNK));}catch(e){throw Error('segment '+(i+1)+'/'+n+': '+e.message);}
      progress(i+1,n);
    }
    const readback=await request('/events');
@@ -158,5 +160,5 @@ const characterTimelineRecovery=(()=>{
    if(JSON.stringify(active)!==JSON.stringify(rows))throw Error('Restored data could not be verified');
    return rows.length;
  }
- return {CID,load,restore,mergeDate,dates:()=>[...dates.keys()],observations,view,clear:()=>{dates=new Map();ready=false;}};
+ return {CID,isPrivatePart,load,restore,mergeDate,dates:()=>[...dates.keys()],observations,view,clear:()=>{dates=new Map();ready=false;}};
 })();

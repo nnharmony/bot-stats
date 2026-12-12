@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="nl">
 <head>
-<script src="timeline-recovery.js?v=3"></script>
+<script src="timeline-recovery.js?v=4"></script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stats</title>
 <style>
@@ -15091,7 +15091,7 @@ async function loadEvents(){
     if(typeof characterTimelineRecovery!=='undefined'){
       const recovery=characterTimelineRecovery;
       try{await recovery.load(rawEvents);graphSourceCache=null;}catch(err){console.error('historical observations not activated',err);}
-      rawEvents=rawEvents.filter(row=>row.cid!==recovery.CID);
+      rawEvents=rawEvents.filter(row=>!recovery.isPrivatePart(row));
     }
     eventsState.events=rawEvents.map(normalizeDatedViolationEvent);
 
