@@ -11227,6 +11227,9 @@ document.querySelector('#compareBots')
       button.classList.toggle('active');
     }
 
+    if(window.pbChartsPreviewTagMatch&&['inactive','banned'].includes(tag)&&button.classList.contains('active')){
+      const total=document.getElementById('totalProfile');if(total)total.checked=false;
+    }
     applyGraphEventFilters();
     renderFreezeOverview();
   });
@@ -26864,6 +26867,11 @@ body.dashboard-shell.pb-charts-preview #pbGraphControlPanel:not([hidden]){
 }
 body.dashboard-shell.pb-charts-preview #pbGraphTables{margin-top:0!important;min-width:0}
 body.dashboard-shell.pb-charts-preview #pbGraphTables .pb-chart-table-card{margin-top:0!important}
+
+body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-preview-filter-result{
+ margin:6px 0 0;padding:0 2px;color:#cbbdce;font-size:12px;line-height:1.35;
+}
+body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-preview-filter-result[hidden]{display:none!important}
 </style>
 <script id="pb-charts-preview-script">(function chartsPreview(){
  if(new URLSearchParams(location.search).get('charts-preview')!=='1')return;
@@ -26892,7 +26900,7 @@ body.dashboard-shell.pb-charts-preview #pbGraphTables .pb-chart-table-card{margi
  const events=document.createElement('section');events.id='pbChartsPreviewEvents';events.className='pb-chart-table-card pb-preview-events';events.dataset.previewChartPanel='events';events.setAttribute('role','tabpanel');
  events.innerHTML='<div class="pb-preview-events-title"><span>events</span><button type="button" class="copy-table-button">copy</button></div><div class="pb-preview-event-scroll"><table><thead><tr><th>date</th><th>character</th><th>event</th></tr></thead><tbody></tbody></table></div>';
  tables.append(events);keys.at(-1)[2]=events;
- let active='graph',lastDates=null,lastSelectionRange=null;
+ let active='graph',lastDates=null,lastSelectionRange=null,lastSelectionEvents=null;
  function tabs(key){
   if(active!==key)stage.scrollTop=0;
   active=key;document.body.dataset.previewChartTab=active;
@@ -26918,7 +26926,9 @@ body.dashboard-shell.pb-charts-preview #pbGraphTables .pb-chart-table-card{margi
  });
  box.prepend(tabBar);
  const tools=document.createElement('div');tools.className='pb-preview-date-tools';tools.innerHTML='<button type="button" data-preview-date>date</button><button type="button" data-preview-cid aria-pressed="false">name / CID</button>';
- filter.append(tools);
+ const selectionStatus=document.createElement('p');selectionStatus.className='pb-preview-filter-result';
+ selectionStatus.setAttribute('role','status');selectionStatus.hidden=true;
+ filter.append(tools,selectionStatus);
  tools.querySelector('[data-preview-date]').onclick=()=>window.pbChartsHeader.focus();
  const cidButton=tools.querySelector('[data-preview-cid]');
  function cidState(){cidButton.setAttribute('aria-pressed',String(labels.value==='cid'));}
@@ -26935,7 +26945,7 @@ body.dashboard-shell.pb-charts-preview #pbGraphTables .pb-chart-table-card{margi
    const buttons=new Map([...tagBody.querySelectorAll('[data-graph-tag]'),...rankFold.querySelectorAll('[data-graph-tag]')].map(button=>[button.dataset.graphTag,button]));
    const inactive=document.createElement('button');inactive.type='button';inactive.className='graph-event-filter';inactive.dataset.graphTag='inactive';inactive.setAttribute('aria-pressed','false');inactive.innerHTML='<span aria-hidden="true">⏸</span><span>inactive</span>';buttons.set('inactive',inactive);
    const groups=[
-    ['rankings',[['alert','booster'],['rankHot','popular'],['new','new & hot'],['rankRelative','leaderboard'],['rankBreakouts','breakouts']]],
+    ['rankings',[['rankRelative','leaderboard'],['rankHot','popular'],['new','new&hot'],['rankBreakouts','breakout'],['alert','booster']]],
     ['freezes & bans',[['inactive','inactive'],['freeze','freeze'],['banned','ban']]],
     ['edit',[['edit','edit'],['avatar','avatar']]],
     ['web',[['tagged','event']]]
@@ -26968,20 +26978,28 @@ body.dashboard-shell.pb-charts-preview #pbGraphTables .pb-chart-table-card{margi
   const current=window.pbChartsHeader.read();
   if(!current?.from||!current?.to)return;
   const local=from.value+'|'+to.value,shared=current.from+'|'+current.to;
-  if(from.value&&to.value&&from.value<=to.value&&local!==lastDates&&local!==shared){
+  if(lastDates!==null&&from.value&&to.value&&from.value<=to.value&&local!==lastDates&&local!==shared){
    window.pbChartsHeader.take(from.value,to.value);
    lastDates=local;
   }else{
    from.value=current.from;to.value=current.to;lastDates=shared;
   }
   const next=from.value+'|'+to.value;
-  if(lastSelectionRange!==next){
-   lastSelectionRange=next;
-   const tags=selectedGraphEventTags().filter(x=>!x.startsWith('rank')&&x!=='capped');
-   if(tags.some(tag=>tag==='inactive'||tag==='tagged'))for(const box of controls.querySelectorAll('.pb-chart-bot-list input[type="checkbox"]')){
-    box.checked=tags.some(tag=>cidMatchesGraphTag(box.value,tag));
+  const tags=selectedGraphEventTags().filter(x=>!x.startsWith('rank')&&x!=='capped');
+  const botInputs=[...controls.querySelectorAll('.pb-chart-bot-list input[type="checkbox"]')];
+  if(lastSelectionRange!==next||lastSelectionEvents!==eventsState.events){
+   lastSelectionRange=next;lastSelectionEvents=eventsState.events;
+   if(tags.some(tag=>['inactive','tagged','banned'].includes(tag)))for(const input of botInputs){
+    input.checked=tags.some(tag=>cidMatchesGraphTag(input.value,tag));
    }
   }
+  const status=tags.filter(tag=>tag==='inactive'||tag==='banned').map(tag=>{
+   const count=botInputs.filter(input=>input.checked&&cidMatchesGraphTag(input.value,tag)).length;
+   if(tag==='inactive')return count?count+' inactive · 0 message growth':'no inactive bots in this period';
+   return count?count+(count===1?' bot with a ban':' bots with a ban'):'no bans in this period';
+  }).join(' · ');
+  selectionStatus.hidden=!status;
+  if(selectionStatus.textContent!==status) selectionStatus.textContent=status;
   const all=get('graphSelectToggle');if(all&&all.textContent==='select all')all.textContent='all';
  }
  function renderEventsTab(){
@@ -26990,7 +27008,7 @@ body.dashboard-shell.pb-charts-preview #pbGraphTables .pb-chart-table-card{margi
   const ids=new Set([...controls.querySelectorAll('input[type="checkbox"]:checked:not(#selectAllBots)')].map(e=>e.value));
   const root=events.querySelector('tbody'),copy=events.querySelector('button');
   const tags=selectedGraphEventTags().filter(x=>!x.startsWith('rank')&&x!=='inactive');
-  if(!from||!to||!ids.size){root.innerHTML='<tr><td colspan="3">select bots to see events</td></tr>';copy.disabled=true;return;}
+  if(!from||!to||!ids.size){root.innerHTML=tags.includes('banned')?'<tr><td colspan="3">no bans in this period</td></tr>':'<tr><td colspan="3">select bots to see events</td></tr>';copy.disabled=true;return;}
   const inRange=e=>e.date>=from&&e.date<=to&&(ids.has('__total__')||ids.has(String(e.cid)))&&!String(e.cid||'').startsWith('__historical')&&e.cid!==TOP_SLOTS_EVENT_CID;
   const rows=pbEventsWithDerivedNew(eventsState.events).filter(inRange).map(event=>{
    const kinds=dashboardEventTags(event);
@@ -26999,10 +27017,16 @@ body.dashboard-shell.pb-charts-preview #pbGraphTables .pb-chart-table-card{margi
    }
    const marks=kinds.map(name=>event.status?.[name]===false?name==='banned'?'unban':name==='freeze'?'freeze resolved':'web off':eventTagLabel(name));
    if(kinds.includes('web')&&!kinds.includes('tagged'))kinds.push('tagged');
+   if(!kinds.includes('banned')&&banChange(event)!==null)kinds.push('banned');
    return {...event,kinds,marks};
   });
   for(const event of freezeAutoState.events||[]){
    if(inRange(event))rows.push({...event,kinds:['freeze',event.freezeType,event.status].filter(Boolean),marks:[freezeAutoEventLabel(event)]});
+  }
+  if(tags.includes('banned'))for(const [cid,start] of previewBans(from,to)){
+   if(start.date<from&&!rows.some(row=>String(row.cid)===cid&&row.kinds.includes('banned'))&&(ids.has('__total__')||ids.has(cid))){
+    rows.push({cid,date:start.date,kinds:['banned'],marks:['ban already active at start'],note:''});
+   }
   }
   const visible=rows.filter(row=>!tags.length||tags.some(tag=>row.kinds.includes(tag)))
    .sort((a,b)=>b.date.localeCompare(a.date)||displayLabel(a.cid).localeCompare(displayLabel(b.cid)));
@@ -27017,11 +27041,38 @@ body.dashboard-shell.pb-charts-preview #pbGraphTables .pb-chart-table-card{margi
   }
  }
  events.querySelector('button').onclick=event=>copyVisibleTable('#pbChartsPreviewEvents table',event.currentTarget);
- let zeroCache=null,webCache=null;
+ let zeroCache=null,webCache=null,banCache=null;
+ function banChange(event){
+  if(typeof event.status?.banned==='boolean')return event.status.banned;
+  if(event.tags?.some(tag=>['unbanned','unban','ban_resolved'].includes(tag)))return false;
+  if(event.tags?.some(tag=>['banned','ban','shadow_ban','hard_ban'].includes(tag)))return true;
+  return null;
+ }
+ function previewBans(from,to){
+  const events=eventsState.events;
+  if(banCache?.events===events&&banCache.from===from&&banCache.to===to)return banCache.matches;
+  const active=new Map(),matches=new Map();
+  const ordered=(events||[]).filter(event=>event.date&&(!to||event.date<=to)&&banChange(event)!==null)
+   .slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.updatedAt||a.time||'').localeCompare(String(b.updatedAt||b.time||'')));
+  for(const event of ordered){
+   const cid=String(event.cid||'');
+   if(!state.meta.has(cid))continue;
+   const start=active.get(cid),on=banChange(event);
+   if(event.date>=from&&start&&!matches.has(cid))matches.set(cid,start);
+   if(on){
+    if(!start)active.set(cid,event);
+    if(event.date>=from&&!matches.has(cid))matches.set(cid,start||event);
+   }else active.delete(cid);
+  }
+  for(const [cid,start] of active)if(!matches.has(cid))matches.set(cid,start);
+  banCache={events,from,to,matches};
+  return matches;
+ }
  window.pbChartsPreviewTagMatch=(cid,tag)=>{
   const from=get('fromDate').value,to=get('toDate').value;
   if(tag==='inactive'){
-   const days=getGraphDays(),first=days[0],last=days.at(-1);
+   const days=getGraphDays(),last=days.at(-1);
+   const first=days.length>1?days[0]:last&&graphSourceDays().findLast(day=>day.date<last.date);
    if(!first||!last||first.date===last.date)return false;
    if(zeroCache?.first!==first||zeroCache?.last!==last){
     const before=new Map((first.snapshot?.bots||[]).filter(bot=>!bot.stale&&Number.isFinite(bot.messages)).map(bot=>[String(bot.cid),bot.messages]));
@@ -27030,6 +27081,7 @@ body.dashboard-shell.pb-charts-preview #pbGraphTables .pb-chart-table-card{margi
    }
    return zeroCache.ids.has(String(cid));
   }
+  if(tag==='banned')return previewBans(from,to).has(String(cid));
   if(tag==='tagged'){
    const events=eventsState.events;
    if(webCache?.events!==events||webCache?.from!==from||webCache?.to!==to){
