@@ -24581,7 +24581,7 @@ window.pbSharedHeaderLedgerRange=()=>{
  return sharedDateRange();
 };
 window.pbSyncSharedDates=syncSharedDateInputs;
-if(new URLSearchParams(location.search).get('charts-preview')==='1'){
+{
  window.pbChartsHeader={
   read:sharedDateRange,
   take(from,to){
@@ -26874,7 +26874,6 @@ body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-preview-filter-r
 body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-preview-filter-result[hidden]{display:none!important}
 </style>
 <script id="pb-charts-preview-script">(function chartsPreview(){
- if(new URLSearchParams(location.search).get('charts-preview')!=='1')return;
  const get=id=>document.getElementById(id);
  const graph=get('graphPanel'),box=get('pbGraphControlPanel'),tables=get('pbGraphTables');
  const picker=get('compareMetric'), labels=get('displayMode'), controls=get('compareBots');
