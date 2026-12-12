@@ -6429,9 +6429,9 @@ body.dashboard-shell #cvPanel .cv-day-title-row{display:flex;align-items:center;
 body.dashboard-shell #cvPanel .cv-day-title-row>small{margin-left:auto}
 </style>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8"></script>
-<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.2.0/dist/chartjs-plugin-zoom.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.2.0/dist/chartjs-plugin-zoom.min.js"></script>
 <style>
 
 /* === Oct 23 approved pending functional/compact changes === */
@@ -8637,7 +8637,6 @@ const htmlLegendPlugin={
     });
   }
 };
-Chart.register(htmlLegendPlugin);
 
 const graphEventMarkerPlugin={
   id:'graphEventMarkers',
@@ -8675,7 +8674,12 @@ const graphEventMarkerPlugin={
   }
 };
 
-Chart.register(graphEventMarkerPlugin);
+document.addEventListener('DOMContentLoaded',()=>{
+  if(!globalThis.Chart)return;
+  globalThis.Chart.register(htmlLegendPlugin,graphEventMarkerPlugin);
+  if(dashboardCurrentView==='chart'&&state.history)drawCompareChart();
+  if(dashboardCurrentView==='analytics')renderAnalyticsChart();
+},{once:true});
 
 function graphMarkersForDays(days,selectedCids){
   const activeTags=selectedGraphEventTags()
@@ -10514,6 +10518,7 @@ function applyGraphCapSelection(end){
   const profile=document.getElementById('totalProfile');if(profile)profile.checked=false;
 }
 function drawCompareChart(){
+  if(!globalThis.Chart)return;
   pbSyncChartFilterCaption();
   const sourceDays=getGraphDays();
   graphRangeCids=graphCidsForDays(sourceDays);
@@ -11771,6 +11776,7 @@ function analyticsSelectedSeries(){
 }
 
 function renderAnalyticsChart(){
+  if(!globalThis.Chart)return;
   const canvas=document.querySelector('#analyticsChart');
   if(!canvas) return;
 
@@ -16675,6 +16681,7 @@ function syncFullscreenControlsFromMain(){
 }
 
 function buildFullscreenChart(){
+  if(!globalThis.Chart)return;
   const canvas=document.querySelector('#fullscreenChart');
 
   if(fullscreenChartInstance){
