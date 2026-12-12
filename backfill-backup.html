@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Backfill-back-up</title>
+<style>html{color-scheme:dark}body{font:16px/1.6 system-ui,sans-serif;background:#19161c;color:#f2ecf4;margin:0;padding:24px}main{max-width:530px;margin:6vh auto}h1{font-size:24px;color:#e3adc8}button{font:inherit;color:inherit;background:#403247;border:1px solid #9a7c9f;border-radius:8px;padding:8px 14px}button:not(:disabled){cursor:pointer}button:disabled{opacity:.5}</style>
+<main><h1>backfill-back-up</h1>
+<p>Open op dezelfde laptop en in hetzelfde browserprofiel waarin je de standen hebt ingevoerd. Laat je trackertab open.</p>
+<p id="status" role="status">Lokale backfill lezen…</p>
+<button type="button" id="download" disabled>download backfill-back-up</button>
+<p>Dit leest alleen de lokaal opgeslagen backfill. Er wordt niets aangepast, gesynchroniseerd of verstuurd.</p>
+</main>
+<script>
+'use strict';
+const statusEl=document.getElementById('status'),button=document.getElementById('download');
+let content=null;
+try{
+  const raw=localStorage.getItem('statsTrackerHistoricalLedgerV2:main');
+  if(!raw)throw new Error('Geen lokale backfill gevonden in dit browserprofiel.');
+  const saved=JSON.parse(raw);
+  if(!saved||!saved.snapshots||typeof saved.snapshots!=='object'||Array.isArray(saved.snapshots))throw new Error('Lokale invoer gevonden, maar het formaat is niet herkenbaar.');
+  const dates=Object.keys(saved.snapshots).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  const snapshots=dates.reduce((total,d)=>total+Object.keys(saved.snapshots[d]||{}).length,0);
+  const count28=Object.keys(saved.snapshots['2026-07-28']||{}).length;
+  statusEl.textContent=dates.length
+    ? dates.length+' opgeslagen datums · '+snapshots+' botregels · '+dates[0]+' t/m '+dates.at(-1)+'. Op 28 juli: '+count28+' botregels.'
+    : 'De lokale backfill heeft geen opgeslagen botregels.';
+  content=raw;
+  button.disabled=false;
+}catch(error){statusEl.textContent=error instanceof SyntaxError?'De lokale gegevens zijn gevonden maar kunnen niet worden gelezen.':error.message}
+button.addEventListener('click',()=>{
+  if(content===null)return;
+  const url=URL.createObjectURL(new Blob([content],{type:'application/json'}));
+  const link=document.createElement('a');
+  link.href=url;link.download='tracker-backfill-backup.json';
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30_000);
+});
+</script></html>
