@@ -118,8 +118,8 @@ function runChronologicalCv({ledger, series, baseline, capAnchors={}, reserveAmb
    const others=modeledTotal-modeled(p);
    p.remaining=Math.max(0,capBudget-others);
    // Cap date must use message CV only, never UCU.
-   p.msg=p.capToday?Math.min(modeled(p),p.remaining):modeled(p);
-   if(budgetDisputed&&p.capToday&&!p.anchored)p.msg=Math.min(p.msg,Math.max(0,p.room-1/scale));
+   p.msg=p.capToday?Math.min(p.amount,p.room,p.remaining):modeled(p);
+   // A cap is a hard limit; never artificially hold a character below it.
    // Leave at least one message worth of room if allocating UCU to an open bot.
    p.ucuRoom=p.capToday||p.msg<=0?0:Math.max(0,p.room-p.msg-1/scale);
   }
@@ -137,15 +137,15 @@ function runChronologicalCv({ledger, series, baseline, capAnchors={}, reserveAmb
    const c=accounts[p.cid], msg=p.msg, ucu=Math.min(p.ucuRoom,msg*k), prior=c.creation+c.message+c.ucu;
    c.message+=msg; c.ucu+=ucu;
    if(budgetDisputed&&p.room>0)c.flags++;
-   if(!c.cap&&p.capToday&&(p.anchored||!budgetDisputed&&Math.abs(p.room-msg)<eps)){
-    c.cap=day.to;c.capSource=p.anchored?'anchor':'estimate';
+   if(!c.cap&&p.capToday&&Math.abs(p.room-msg)<eps){
+    c.cap=day.to;c.capSource=p.anchored?'anchor':'calculated';
     c.capDetail={date:day.to,from:p.from,profile:day.profileEnd,growth:organic,others:need-msg,prior,msg,ucu,total:prior+msg,start:p.start,end:p.end,included:msg*scale,cut:Math.max(0,p.end-p.start-msg*scale),at:p.start+msg*scale,observed:p.observed};
    } else if(!c.cap&&p.capToday&&budgetDisputed&&!c.pendingCap){
     c.pendingCap=day.to;
    }
    allocations.push({cid:p.cid,msg,ucu,eligible:msg*scale});
   }
-  for(const [cid,date] of Object.entries(capAnchors))if(date===day.to&&!accounts[cid].cap){accounts[cid].cap=date;accounts[cid].capSource='anchor';}
+  for(const [cid,date] of Object.entries(capAnchors))if(date===day.to&&!accounts[cid].cap){const c=accounts[cid];c.pendingCap=date;c.flags++;}
   const msg=allocations.reduce((s,p)=>s+p.msg,0),ucu=allocations.reduce((s,p)=>s+p.ucu,0);
   report.push({from:day.from,to:day.to,profile:day.profileEnd,organic,adjustments:day.adjustments,observedMinScenario:modeledTotal,accountsAfter:Object.values(accounts).filter(a=>a.first).map(a=>[a.cid,a.creation,a.message,a.ucu,a.cap,a.flags]),potentials:ps,message:msg,ucu,unallocated:organic-msg-ucu,shortfall:Math.max(0,modeledTotal-organic),bridged,openings,allocations});
  }
@@ -155,7 +155,7 @@ function runChronologicalCv({ledger, series, baseline, capAnchors={}, reserveAmb
 function replayCapOverview(result,names){
  return Object.values(result.accounts).map(a=>({
   cid:a.cid,name:names[a.cid]||a.cid,cap:a.cap,capSource:a.capSource,capDetail:a.capDetail,
-  state:a.cap?(a.capSource==='anchor'?'checkpoint':'estimated'):(a.pendingCap?'cap date unresolved':a.first?'not reached in replay':'no measurement')
+  state:a.cap?(a.capSource==='anchor'?'checkpoint':'calculated'):(a.pendingCap?'cap date unresolved':a.first?'not reached in replay':'no measurement')
  })).sort((a,b)=>(a.cap||'9999').localeCompare(b.cap||'9999')||a.name.localeCompare(b.name));
 }
 function installCvReplay(document,source) {
@@ -192,7 +192,7 @@ function installCvReplay(document,source) {
     const rounded=d.observed[0]!==d.observed[1]||d.observed[2]!==d.observed[3];
     return '<div class="cv-cap-recon-score">'+[
      ['profile CV total',number(d.profile)],['growth CV that day',number(d.growth)],['other characters · message CV',number(d.others)],
-     ['character CV before cap day',number(d.prior)],['counted message CV',number(d.msg)],['UCU CV on cap day',number(d.ucu)],
+     ['character CV before cap day',number(d.prior)],['counted message CV',number(d.msg)],
      ['character CV at cap',number(d.total)],['messages before growth',number(Math.round(d.start))],['messages after growth',number(Math.round(d.end))],
      ['messages counted for cap',number(Math.round(d.included))],['messages above cap',number(Math.round(d.cut))],['message count at cap',number(Math.round(d.at))]
     ].map(([label,value])=>show(label,value)).join('')+'</div><p class="cv-cap-recon-muted">'+formatDate(d.from)+' → '+formatDate(d.date)+(rounded?' · estimated within the saved K/M ranges':'')+'</p>';
@@ -237,9 +237,9 @@ function installCharacterCapSuggestions(document,getRows){
     current?.remove();if(!detail)continue;
     const section=document.createElement('details');section.dataset.rCapInline=key;
     section.className='cv-bot-estimator-detail';
-    const title=document.createElement('summary');title.textContent=(item.capSource==='anchor'?'cap checkpoint · ':'estimated cap · ')+detail.date.split('-').reverse().join('-');
+    const title=document.createElement('summary');title.textContent=(item.capSource==='anchor'?'cap checkpoint · ':'calculated cap · ')+detail.date.split('-').reverse().join('-');
     const line=document.createElement('div');line.textContent=number.format(Math.round(detail.at))+' messages at cap · '+number.format(Math.round(detail.included))+' counted · '+number.format(Math.round(detail.cut))+' above cap';
-    const bottom=document.createElement('div');bottom.textContent='profile '+number.format(detail.profile)+' CV · character '+number.format(detail.total)+' CV · '+number.format(detail.ucu)+' UCU CV that day';
+    const bottom=document.createElement('div');bottom.textContent='profile '+number.format(detail.profile)+' CV · character '+number.format(detail.total)+' CV';
     section.append(title,line,bottom);
     row.querySelector('.cv-manual-cap-controls')?.before(section);
    }
