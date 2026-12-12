@@ -88,7 +88,6 @@ function runChronologicalCv({ledger, series, baseline, capAnchors={}, reserveAmb
   while(cursors[cid]<data.length&&data[cursors[cid]].day<=first)previous[cid]=data[cursors[cid]++];
   if(previous[cid]){seen.add(cid);accounts[cid].first=first;}
  }
- const maxCredit=(p,k)=>p.amount>0?Math.min(p.room,p.amount*(1+k)):0;
  for(const day of ledger){
   const ps=[], bridged=[], openings=[];
   for(const [cid,data] of Object.entries(series)){
@@ -101,46 +100,62 @@ function runChronologicalCv({ledger, series, baseline, capAnchors={}, reserveAmb
     current.message=Math.min(cap-current.creation,choose(obs)/scale);
     openings.push([cid,obs.lo,obs.hi]);continue;
    }
-   const amount=Math.max(0,choose(obs)-choose(prev))/scale, knownCap=capAnchors[cid];
+   const start=choose(prev), end=choose(obs);
+   const amount=Math.max(0,end-start)/scale, knownCap=capAnchors[cid];
    const room=current.cap||knownCap&&knownCap<day.to?0:Math.max(0,cap-current.creation-current.message-current.ucu);
    if(amount>0&&room>0&&prev.day<day.from)bridged.push(cid);
-   if(amount>0)ps.push({cid,from:prev.day,to:obs.day,amount,room,observed:[prev.lo,prev.hi,obs.lo,obs.hi]});
+   if(amount>0)ps.push({
+    cid,from:prev.day,to:obs.day,start,end,amount,room,
+    capToday:room>eps&&(knownCap===day.to||(!knownCap&&amount>=room-eps)),
+    anchored:knownCap===day.to,observed:[prev.lo,prev.hi,obs.lo,obs.hi]
+   });
   }
-  const sum=k=>ps.reduce((s,p)=>s+maxCredit(p,k),0);
-  const organic=day.organic, needed=sum(0);
-  const positiveBudget=Math.max(0,organic);
+  const organic=day.organic, capBudget=Math.max(0,organic);
+  const modeled=p=>Math.min(p.room,p.amount);
+  const modeledTotal=ps.reduce((s,p)=>s+modeled(p),0);
+  const budgetDisputed=modeledTotal>capBudget+eps;
+  for(const p of ps){
+   const others=modeledTotal-modeled(p);
+   p.remaining=Math.max(0,capBudget-others);
+   // Cap date must use message CV only, never UCU.
+   p.msg=p.capToday?Math.min(modeled(p),p.remaining):modeled(p);
+   if(budgetDisputed&&p.capToday&&!p.anchored)p.msg=Math.min(p.msg,Math.max(0,p.room-1/scale));
+   // Leave at least one message worth of room if allocating UCU to an open bot.
+   p.ucuRoom=p.capToday||p.msg<=0?0:Math.max(0,p.room-p.msg-1/scale);
+  }
+  const need=ps.reduce((s,p)=>s+p.msg,0), available=Math.max(0,organic-need);
+  const pool=k=>ps.reduce((s,p)=>s+Math.min(p.ucuRoom,p.msg*k),0);
   let k=0;
-  if(!reserveAmbiguous||bridged.length===0){
-   if(positiveBudget>needed+eps){
-    let hi=1,lo=0;
-    while(hi<16384&&sum(hi)<positiveBudget-eps)hi*=2;
-    for(let i=0;i<36;i++){const m=(lo+hi)/2;if(sum(m)>positiveBudget)hi=m;else lo=m;}
-    k=(lo+hi)/2;
-   }
+  if(!budgetDisputed&&available>eps&&(!reserveAmbiguous||bridged.length===0)){
+   let hi=1,lo=0;
+   while(hi<16384&&pool(hi)<available-eps)hi*=2;
+   for(let i=0;i<36;i++){const m=(lo+hi)/2;if(pool(m)>available)hi=m;else lo=m;}
+   k=lo;
   }
   const allocations=[];
-  // A deficit cannot turn into negative UCU. Keep all observed counts, keep
-  // the shortfall separate from the model's carried-forward totals.
-  {
-   for(const p of ps){
-    const c=accounts[p.cid], credit=maxCredit(p,k), msg=credit/(1+k), ucu=credit-msg;
-    c.message+=msg; c.ucu+=ucu;
-    if(organic+eps<needed && p.room>0)c.flags++;
-    if(!c.cap&&c.creation+c.message+c.ucu>=cap-eps){c.cap=day.to;c.capSource='estimate';}
-    allocations.push({cid:p.cid,msg,ucu,eligible:msg*scale});
+  for(const p of ps){
+   const c=accounts[p.cid], msg=p.msg, ucu=Math.min(p.ucuRoom,msg*k), prior=c.creation+c.message+c.ucu;
+   c.message+=msg; c.ucu+=ucu;
+   if(budgetDisputed&&p.room>0)c.flags++;
+   if(!c.cap&&p.capToday&&(p.anchored||!budgetDisputed&&Math.abs(p.room-msg)<eps)){
+    c.cap=day.to;c.capSource=p.anchored?'anchor':'estimate';
+    c.capDetail={date:day.to,from:p.from,profile:day.profileEnd,growth:organic,others:need-msg,prior,msg,ucu,total:prior+msg,start:p.start,end:p.end,included:msg*scale,cut:Math.max(0,p.end-p.start-msg*scale),at:p.start+msg*scale,observed:p.observed};
+   } else if(!c.cap&&p.capToday&&budgetDisputed&&!c.pendingCap){
+    c.pendingCap=day.to;
    }
+   allocations.push({cid:p.cid,msg,ucu,eligible:msg*scale});
   }
-  for(const [cid,date] of Object.entries(capAnchors))if(date===day.to){accounts[cid].cap=date;accounts[cid].capSource='anchor';}
+  for(const [cid,date] of Object.entries(capAnchors))if(date===day.to&&!accounts[cid].cap){accounts[cid].cap=date;accounts[cid].capSource='anchor';}
   const msg=allocations.reduce((s,p)=>s+p.msg,0),ucu=allocations.reduce((s,p)=>s+p.ucu,0);
-  report.push({from:day.from,to:day.to,profile:day.profileEnd,organic,adjustments:day.adjustments,observedMinScenario:needed,accountsAfter:Object.values(accounts).filter(a=>a.first).map(a=>[a.cid,a.creation,a.message,a.ucu,a.cap,a.flags]),potentials:ps,message:msg,ucu,unallocated:organic-msg-ucu,shortfall:Math.max(0,needed-organic),bridged,openings,allocations});
+  report.push({from:day.from,to:day.to,profile:day.profileEnd,organic,adjustments:day.adjustments,observedMinScenario:modeledTotal,accountsAfter:Object.values(accounts).filter(a=>a.first).map(a=>[a.cid,a.creation,a.message,a.ucu,a.cap,a.flags]),potentials:ps,message:msg,ucu,unallocated:organic-msg-ucu,shortfall:Math.max(0,modeledTotal-organic),bridged,openings,allocations});
  }
  return {report,accounts};
 }
 
 function replayCapOverview(result,names){
  return Object.values(result.accounts).map(a=>({
-  cid:a.cid,name:names[a.cid]||a.cid,cap:a.cap,capSource:a.capSource,
-  state:a.cap?(a.capSource==='anchor'?'checkpoint':'estimated'):(a.first?'not reached in replay':'no measurement')
+  cid:a.cid,name:names[a.cid]||a.cid,cap:a.cap,capSource:a.capSource,capDetail:a.capDetail,
+  state:a.cap?(a.capSource==='anchor'?'checkpoint':'estimated'):(a.pendingCap?'cap date unresolved':a.first?'not reached in replay':'no measurement')
  })).sort((a,b)=>(a.cap||'9999').localeCompare(b.cap||'9999')||a.name.localeCompare(b.name));
 }
 function installCvReplay(document,source) {
@@ -169,7 +184,20 @@ function installCvReplay(document,source) {
    result=runChronologicalCv({ledger:input.periods,series:input.byCid,baseline:input.baseline,capAnchors:input.capAnchors,point:'mid',reserveAmbiguous:false});
    const list=replayCapOverview(result,input.name), end=result.report.at(-1).to;
    get('status').textContent=list.filter(x=>x.cap).length+' / '+list.length+' caps · 2026-03-17 → '+end;
-   get('overview').innerHTML='<div class="cv-cap-observed"><table><thead><tr><th>character</th><th>cap date in replay</th></tr></thead><tbody>'+list.map(row=>'<tr data-cap-cid="'+esc(row.cid)+'"><th scope="row">'+esc(row.name)+'</th><td>'+(row.cap?'<strong>'+esc(row.cap.split('-').reverse().join('-'))+'</strong><br><small>'+esc(row.state)+'</small>':esc(row.state))+'</td></tr>').join('')+'</tbody></table></div>';
+   const formatDate=x=>esc(x.split('-').reverse().join('-'));
+   const show=(label,value)=>'<div><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>';
+   const details=row=>{
+    const d=row.capDetail;
+    if(!d)return '<p class="cv-cap-recon-muted">'+(row.cap?'No message interval saved for this checkpoint.':esc(row.state))+'</p>';
+    const rounded=d.observed[0]!==d.observed[1]||d.observed[2]!==d.observed[3];
+    return '<div class="cv-cap-recon-score">'+[
+     ['profile CV total',number(d.profile)],['growth CV that day',number(d.growth)],['other characters · message CV',number(d.others)],
+     ['character CV before cap day',number(d.prior)],['counted message CV',number(d.msg)],['UCU CV on cap day',number(d.ucu)],
+     ['character CV at cap',number(d.total)],['messages before growth',number(Math.round(d.start))],['messages after growth',number(Math.round(d.end))],
+     ['messages counted for cap',number(Math.round(d.included))],['messages above cap',number(Math.round(d.cut))],['message count at cap',number(Math.round(d.at))]
+    ].map(([label,value])=>show(label,value)).join('')+'</div><p class="cv-cap-recon-muted">'+formatDate(d.from)+' → '+formatDate(d.date)+(rounded?' · estimated within the saved K/M ranges':'')+'</p>';
+   };
+   get('overview').innerHTML='<div class="cv-cap-observed"><table><thead><tr><th>character</th><th>cap date in replay</th></tr></thead><tbody>'+list.map(row=>'<tr data-cap-cid="'+esc(row.cid)+'"><th scope="row"><button type="button" class="copy-table-button" aria-expanded="false" aria-controls="replay-cap-'+esc(row.cid)+'" data-r-bot>'+esc(row.name)+' ▾</button></th><td>'+(row.cap?'<strong>'+formatDate(row.cap)+'</strong><br><small>'+esc(row.state)+'</small>':esc(row.state))+'</td></tr><tr id="replay-cap-'+esc(row.cid)+'" hidden><td colspan="2">'+details(row)+'</td></tr>').join('')+'</tbody></table></div>';
    const old=get('date').value;get('date').innerHTML=[...result.report].reverse().map(x=>'<option>'+esc(x.to)+'</option>').join('');
    if(result.report.some(p=>p.to===old))get('date').value=old;
    get('marks').innerHTML=input.eligibleMarks.map(x=>'<label class="cv-cap-recon-mini"><input type="checkbox" data-mark="'+esc(x.key)+'" '+(x.selected?'checked ':'')+(x.locked?'disabled':'')+'> '+esc(x.date)+' · '+(x.delta>0?'+':'')+number(x.delta)+' cv</label>').join('')||'<p class="cv-cap-recon-muted">no unclassified ±30 updates</p>';
@@ -178,6 +206,11 @@ function installCvReplay(document,source) {
  }
  panel.addEventListener('toggle',()=>{if(panel.open)refresh();});
  get('go').addEventListener('click',refresh);
+ get('overview').addEventListener('click',e=>{
+  const button=e.target.closest('button[data-r-bot]');if(!button)return;
+  const row=document.getElementById(button.getAttribute('aria-controls'));if(!row)return;
+  row.hidden=!row.hidden;button.setAttribute('aria-expanded',String(!row.hidden));
+ });
  get('date').addEventListener('change',render);
  get('marks').addEventListener('change',e=>{const key=e.target.dataset.mark;if(!key)return;if(e.target.checked)marks.add(key);else marks.delete(key);refresh();});
  return {panel,refresh};
