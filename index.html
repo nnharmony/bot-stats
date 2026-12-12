@@ -12960,7 +12960,7 @@ function renderCvEstimator(){
   }
   const latestBots=new Map((getLatestEntry()?.snapshot?.bots||[]).map(bot=>[String(bot.cid),bot]));
   const rows=[...eligible].sort((a,b)=>Number(Boolean(a[1].cap))-Number(Boolean(b[1].cap)) ||
-    (latestBots.get(b[0])?.messages??-1)-(latestBots.get(a[0])?.messages??-1) ||
+    (a[1].cap&&b[1].cap ? a[1].cap.localeCompare(b[1].cap) : (latestBots.get(b[0])?.messages??-1)-(latestBots.get(a[0])?.messages??-1)) ||
     a[1].name.localeCompare(b[1].name));
   if(!rows.length){box.innerHTML='<div class="freeze-empty">no characters found.</div>';return;}
   box.innerHTML=rows.map(([cid,meta])=>{
@@ -12997,7 +12997,7 @@ function renderCvEstimator(){
           <span class="cv-bot-estimator-name">${cvCapReconEsc(meta.name)}</span>
           <span class="cv-bot-estimator-value">${value}</span>
         </div>
-        <div class="cv-bot-estimator-detail"><b>${totalLine}</b>${meta.cap?' · '+cvCapReconEsc(meta.cap):''}<br>${number(character.creationCv)} creation CV${corrections} · ${messageLabel} · ${ucuLabel}</div>
+        <div class="cv-bot-estimator-detail"><b>${totalLine}</b>${meta.cap?' · saved cap '+cvCapReconEsc(meta.cap):''}<br>${number(character.creationCv)} creation CV${corrections} · ${messageLabel} · ${ucuLabel}</div>
         <div class="cv-cap-track" role="img" aria-label="${barLabel}" title="${barLabel}">
           <div class="cv-cap-bar" style="width:${width}%;--cv-gradient-size:${width>0?10000/width:100}%"></div>
         </div>
