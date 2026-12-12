@@ -11103,6 +11103,8 @@ function graphPeriodDates(){
 }
 
 function cidMatchesGraphTag(cid,tag){
+  const previewMatch=window.pbChartsPreviewTagMatch?.(cid,tag);
+  if(typeof previewMatch==='boolean')return previewMatch;
   if(['suspected','verified','partial','total','watching','recovering'].includes(tag)){
     const {to}=graphEventDateRange();
     const date=to || topSlotsDefaultDate();
@@ -26811,7 +26813,7 @@ body.pb-charts-preview .pb-preview-events td,body.pb-charts-preview .pb-preview-
  const events=document.createElement('section');events.id='pbChartsPreviewEvents';events.className='pb-chart-table-card pb-preview-events';events.dataset.previewChartPanel='events';events.setAttribute('role','tabpanel');
  events.innerHTML='<div class="pb-preview-events-title"><span>events</span><button type="button" class="copy-table-button">copy</button></div><div class="pb-preview-event-scroll"><table><thead><tr><th>date</th><th>character</th><th>event</th></tr></thead><tbody></tbody></table></div>';
  tables.append(events);keys.at(-1)[2]=events;
- let active='graph',lastDates=null;
+ let active='graph',lastDates=null,lastSelectionRange=null;
  function tabs(key,scroll=false){
   active=key;document.body.dataset.previewChartTab=active;
   for(const button of tabBar.children){
@@ -26847,10 +26849,31 @@ body.pb-charts-preview .pb-preview-events td,body.pb-charts-preview .pb-preview-
   if(!row||!tagFold)return;
   row.prepend(picker);
   const oldRank=row.querySelector('[data-pb-chart-menu="pbChartRankFold"]');oldRank?.remove();
-  if(rankFold){
-   const content=rankFold.querySelector('.pb-chart-ranking-buttons'),tagBody=tagFold.querySelector('.pb-chart-fold-body');
-   if(content&&tagBody){const group=document.createElement('details');group.className='pb-chart-subfold pb-preview-rankings';const title=document.createElement('summary');title.textContent='rankings';group.append(title,content);tagBody.append(group);}
-   rankFold.remove();
+  if(rankFold&&!tagFold.dataset.previewGrouped){
+   const tagBody=tagFold.querySelector('.pb-chart-fold-body');
+   const buttons=new Map([...tagBody.querySelectorAll('[data-graph-tag]'),...rankFold.querySelectorAll('[data-graph-tag]')].map(button=>[button.dataset.graphTag,button]));
+   const inactive=document.createElement('button');inactive.type='button';inactive.className='graph-event-filter';inactive.dataset.graphTag='inactive';inactive.setAttribute('aria-pressed','false');inactive.innerHTML='<span aria-hidden="true">⏸</span><span>inactive</span>';buttons.set('inactive',inactive);
+   const groups=[
+    ['rankings',[['alert','booster'],['rankHot','popular'],['new','new & hot'],['rankRelative','leaderboard'],['rankBreakouts','breakouts']]],
+    ['freezes & bans',[['inactive','inactive'],['freeze','freeze'],['banned','ban']]],
+    ['edit',[['edit','edit'],['avatar','avatar']]],
+    ['web',[['tagged','event']]]
+   ];
+   tagBody.replaceChildren();
+   for(const [name,items] of groups){
+    const group=document.createElement('details');group.className='pb-chart-subfold pb-preview-tag-group';
+    if(name==='rankings')group.classList.add('pb-preview-rankings');
+    const title=document.createElement('summary');title.textContent=name;
+    const itemsBox=document.createElement('div');itemsBox.className='pb-chart-tag-chip-list';
+    for(const [id,label] of items){
+     const button=buttons.get(id);if(!button)continue;
+     button.setAttribute('aria-label',label);button.title=label;
+     const textNode=button.lastElementChild;if(textNode?.tagName==='SPAN')textNode.textContent=label;
+     itemsBox.append(button);
+    }
+    group.append(title,itemsBox);tagBody.append(group);
+   }
+   tagFold.dataset.previewGrouped='yes';rankFold.remove();
   }
   const quick=filter.querySelector('.pb-chart-quick-actions');
   if(quick){
@@ -26870,6 +26893,14 @@ body.pb-charts-preview .pb-preview-events td,body.pb-charts-preview .pb-preview-
   }else{
    from.value=current.from;to.value=current.to;lastDates=shared;
   }
+  const next=from.value+'|'+to.value;
+  if(lastSelectionRange!==next){
+   lastSelectionRange=next;
+   const tags=selectedGraphEventTags().filter(x=>!x.startsWith('rank')&&x!=='capped');
+   if(tags.some(tag=>tag==='inactive'||tag==='tagged'))for(const box of controls.querySelectorAll('.pb-chart-bot-list input[type="checkbox"]')){
+    box.checked=tags.some(tag=>cidMatchesGraphTag(box.value,tag));
+   }
+  }
   const all=get('graphSelectToggle');if(all&&all.textContent==='select all')all.textContent='all';
  }
  function renderEventsTab(){
@@ -26877,7 +26908,7 @@ body.pb-charts-preview .pb-preview-events td,body.pb-charts-preview .pb-preview-
   const from=get('fromDate').value,to=get('toDate').value;
   const ids=new Set([...controls.querySelectorAll('input[type="checkbox"]:checked:not(#selectAllBots)')].map(e=>e.value));
   const root=events.querySelector('tbody'),copy=events.querySelector('button');
-  const tags=selectedGraphEventTags().filter(x=>!x.startsWith('rank'));
+  const tags=selectedGraphEventTags().filter(x=>!x.startsWith('rank')&&x!=='inactive');
   if(!from||!to||!ids.size){root.innerHTML='<tr><td colspan="3">select bots to see events</td></tr>';copy.disabled=true;return;}
   const inRange=e=>e.date>=from&&e.date<=to&&(ids.has('__total__')||ids.has(String(e.cid)))&&!String(e.cid||'').startsWith('__historical')&&e.cid!==TOP_SLOTS_EVENT_CID;
   const rows=pbEventsWithDerivedNew(eventsState.events).filter(inRange).map(event=>{
@@ -26886,6 +26917,7 @@ body.pb-charts-preview .pb-preview-events td,body.pb-charts-preview .pb-preview-
     if(event.status?.[name]===false)kinds.push(name);
    }
    const marks=kinds.map(name=>event.status?.[name]===false?name==='banned'?'unban':name==='freeze'?'freeze resolved':'web off':eventTagLabel(name));
+   if(kinds.includes('web')&&!kinds.includes('tagged'))kinds.push('tagged');
    return {...event,kinds,marks};
   });
   for(const event of freezeAutoState.events||[]){
@@ -26904,6 +26936,28 @@ body.pb-charts-preview .pb-preview-events td,body.pb-charts-preview .pb-preview-
   }
  }
  events.querySelector('button').onclick=event=>copyVisibleTable('#pbChartsPreviewEvents table',event.currentTarget);
+ let zeroCache=null,webCache=null;
+ window.pbChartsPreviewTagMatch=(cid,tag)=>{
+  const from=get('fromDate').value,to=get('toDate').value;
+  if(tag==='inactive'){
+   const days=getGraphDays(),first=days[0],last=days.at(-1);
+   if(!first||!last||first.date===last.date)return false;
+   if(zeroCache?.first!==first||zeroCache?.last!==last){
+    const before=new Map((first.snapshot?.bots||[]).filter(bot=>!bot.stale&&Number.isFinite(bot.messages)).map(bot=>[String(bot.cid),bot.messages]));
+    const ids=new Set((last.snapshot?.bots||[]).filter(bot=>!bot.stale&&before.has(String(bot.cid))&&before.get(String(bot.cid))===bot.messages).map(bot=>String(bot.cid)));
+    zeroCache={first,last,ids};
+   }
+   return zeroCache.ids.has(String(cid));
+  }
+  if(tag==='tagged'){
+   const events=eventsState.events;
+   if(webCache?.events!==events||webCache?.from!==from||webCache?.to!==to){
+    const ids=new Set((events||[]).filter(e=>(!from||e.date>=from)&&(!to||e.date<=to)&&(e.tags?.includes('web')||eventHasAnalysisTag(e,'tagged'))).map(e=>String(e.cid)));
+    webCache={events,from,to,ids};
+   }
+   return webCache.ids.has(String(cid));
+  }
+ };
  window.pbChartsPreviewMount=mountMenus;window.pbChartsPreviewSyncDate=syncDates;
  window.pbChartsPreviewEvents=renderEventsTab;window.pbChartsPreviewGraph=()=>tabs('graph');
  mountMenus();tabs('graph');
