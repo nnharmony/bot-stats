@@ -10523,6 +10523,8 @@ function applyGraphCapSelection(end){
 }
 function drawCompareChart(){
   if(!globalThis.Chart)return;
+  const metricControl=document.getElementById('compareMetric');
+  if(!metricControl.value) metricControl.value='growth';
   pbSyncChartFilterCaption();
   const sourceDays=getGraphDays();
   graphRangeCids=graphCidsForDays(sourceDays);
