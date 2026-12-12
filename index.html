@@ -9450,6 +9450,7 @@ async function loadStatsData(){
       if(mark)mark.textContent=open?'⌃':'⌄';
     });
   });
+  window.pbChartsPreviewMount?.();
   // Preserve the existing chart's first useful state: one portfolio growth line.
   if(!graphUiInteracted) document.querySelector('#totalProfile').checked=true;
   syncGraphSelectionTools();
@@ -10492,7 +10493,7 @@ function syncGraphSelectionTools(){
   const totalOn=!!document.querySelector('#totalProfile')?.checked;
   const select=document.querySelector('#selectAllBots');if(select)select.checked=allOn;
   const selectButton=document.getElementById('graphSelectToggle');
-  if(selectButton){selectButton.textContent=allOn?'deselect':'select all';selectButton.title=allOn?'deselect all bots':'select all bots';}
+  if(selectButton){selectButton.textContent=allOn?'deselect':(window.pbChartsPreviewMount?'all':'select all');selectButton.title=allOn?'deselect all bots':'select all bots';}
   const capButton=document.getElementById('graphCappedToggle');
   if(capButton){
     const nextText=cappedFilterMode==='capped'?'uncapped':cappedFilterMode==='uncapped'?'all growth':'capped';
@@ -10577,6 +10578,7 @@ function drawCompareChart(){
   if(!globalThis.Chart)return;
   const metricControl=document.getElementById('compareMetric');
   if(!metricControl.value) metricControl.value='growth';
+  window.pbChartsPreviewSyncDate?.();
   pbSyncChartFilterCaption();
   const sourceDays=getGraphDays();
   graphRangeCids=graphCidsForDays(sourceDays);
@@ -10586,6 +10588,7 @@ function drawCompareChart(){
   renderDailyGrowth();
   renderFreezeOverview();
   renderEventAnalysisOverview();
+  window.pbChartsPreviewEvents?.();
   const metric=
     document.querySelector(
       '#compareMetric'
@@ -17398,7 +17401,7 @@ function dashboardShowView(view,{scroll=true,remember=true}={}){
     requestAnimationFrame(()=>{
       if(dashboardCurrentView!=='chart')return;
       // The first direct visit needs a draw, not a filter change.
-      if(!compareChart&&state.history)drawCompareChart();
+      if(state.history && (!compareChart||window.pbChartsPreviewSyncDate))drawCompareChart();
       else compareChart?.resize?.();
     });
   }
@@ -22247,6 +22250,7 @@ restoreSiteSession();
 
 /* Chart navigation and presets: presentation/state selection only; original datasets and storage untouched. */
 function pbGraphOpenPreset(kind='total',cid='',selectedIds=null){
+  window.pbChartsPreviewGraph?.();
   window.pbGraphEventFocus=null;
   const filters=document.getElementById('pbGraphFilterDrawer');
   if(filters)filters.open=false;
@@ -24572,6 +24576,20 @@ window.pbSharedHeaderLedgerRange=()=>{
  return sharedDateRange();
 };
 window.pbSyncSharedDates=syncSharedDateInputs;
+if(new URLSearchParams(location.search).get('charts-preview')==='1'){
+ window.pbChartsHeader={
+  read:sharedDateRange,
+  take(from,to){
+   if(!from||!to||from>to)return;
+   sharedDates.period='custom';sharedDates.from=from;sharedDates.to=to;
+   syncSharedDateInputs();
+  },
+  focus(){
+   sharedDateRow.scrollIntoView({block:'center',behavior:'smooth'});
+   rangePicker.focus({preventScroll:true});
+  }
+ };
+}
 function applySharedDates(){
  const range=sharedDateRange();
  if(!range.from||!range.to)return;
@@ -26735,5 +26753,160 @@ if(new URLSearchParams(location.search).get('recover-timeline')==='1' && typeof 
   },250);
 }
 </script>
+<style id="pb-charts-preview-style">
+body.pb-charts-preview #pbGraphControlPanel{padding:10px!important;display:grid;gap:8px;min-width:0}
+body.pb-charts-preview #pbGraphControlPanel[hidden]{display:none!important}
+body.pb-charts-preview #pbGraphControlPanel .pb-visible-chart-range,
+body.pb-charts-preview #pbGraphFilterDrawer,
+body.pb-charts-preview .pb-chart-event-results,
+body.pb-charts-preview #copyDailyGrowth,
+body.pb-charts-preview #fsPeriod{display:none!important}
+body.pb-charts-preview #graphPanel .chart-legend-toggle{margin:0 0 5px}
+body.pb-charts-preview #graphPanel #compareChartLegend{margin:0 32px 4px 0}
+body.pb-charts-preview:not([data-preview-chart-tab="graph"]) #graphPanel,
+body.pb-charts-preview:not([data-preview-chart-tab="compare"]) #pbGraphCompareCard,
+body.pb-charts-preview:not([data-preview-chart-tab="daily"]) #pbChartsPreviewDaily,
+body.pb-charts-preview:not([data-preview-chart-tab="events"]) #pbChartsPreviewEvents{display:none!important}
+body.pb-charts-preview[data-preview-chart-tab="graph"] #pbGraphTables{display:none!important}
+body.pb-charts-preview .pb-preview-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+body.pb-charts-preview .pb-graph-filter-body{min-width:0}
+body.pb-charts-preview .pb-chart-metric-row{display:none!important}
+body.pb-charts-preview .pb-chart-menu-row,
+body.pb-charts-preview .pb-chart-quick-actions{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:0!important;margin:0 0 5px!important}
+body.pb-charts-preview .pb-preview-date-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:0 0 2px}
+body.pb-charts-preview .pb-preview-tabs button,
+body.pb-charts-preview .pb-preview-date-tools button,
+body.pb-charts-preview #compareMetric,
+body.pb-charts-preview .pb-chart-menu-row button,
+body.pb-charts-preview .pb-chart-quick-actions button{height:36px!important;min-height:36px!important;min-width:0;padding:0 5px!important;font-size:12px!important;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:9px!important;border:1px solid #433a49;background:#282430;color:#ede2ed}
+body.pb-charts-preview .pb-preview-tabs button[aria-selected="true"],
+body.pb-charts-preview .pb-preview-date-tools button[aria-pressed="true"]{background:#493c51;border-color:#785d7b}
+body.pb-charts-preview .pb-preview-tag-caption{margin-top:8px;font-size:12px;font-weight:600;color:#d1bbd2}
+body.pb-charts-preview .pb-preview-events{min-width:0}
+body.pb-charts-preview .pb-preview-events-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+body.pb-charts-preview .pb-preview-event-scroll{overflow:auto}
+body.pb-charts-preview .pb-preview-events table{width:100%;font-size:12px;line-height:1.35;table-layout:fixed;margin:0}
+body.pb-charts-preview .pb-preview-events th:first-child{width:21%}
+body.pb-charts-preview .pb-preview-events th:nth-child(2){width:29%}
+body.pb-charts-preview .pb-preview-events td,body.pb-charts-preview .pb-preview-events th{text-align:left;overflow-wrap:anywhere;padding:7px 4px}</style>
+<script id="pb-charts-preview-script">(function chartsPreview(){
+ if(new URLSearchParams(location.search).get('charts-preview')!=='1')return;
+ const get=id=>document.getElementById(id);
+ const graph=get('graphPanel'),box=get('pbGraphControlPanel'),tables=get('pbGraphTables');
+ const picker=get('compareMetric'), labels=get('displayMode'), controls=get('compareBots');
+ const compare=get('pbGraphCompareCard'), daily=get('dailyGrowthPanel').parentElement;
+ if(!graph||!box||!tables||!controls||!window.pbChartsHeader)return;
+ document.body.classList.add('pb-charts-preview');
+ graph.querySelector('.chart-area').before(get('compareChartLegend'));
+ graph.dataset.previewChartPanel='graph';
+ compare.dataset.previewChartPanel='compare';daily.dataset.previewChartPanel='daily';
+ compare.setAttribute('role','tabpanel');daily.setAttribute('role','tabpanel');graph.setAttribute('role','tabpanel');
+ compare.querySelector('summary').addEventListener('click',event=>event.preventDefault());
+ get('dailyGrowthPanel').querySelector('summary')?.setAttribute('hidden','');
+ const drawer=get('pbGraphFilterDrawer'), filter=drawer.querySelector('.pb-graph-filter-body');
+ drawer.after(filter);
+ const tabBar=document.createElement('div');tabBar.className='pb-preview-tabs';tabBar.setAttribute('role','tablist');tabBar.setAttribute('aria-label','charts');
+ const keys=[['graph','graph',graph],['compare','compare',compare],['daily','daily growth',daily],['events','events',null]];
+ daily.id='pbChartsPreviewDaily';
+ const events=document.createElement('section');events.id='pbChartsPreviewEvents';events.className='pb-chart-table-card pb-preview-events';events.dataset.previewChartPanel='events';events.setAttribute('role','tabpanel');
+ events.innerHTML='<div class="pb-preview-events-title"><span>events</span><button type="button" class="copy-table-button">copy</button></div><div class="pb-preview-event-scroll"><table><thead><tr><th>date</th><th>character</th><th>event</th></tr></thead><tbody></tbody></table></div>';
+ tables.append(events);keys.at(-1)[2]=events;
+ let active='graph',lastDates=null;
+ function tabs(key,scroll=false){
+  active=key;document.body.dataset.previewChartTab=active;
+  for(const button of tabBar.children){
+   const on=button.dataset.chartTab===active;
+   button.setAttribute('aria-selected',on?'true':'false');button.tabIndex=on?0:-1;
+  }
+  compare.open=true;get('dailyGrowthPanel').open=true;
+  if(active==='events')renderEventsTab();
+  if(active==='graph')requestAnimationFrame(()=>compareChart?.resize?.());
+  if(scroll)requestAnimationFrame(()=>tabBar.scrollIntoView({block:'nearest'}));
+ }
+ for(const [key,label,panel] of keys){
+  const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.chartTab=key;button.id='pbChartsTab-'+key;
+  button.setAttribute('role','tab');button.setAttribute('aria-controls',panel.id);panel.setAttribute('aria-labelledby',button.id);
+  button.addEventListener('click',()=>tabs(key,true));tabBar.append(button);
+ }
+ tabBar.addEventListener('keydown',e=>{
+  const buttons=[...tabBar.children],n=buttons.indexOf(e.target);
+  if(n<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+  e.preventDefault();const i=e.key==='Home'?0:e.key==='End'?buttons.length-1:(n+(e.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;
+  tabs(buttons[i].dataset.chartTab);buttons[i].focus();
+ });
+ box.prepend(tabBar);
+ const tools=document.createElement('div');tools.className='pb-preview-date-tools';tools.innerHTML='<button type="button" data-preview-date>date</button><button type="button" data-preview-cid aria-pressed="false">name / CID</button>';
+ filter.append(tools);
+ tools.querySelector('[data-preview-date]').onclick=()=>window.pbChartsHeader.focus();
+ const cidButton=tools.querySelector('[data-preview-cid]');
+ function cidState(){cidButton.setAttribute('aria-pressed',String(labels.value==='cid'));}
+ cidButton.onclick=()=>{labels.value=labels.value==='cid'?'name':'cid';labels.dispatchEvent(new Event('change',{bubbles:true}));cidState();renderEventsTab();};
+ labels.addEventListener('change',cidState);
+ function mountMenus(){
+  const row=controls.querySelector('.pb-chart-menu-row'),tagFold=get('pbChartTagFold'),rankFold=get('pbChartRankFold');
+  if(!row||!tagFold)return;
+  row.prepend(picker);
+  const oldRank=row.querySelector('[data-pb-chart-menu="pbChartRankFold"]');oldRank?.remove();
+  if(rankFold){
+   const content=rankFold.querySelector('.pb-chart-ranking-buttons'),tagBody=tagFold.querySelector('.pb-chart-fold-body');
+   if(content&&tagBody){const group=document.createElement('details');group.className='pb-chart-subfold pb-preview-rankings';const title=document.createElement('summary');title.textContent='rankings';group.append(title,content);tagBody.append(group);}
+   rankFold.remove();
+  }
+  const quick=filter.querySelector('.pb-chart-quick-actions');
+  if(quick){
+   const total=get('graphTotalToggle'),cap=get('graphCappedToggle'),all=get('graphSelectToggle');
+   quick.append(total,cap,all);row.after(quick,tools);
+  }
+  cidState();
+ }
+ function syncDates(){
+  const from=get('fromDate'),to=get('toDate');
+  const current=window.pbChartsHeader.read();
+  if(!current?.from||!current?.to)return;
+  const local=from.value+'|'+to.value,shared=current.from+'|'+current.to;
+  if(from.value&&to.value&&from.value<=to.value&&local!==lastDates&&local!==shared){
+   window.pbChartsHeader.take(from.value,to.value);
+   lastDates=local;
+  }else{
+   from.value=current.from;to.value=current.to;lastDates=shared;
+  }
+  const all=get('graphSelectToggle');if(all&&all.textContent==='select all')all.textContent='all';
+ }
+ function renderEventsTab(){
+  if(active!=='events')return;
+  const from=get('fromDate').value,to=get('toDate').value;
+  const ids=new Set([...controls.querySelectorAll('input[type="checkbox"]:checked:not(#selectAllBots)')].map(e=>e.value));
+  const root=events.querySelector('tbody'),copy=events.querySelector('button');
+  const tags=selectedGraphEventTags().filter(x=>!x.startsWith('rank'));
+  if(!from||!to||!ids.size){root.innerHTML='<tr><td colspan="3">select bots to see events</td></tr>';copy.disabled=true;return;}
+  const inRange=e=>e.date>=from&&e.date<=to&&(ids.has('__total__')||ids.has(String(e.cid)))&&!String(e.cid||'').startsWith('__historical')&&e.cid!==TOP_SLOTS_EVENT_CID;
+  const rows=pbEventsWithDerivedNew(eventsState.events).filter(inRange).map(event=>{
+   const kinds=dashboardEventTags(event);
+   for(const name of ['banned','freeze','tagged']){
+    if(event.status?.[name]===false)kinds.push(name);
+   }
+   const marks=kinds.map(name=>event.status?.[name]===false?name==='banned'?'unban':name==='freeze'?'freeze resolved':'web off':eventTagLabel(name));
+   return {...event,kinds,marks};
+  });
+  for(const event of freezeAutoState.events||[]){
+   if(inRange(event))rows.push({...event,kinds:['freeze',event.freezeType,event.status].filter(Boolean),marks:[freezeAutoEventLabel(event)]});
+  }
+  const visible=rows.filter(row=>!tags.length||tags.some(tag=>row.kinds.includes(tag)))
+   .sort((a,b)=>b.date.localeCompare(a.date)||displayLabel(a.cid).localeCompare(displayLabel(b.cid)));
+  root.replaceChildren();
+  if(!visible.length){root.innerHTML='<tr><td colspan="3">no events in this selection</td></tr>';copy.disabled=true;return;}
+  copy.disabled=false;
+  for(const e of visible){
+   const row=root.insertRow();
+   row.insertCell().textContent=shortGraphDate(e.date);
+   row.insertCell().textContent=displayLabel(e.cid);
+   row.insertCell().textContent=[...e.marks,e.note].filter(Boolean).join(' · ')||'event';
+  }
+ }
+ events.querySelector('button').onclick=event=>copyVisibleTable('#pbChartsPreviewEvents table',event.currentTarget);
+ window.pbChartsPreviewMount=mountMenus;window.pbChartsPreviewSyncDate=syncDates;
+ window.pbChartsPreviewEvents=renderEventsTab;window.pbChartsPreviewGraph=()=>tabs('graph');
+ mountMenus();tabs('graph');
+})();</script>
 </body>
 </html>
