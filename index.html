@@ -2,7 +2,7 @@
 <html lang="nl">
 <head>
 <script src="timeline-recovery.js?v=5"></script>
-<script>window.pbEnsureCvReplay=function(){if(document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=7";document.head.appendChild(s);};document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
+<script>window.pbEnsureCvReplay=function(){if(document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=8";document.head.appendChild(s);};document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stats</title>
 <style>
@@ -12964,7 +12964,6 @@ function renderCvEstimator(){
   const box=document.querySelector('#cvBotEstimatorRows');
   if(!box) return;
   const number=v=>new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2}).format(v);
-  const ratio=cvCalibration().rolling;
   const eligible=new Map();
   for(const [cid,meta] of state.meta) if(cvEligibleCharacter(cid)){
     const effective=cvCapResolution(cid);
@@ -12984,15 +12983,16 @@ function renderCvEstimator(){
     const character=cvCharacterValueForCid(cid,meta.cap||getLatestEntry()?.date||'');
     const beforeCap=meta.cap?cvCapBoundaryForCid(cid):null;
     const messageCv=meta.cap?(beforeCap?beforeCap.messages*CV_PER_MESSAGE:null):fullMessageCv;
-    const estimatedUcuCv=!meta.cap && Number.isFinite(ratio) && ratio>0 && fullMessageCv!==null
-      ? latestBot.messages/ratio*CV_PER_UCU : null;
-    const neededAt500=meta.cap && messageCv!==null ? 500-character.characterCv-messageCv : null;
+    const replay=window.pbAutoCapForCid?.(cid);
+    // Do not mix the chronological CV estimate with a hypothetical, different saved cap.
+    const modeledUcu=(meta.cap ? replay?.cap===meta.cap : !replay?.cap)?replay?.cv?.ucu:null;
+    const estimatedUcuCv=Number.isFinite(modeledUcu)?modeledUcu:null;
     const estimate=messageCv!==null?character.characterCv+messageCv+(estimatedUcuCv??0):null;
-    const value=meta.cap?'capped · 500 CV unverified':estimate===null?'—':
+    const value=meta.cap?'capped':estimate===null?'—':
       (estimatedUcuCv===null?'≥ ':'≈ ')+number(estimate)+' / 500';
     const width=meta.cap?100:Math.min(100,Math.max(0,(estimate??0)/5));
     const colorClass=meta.cap?'cv-critical':estimate>=480?'cv-critical':estimate>=450?'cv-hot':estimate>=400?'cv-near':'';
-    const barLabel=meta.cap?'Marked capped; 500 CV unverified':'Estimated progress toward 500 CV';
+    const barLabel=meta.cap?'Capped':'Estimated progress toward 500 CV';
     const corrections=character.adjustments.filter(entry=>entry.value!==0).map(entry=>{
       const label=String(cvTypeLabel(entry.type)).replace(/\s*[+−-]\d+\s*$/,'');
       return ' · '+cvCapReconEsc(cvCapSigned(entry.value)+' '+label+' CV');
@@ -13000,16 +13000,16 @@ function renderCvEstimator(){
     const messageLabel=messageCv===null
       ? (meta.cap?'message CV at saved cap not determined':'message CV not determined')
       : number(messageCv)+(meta.cap?' estimated message CV at cap':' message CV');
-    const ucuLabel=meta.cap
-      ? (neededAt500!==null && neededAt500>=0?number(neededAt500)+' UCU CV needed if cap is 500':'UCU CV not determined')
-      : (estimatedUcuCv===null?'UCU CV not determined':'≈ '+number(estimatedUcuCv)+' UCU CV');
+    const ucuLabel=estimatedUcuCv===null?'— UCU CV':'≈ '+number(estimatedUcuCv)+' UCU CV';
+    const ucuThrough=!meta.cap && estimatedUcuCv!==null && replay?.cv?.through<getLatestEntry()?.date
+      ? ' title="UCU CV through '+cvCapReconEsc(replay.cv.through)+'"' : '';
     return `
       <div class="cv-bot-estimator-row ${colorClass}" data-cv-cap-cid="${cvCapReconEsc(cid)}">
         <div class="cv-bot-estimator-top">
           <span class="cv-bot-estimator-name">${cvCapReconEsc(meta.name)}</span>
           <span class="cv-bot-estimator-value">${value}</span>
         </div>
-        <div class="cv-bot-estimator-detail"><b>${totalLine}</b>${meta.cap?' · '+(meta.capSource==='automatic'?'auto cap ':meta.capSource==='manual'?'manual cap ':'saved cap ')+cvCapReconEsc(meta.cap):''}<br>${number(character.creationCv)} creation CV${corrections} · ${messageLabel} · ${ucuLabel}</div>
+        <div class="cv-bot-estimator-detail"><b>${totalLine}</b>${meta.cap?' · '+(meta.capSource==='automatic'?'auto cap ':meta.capSource==='manual'?'manual cap ':'saved cap ')+cvCapReconEsc(meta.cap):''}<br>${number(character.creationCv)} creation CV${corrections} · ${messageLabel} · <span${ucuThrough}>${ucuLabel}</span></div>
         <div class="cv-cap-track" role="img" aria-label="${barLabel}" title="${barLabel}">
           <div class="cv-cap-bar" style="width:${width}%;--cv-gradient-size:${width>0?10000/width:100}%"></div>
         </div>

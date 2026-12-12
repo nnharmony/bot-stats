@@ -155,6 +155,7 @@ function runChronologicalCv({ledger, series, baseline, capAnchors={}, reserveAmb
 function replayCapOverview(result,names){
  return Object.values(result.accounts).map(a=>({
   cid:a.cid,name:names[a.cid]||a.cid,cap:a.cap,capSource:a.capSource,capDetail:a.capDetail,
+  cv:a.first?{message:a.message,ucu:a.ucu,through:result.report.at(-1)?.to}:null,
   state:a.cap?(a.capSource==='anchor'?'checkpoint':'calculated'):(a.pendingCap?'cap date unresolved':a.first?'not reached in replay':'no measurement')
  })).sort((a,b)=>(a.cap||'9999').localeCompare(b.cap||'9999')||a.name.localeCompare(b.name));
 }
