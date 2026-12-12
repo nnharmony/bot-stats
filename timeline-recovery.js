@@ -4,7 +4,7 @@ const characterTimelineRecovery=(()=>{
  const CID='__historical_ledger__', PRIOR_CID='__character_timeline_v1__', CHUNK=850, MAX=80;
  const migrationDates=/^2020-0[1-3]-\d{2}$/;
  const isPrivatePart=r=>r.cid===PRIOR_CID||(r.cid===CID&&migrationDates.test(r.date)&&typeof r.note==='string'&&r.note.includes('"timelineRecovery":'));
- let dates=new Map(), ready=false;
+ let dates=new Map(), series=new Map(), ready=false;
  const isDay=s=>typeof s==='string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s+'T00:00:00Z')) && new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
  const isCid=s=>typeof s==='string' && /^[a-zA-Z0-9_-]{1,60}$/.test(s);
  const digest=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))), x=>x.toString(16).padStart(2,'0')).join('');
@@ -86,21 +86,45 @@ const characterTimelineRecovery=(()=>{
    const rows=await assemble(parseEvents(events));
    if(rows){
      dates=view(rows);
+     series=new Map();
+     for(const [date, byCid] of dates){
+       for(const [cid,row] of byCid){
+         if(!series.has(cid))series.set(cid,{messages:[],collectors:[]});
+         for(const f of ['messages','collectors']){
+           if(f in row)series.get(cid)[f].push({date,value:row[f],raw:row[f+'Raw'],approximate:row[f+'Approximate']});
+         }
+       }
+     }
+     for(const byField of series.values())for(const entries of Object.values(byField))entries.sort((a,b)=>a.date.localeCompare(b.date));
      ready=true;
    }
  }
- function mergeDate(date, fallback){
-   if(!ready||!dates.has(date))return fallback;
+ function atOrBefore(entries,date){
+   let lo=0,hi=entries.length;
+   while(lo<hi){
+     const mid=(lo+hi)>>1;
+     if(entries[mid].date<=date)lo=mid+1;else hi=mid;
+   }
+   return entries[lo-1];
+ }
+ function mergeDate(date,fallback,legacyObservation){
+   if(!ready)return fallback;
    const out={...fallback};
-   for(const [cid,original] of dates.get(date)){
-     const row={...out[cid],...original};
-     // Preserve an old row's context, but never promote a legacy carry to a measurement.
+   for(const [cid,byField] of series){
+     const legacy=out[cid];
+     let row;
      for(const f of ['messages','collectors']){
-       if(!(f in original)&&(out[cid]?.[f+'Carried']||out[cid]?.[f+'Inferred'])){
-          delete row[f]; delete row[f+'Raw'];
+       const best=atOrBefore(byField[f],date);
+       if(!best)continue;
+       if(best.date<date){
+         if(Number.isFinite(legacy?.[f])&&!legacy[f+'Carried']&&!legacy[f+'Inferred'])continue;
+         const old=legacyObservation?.(cid,date,f);
+         if(old?.date>best.date)continue;
        }
+       if(!row)row={...legacy};
+       Object.assign(row,{[f]:best.value,[f+'Raw']:best.raw,[f+'Approximate']:best.approximate,[f+'Carried']:best.date!==date,[f+'Inferred']:false});
      }
-     out[cid]=row;
+     if(row)out[cid]=row;
    }
    return out;
  }
@@ -160,5 +184,5 @@ const characterTimelineRecovery=(()=>{
    if(JSON.stringify(active)!==JSON.stringify(rows))throw Error('Restored data could not be verified');
    return rows.length;
  }
- return {CID,isPrivatePart,load,restore,mergeDate,dates:()=>[...dates.keys()],observations,view,clear:()=>{dates=new Map();ready=false;}};
+ return {CID,isPrivatePart,load,restore,mergeDate,dates:()=>[...dates.keys()],observations,view,clear:()=>{dates=new Map();series=new Map();ready=false;}};
 })();

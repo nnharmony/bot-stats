@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="nl">
 <head>
-<script src="timeline-recovery.js?v=4"></script>
+<script src="timeline-recovery.js?v=5"></script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stats</title>
 <style>
@@ -9011,7 +9011,7 @@ function graphSourceDays(){
     const dates=new Set([...backfillSavedDates(),...(restored?.dates()||[])]);
     dates.forEach(date=>{
       const legacy=backfillResolvedSnapshot(date);
-      const resolved=restored?.mergeDate(date,legacy)||legacy;
+      const resolved=restored?.mergeDate(date,legacy,backfillPreviousObservedField)||legacy;
       const historicalBots=Object.entries(resolved || {})
         .map(([cid,record])=>{
           const bot={cid:String(cid),historical:true};
