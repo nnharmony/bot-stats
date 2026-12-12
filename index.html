@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="nl">
 <head>
+<script src="timeline-recovery.js"></script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stats</title>
 <style>
@@ -9006,8 +9007,11 @@ function graphSourceDays(){
 
   let complete=true;
   try{
-    backfillSavedDates().forEach(date=>{
-      const resolved=backfillResolvedSnapshot(date);
+    const restored=typeof characterTimelineRecovery!=='undefined' ? characterTimelineRecovery : null;
+    const dates=new Set([...backfillSavedDates(),...(restored?.dates()||[])]);
+    dates.forEach(date=>{
+      const legacy=backfillResolvedSnapshot(date);
+      const resolved=restored?.mergeDate(date,legacy)||legacy;
       const historicalBots=Object.entries(resolved || {})
         .map(([cid,record])=>{
           const bot={cid:String(cid),historical:true};
@@ -15083,10 +15087,13 @@ async function loadEvents(){
     const data=
       await eventsRequest('/events');
 
-    eventsState.events=
-      Array.isArray(data.events)
-        ? data.events.map(normalizeDatedViolationEvent)
-        : [];
+    let rawEvents=Array.isArray(data.events)?data.events:[];
+    if(typeof characterTimelineRecovery!=='undefined'){
+      const recovery=characterTimelineRecovery;
+      try{await recovery.load(rawEvents);graphSourceCache=null;}catch(err){console.error('historical observations not activated',err);}
+      rawEvents=rawEvents.filter(row=>row.cid!==recovery.CID);
+    }
+    eventsState.events=rawEvents.map(normalizeDatedViolationEvent);
 
     await Promise.all([loadActions(),loadFreezeEvents()]);
     await syncActionVerificationResults();
@@ -26642,5 +26649,35 @@ body.dashboard-shell:not(.pb-bots-screen-active) #pbBotsView:not([data-buzzing-l
 #dashboardHistoricalBackfill .backfill-character-row-body{display:grid;gap:6px;padding:4px 2px 8px;min-width:0}
 #dashboardHistoricalBackfill .backfill-character-remove{justify-self:start;padding:2px 8px;min-height:27px;background:transparent;font-size:12px}
 </style>
+<script>
+if(new URLSearchParams(location.search).get('recover-timeline')==='1' && typeof characterTimelineRecovery!=='undefined'){
+  const wrap=document.createElement('dialog');
+  wrap.setAttribute('aria-label','character timeline herstel');
+  wrap.innerHTML='<form method="dialog"><button type="submit" aria-label="close">×</button></form><h2>character timeline herstel</h2><p>Voeg opgeslagen metingen aan de tijdlijn toe. Bestaande dagupdates worden niet vervangen.</p><input type="file" id="timelineRecoveryFile" aria-label="back-upbestand" accept=".json,application/json"><button type="button" id="timelineRecoveryRun">herstellen en controleren</button><p id="timelineRecoveryStatus" role="status"></p>';
+  document.body.append(wrap);
+  const action=wrap.querySelector('#timelineRecoveryRun');
+  action.addEventListener('click',async()=>{
+    const status=wrap.querySelector('#timelineRecoveryStatus');
+    const file=wrap.querySelector('#timelineRecoveryFile').files[0];
+    if(!eventsState.unlocked){status.textContent='Log eerst in bij je tracker.';return;}
+    if(!file || file.size>2000000){status.textContent='Kies een trackerback-up in JSON-formaat.';return;}
+    action.disabled=true;
+    try{
+      const data=JSON.parse(await file.text());
+      const amount=await characterTimelineRecovery.restore(data,eventsRequest,(i,n)=>{status.textContent='Opslaan: '+i+' / '+n;});
+      // Read the exact same private data that the next device will receive.
+      const roundTrip=await eventsRequest('/events');
+      await characterTimelineRecovery.load(roundTrip.events||[]);
+      graphSourceCache=null;
+      refreshGraphDateBounds();
+      status.textContent=amount+' historische standen gecontroleerd en toegevoegd.';
+    }catch(error){status.textContent='Herstel niet afgerond: '+error.message;}
+    finally{action.disabled=false;}
+  });
+  const wait=setInterval(()=>{
+    if(document.getElementById('siteGate')?.hidden){clearInterval(wait);wrap.showModal();}
+  },250);
+}
+</script>
 </body>
 </html>

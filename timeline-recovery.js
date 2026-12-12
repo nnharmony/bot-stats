@@ -1,0 +1,156 @@
+/* Private character observations. This module contains no account data. */
+'use strict';
+const characterTimelineRecovery=(()=>{
+ const CID='__character_timeline_v1__', CHUNK=2800, MAX=80;
+ let dates=new Map(), ready=false;
+ const isDay=s=>typeof s==='string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s+'T00:00:00Z')) && new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
+ const isCid=s=>typeof s==='string' && /^[a-zA-Z0-9_-]{1,60}$/.test(s);
+ const digest=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))), x=>x.toString(16).padStart(2,'0')).join('');
+ const encode=async value=>{
+   const bytes=new Uint8Array(await new Response(new Blob([JSON.stringify(value)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+   return btoa(Array.from(bytes,x=>String.fromCharCode(x)).join(''));
+ };
+ const decode=async s=>JSON.parse(await new Response(new Blob([Uint8Array.from(atob(s),x=>x.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+ const rowField=(r,f)=>{
+   if(r[f+'Carried'] || r[f+'Inferred'] || r[f]===null || r[f]===undefined)return null;
+   const n=r[f], raw=r[f+'Raw'];
+   if(!Number.isSafeInteger(n)||n<0||typeof raw!=='string'||!raw.trim()||raw.length>80) throw Error('Invalid historical value');
+   return [n,raw,Boolean(r[f+'Approximate'])];
+ };
+ function observations(file){
+   if(!file || file.version!==7 || !file.snapshots || Array.isArray(file.snapshots) || typeof file.snapshots!=='object')throw Error('Not a tracker back-up');
+   const out=[];
+   for(const [d,byCid] of Object.entries(file.snapshots).sort()){
+     if(!isDay(d)||!byCid||typeof byCid!=='object'||Array.isArray(byCid))throw Error('Invalid date');
+     for(const [cid,r] of Object.entries(byCid).sort()){
+       if(!isCid(cid)||!r||typeof r!=='object'||Array.isArray(r))throw Error('Invalid character');
+       const m=rowField(r,'messages'),c=rowField(r,'collectors');
+       if(m||c) out.push([d,cid,m,c,typeof r.savedAt==='string'?r.savedAt:'']);
+     }
+   }
+   if(!out.length||out.length>15000)throw Error('Unexpected observation count');
+   return out;
+ }
+ function parseEvents(events){
+   const parts=[];
+   for(const row of events){
+     if(row.cid!==CID)continue;
+     try{
+       const p=JSON.parse(row.note);
+       if(p && p.v===1 && /^[a-f0-9]{64}$/.test(p.h) && Number.isInteger(p.n) && p.n>0 && p.n<=MAX && Number.isInteger(p.i) && p.i>=-1 && p.i<p.n && typeof p.s==='string' && p.s.length<=CHUNK)
+         parts.push(p);
+     }catch(_){}
+   }
+   return parts;
+ }
+ async function assemble(parts, expected, requireManifest=true){
+   const manifest=parts.filter(p=>p.i===-1 && p.s==='').map(p=>p.h);
+   const names=[...new Set(manifest)];
+   const hash=expected || (names.length===1 ? names[0] : '');
+   if(!hash || (requireManifest&&!names.includes(hash)))return null;
+   const selected=parts.filter(p=>p.h===hash&&p.i>=0);
+   const n=selected[0]?.n;
+   if(!n||selected.length<n||selected.some(p=>p.n!==n))return null;
+   const slots=new Map();
+   for(const p of selected){
+     if(slots.has(p.i)&&slots.get(p.i)!==p.s)throw Error('Conflicting timeline segment');
+     slots.set(p.i,p.s);
+   }
+   if(slots.size!==n)return null;
+   const raw=Array.from({length:n},(_,i)=>slots.get(i)).join('');
+   if(await digest(raw)!==hash)throw Error('Timeline verification failed');
+   return await decode(raw);
+ }
+ function view(rows){
+   const map=new Map();
+   const keys=new Set();
+   for(const entry of rows){
+      if(!Array.isArray(entry)||entry.length!==5)throw Error('Invalid timeline row');
+      const [d,cid,m,c,savedAt]=entry;
+      if(!isDay(d)||!isCid(cid)||(!m&&!c)||keys.has(d+'|'+cid))throw Error('Invalid timeline key');
+      keys.add(d+'|'+cid);
+      if(!map.has(d))map.set(d,new Map());
+      const row={savedAt};
+      for(const [f,v] of [['messages',m],['collectors',c]]){
+        if(!v)continue;
+        if(!Array.isArray(v)||v.length!==3||!Number.isSafeInteger(v[0])||v[0]<0||typeof v[1]!=='string'||!v[1].trim()||typeof v[2]!=='boolean')throw Error('Invalid timeline observation');
+        Object.assign(row,{[f]:v[0],[f+'Raw']:v[1],[f+'Approximate']:v[2],[f+'Carried']:false,[f+'Inferred']:false});
+      }
+      map.get(d).set(cid,row);
+   }
+   return map;
+ }
+ async function load(events){
+   const rows=await assemble(parseEvents(events));
+   if(rows){
+     dates=view(rows);
+     ready=true;
+   }
+ }
+ function mergeDate(date, fallback){
+   if(!ready||!dates.has(date))return fallback;
+   const out={...fallback};
+   for(const [cid,original] of dates.get(date)){
+     const row={...out[cid],...original};
+     // Preserve an old row's context, but never promote a legacy carry to a measurement.
+     for(const f of ['messages','collectors']){
+       if(!(f in original)&&(out[cid]?.[f+'Carried']||out[cid]?.[f+'Inferred'])){
+          delete row[f]; delete row[f+'Raw'];
+       }
+     }
+     out[cid]=row;
+   }
+   return out;
+ }
+ const reservedDate=i=>new Date(Date.UTC(2020,0,i+2)).toISOString().slice(0,10);
+ async function restore(file,request,progress){
+   const rows=observations(file);
+   view(rows);
+   const data=await encode(rows), h=await digest(data);
+   const n=Math.ceil(data.length/CHUNK);
+   if(n>MAX)throw Error('Too many timeline segments');
+   const before=await request('/events');
+   if(!Array.isArray(before.events))throw Error('Could not read the private tracker');
+   const incoming=view(rows);
+   // Abort if someone added or changed a measured value online since the comparison.
+   for(const event of before.events.filter(e=>e.cid==='__historical_ledger__')){
+     let snapshot; try{snapshot=JSON.parse(event.note||'{}').snapshot;}catch(_){throw Error('Existing history could not be verified');}
+     if(!snapshot || typeof snapshot!=='object')continue;
+     for(const [cid,r] of Object.entries(snapshot)){
+       const candidate=incoming.get(event.date)?.get(cid);
+       for(const f of ['messages','collectors']){
+         const current=rowField(r,f);
+         if(!current)continue;
+         if(!candidate||candidate[f]!==current[0]||candidate[f+'Approximate']!==current[2])
+           throw Error('A different measured value exists online; no data was replaced');
+       }
+     }
+   }
+   const previous=parseEvents(before.events);
+   if(previous.some(p=>p.i===-1 && p.h!==h))throw Error('Another restored timeline already exists');
+   const unpacked=await assemble(previous,h);
+   if(unpacked && JSON.stringify(unpacked)===JSON.stringify(rows))return rows.length;
+   async function write(i,s){
+     const old=previous.find(p=>p.i===i && p.h===h);
+     if(old){
+       if(old.s!==s||old.n!==n)throw Error('Different existing timeline segment');
+       return;
+     }
+     if(before.events.some(r=>r.cid===CID&&r.date===reservedDate(i)))throw Error('Reserved date already in use');
+     await request('/events',{method:'POST',body:JSON.stringify({date:reservedDate(i),cid:CID,tags:['history'],status:{},note:JSON.stringify({v:1,h,n,i,s})})});
+   }
+   for(let i=0;i<n;i++){
+     await write(i,data.slice(i*CHUNK,(i+1)*CHUNK));
+     progress(i+1,n);
+   }
+   const readback=await request('/events');
+   const observed=await assemble(parseEvents(readback.events||[]),h,false);
+   if(JSON.stringify(observed)!==JSON.stringify(rows))throw Error('Server did not return every observation; activation stopped');
+   await write(-1,'');
+   const final=await request('/events');
+   const active=await assemble(parseEvents(final.events||[]),h);
+   if(JSON.stringify(active)!==JSON.stringify(rows))throw Error('Restored data could not be verified');
+   return rows.length;
+ }
+ return {CID,load,restore,mergeDate,dates:()=>[...dates.keys()],observations,view,clear:()=>{dates=new Map();ready=false;}};
+})();
