@@ -1,0 +1,190 @@
+'use strict';
+(()=>{
+
+function messageRange(value, raw, approximate) {
+  if (!Number.isSafeInteger(value) || value < 0) return null;
+  if (!approximate) return [value,value];
+  const clean=String(raw||'').trim().replace(/^[~≈]\s*/, '').replace(/\s*(messages?)$/i,'');
+  const m=clean.match(/^(\d+)(?:[.,](\d+))?([KM])?$/i);
+  if(!m) return null;
+  const n=Number(m[1]+(m[2]?'.'+m[2]:''));
+  const unit=m[3]?({K:1000,M:1000000})[m[3].toUpperCase()]:[1000,1000000].find(x=>Math.round(x*n)===value);
+  if(!unit || Math.round(n*unit)!==value) return null;
+  return [value,value+Math.max(1,Math.round(unit/10**(m[2]?.length||0)))-1];
+}
+function buildReplayInputs(meta,daily,historical,getRecord,ledgerEntries,{opening='2026-03-17',openingCount=22,oldCreation=30,openingCompliant='XKZNk',anchorCid='YVLJv',anchorDate='2026-03-30',marks=new Set()}={}){
+ const byCid=Object.fromEntries([...meta.keys()].map(c=>[String(c),[]])), name=Object.fromEntries([...meta].map(([c,m])=>[c,m.name||c]));
+ const dates=new Map();
+ for(const date of historical){
+  const found=getRecord(date)||{};
+  const selected=new Map();
+  for(const [cid,r] of Object.entries(found)){
+    if(!Object.hasOwn(byCid,cid)||r.messagesCarried||r.messagesInferred||!Number.isSafeInteger(r.messages))continue;
+    const range=messageRange(r.messages,r.messagesRaw,r.messagesApproximate);
+    if(range)selected.set(cid,range);
+  }
+  dates.set(date,selected);
+ }
+ for(const day of daily){
+  const dt=String(day.date||'');
+  if(!dates.has(dt))dates.set(dt,new Map());
+  for(const b of day.snapshot?.bots||[]){
+   const cid=String(b.cid||'');
+   if(Object.hasOwn(byCid,cid)&&Number.isSafeInteger(b.messages)&&!b.stale)dates.get(dt).set(cid,[b.messages,b.messages]);
+  }
+ }
+ for(const [day,bots] of [...dates].sort(([a],[b])=>a.localeCompare(b)))for(const [cid,[lo,hi]] of bots)byCid[cid].push({day,lo,hi});
+ const valid=ledgerEntries.filter(e=>/^\d{4}-\d{2}-\d{2}$/.test(e.date||'')&&e.total!==null&&e.total!==''&&Number.isFinite(Number(e.total)));
+ const first=[...valid].reverse().find(e=>e.date===opening);
+ if(!first) throw Error('cv checkpoint not found');
+ const grouped=new Map(), eligibleMarks=[];
+ let previous=Number(first.total);
+ const byEntryMark=new Set(marks);
+ for(const [seq,e] of valid.entries()){
+  if(e.date<=opening)continue;
+  const total=Number(e.total), delta=total-previous; previous=total;
+  const supplied=e.adjustment!==null&&e.adjustment!==undefined&&e.adjustment!==''&&Number.isFinite(Number(e.adjustment))?Number(e.adjustment):0;
+  let adj=e.type==='settlement'?delta:supplied;
+  if(!adj&&['new','hq_new','compliant_new','unbanned','ban','shadow_ban','hard_ban','hard_ban_extra'].includes(e.type)){
+   const defaults={new:30,hq_new:30,compliant_new:10,unbanned:20,ban:-20,shadow_ban:-20,hard_ban:-30,hard_ban_extra:-10};
+   if(delta===defaults[e.type])adj=delta;
+  }
+  const key=String(e.id||[e.date,total,seq].join(':'));
+  // Existing measured adjustment only; never create or change an entry.
+  if((delta===30||delta===-30)&&!adj&&!e.botCid){
+   const agreed=e.date==='2026-03-27'&&delta===30;
+   eligibleMarks.push({key,date:e.date,delta,selected:agreed||byEntryMark.has(key),locked:agreed});
+   if(agreed||byEntryMark.has(key))adj=delta;
+  }
+  const group=grouped.get(e.date)||{profileEnd:total,organic:0,adjustments:0};
+  group.profileEnd=total;group.adjustments+=adj;group.organic+=delta-adj;
+  grouped.set(e.date,group);
+ }
+ let prevDate=opening;
+ const periods=[...grouped].map(([to,row])=>{const from=prevDate;prevDate=to;return {...row,from,to};});
+ if(!periods.length) throw Error('no CV periods after checkpoint');
+ const baseline=Object.entries(byCid).flatMap(([cid,rows])=>{
+  const x=rows.findLast(o=>o.day<=opening);
+  return x?[{cid,recorded:x.day,creationCv:cid===openingCompliant?10:30,lo:x.lo,hi:x.hi}]:[];
+ });
+ if(baseline.length!==openingCount)throw Error('checkpoint: '+baseline.length+' / '+openingCount+' characters');
+ const messageRoom=(Number(first.total)-oldCreation-baseline.reduce((s,b)=>s+b.creationCv,0))*400;
+ const lower=baseline.reduce((s,b)=>s+b.lo,0), breadth=baseline.reduce((s,b)=>s+b.hi-b.lo,0);
+ if(lower>messageRoom+1e-8)throw Error('checkpoint: message CV exceeds profile CV');
+ const quantile=breadth?Math.max(0,Math.min(.5,(messageRoom-lower)/breadth)):0;
+ for(const x of baseline)x.point=x.lo+quantile*(x.hi-x.lo);
+ return {periods,byCid,baseline,name,eligibleMarks,openingTotal:Number(first.total),capAnchors:{[anchorCid]:anchorDate}};
+}
+function runChronologicalCv({ledger, series, baseline, capAnchors={}, reserveAmbiguous=true, point='low'}) {
+ const eps=1e-8, scale=400, cap=500, cursors={}, previous={}, accounts={}, report=[];
+ const seen=new Set(), seeds=new Map(baseline.map(a=>[a.cid,a]));
+ for(const [cid,data] of Object.entries(series)){
+  const s=seeds.get(cid); cursors[cid]=0;previous[cid]=null;
+  accounts[cid]={cid,creation:s?.creationCv??30,message:s?s.point/scale:0,ucu:0,cap:null,capSource:null,first:null,flags:0};
+ }
+ const first=ledger[0].from;
+ const choose=o=>point==='mid'?(o.lo+o.hi)/2:point==='high'?o.hi:o.lo;
+ for(const [cid,data] of Object.entries(series)){
+  while(cursors[cid]<data.length&&data[cursors[cid]].day<=first)previous[cid]=data[cursors[cid]++];
+  if(previous[cid]){seen.add(cid);accounts[cid].first=first;}
+ }
+ const maxCredit=(p,k)=>p.amount>0?Math.min(p.room,p.amount*(1+k)):0;
+ for(const day of ledger){
+  const ps=[], bridged=[], openings=[];
+  for(const [cid,data] of Object.entries(series)){
+   const current=accounts[cid], prev=previous[cid]; let obs=prev;
+   while(cursors[cid]<data.length&&data[cursors[cid]].day<=day.to)obs=data[cursors[cid]++];
+   if(obs===null||obs===prev)continue;
+   previous[cid]=obs;
+   if(!seen.has(cid)){
+    seen.add(cid);current.first=obs.day;
+    current.message=Math.min(cap-current.creation,choose(obs)/scale);
+    openings.push([cid,obs.lo,obs.hi]);continue;
+   }
+   const amount=Math.max(0,choose(obs)-choose(prev))/scale, knownCap=capAnchors[cid];
+   const room=current.cap||knownCap&&knownCap<day.to?0:Math.max(0,cap-current.creation-current.message-current.ucu);
+   if(amount>0&&room>0&&prev.day<day.from)bridged.push(cid);
+   if(amount>0)ps.push({cid,from:prev.day,to:obs.day,amount,room,observed:[prev.lo,prev.hi,obs.lo,obs.hi]});
+  }
+  const sum=k=>ps.reduce((s,p)=>s+maxCredit(p,k),0);
+  const organic=day.organic, needed=sum(0);
+  const positiveBudget=Math.max(0,organic);
+  let k=0;
+  if(!reserveAmbiguous||bridged.length===0){
+   if(positiveBudget>needed+eps){
+    let hi=1,lo=0;
+    while(hi<16384&&sum(hi)<positiveBudget-eps)hi*=2;
+    for(let i=0;i<36;i++){const m=(lo+hi)/2;if(sum(m)>positiveBudget)hi=m;else lo=m;}
+    k=(lo+hi)/2;
+   }
+  }
+  const allocations=[];
+  // A deficit cannot turn into negative UCU. Keep all observed counts, keep
+  // the shortfall separate from the model's carried-forward totals.
+  {
+   for(const p of ps){
+    const c=accounts[p.cid], credit=maxCredit(p,k), msg=credit/(1+k), ucu=credit-msg;
+    c.message+=msg; c.ucu+=ucu;
+    if(organic+eps<needed && p.room>0)c.flags++;
+    if(!c.cap&&c.creation+c.message+c.ucu>=cap-eps){c.cap=day.to;c.capSource='estimate';}
+    allocations.push({cid:p.cid,msg,ucu,eligible:msg*scale});
+   }
+  }
+  for(const [cid,date] of Object.entries(capAnchors))if(date===day.to){accounts[cid].cap=date;accounts[cid].capSource='anchor';}
+  const msg=allocations.reduce((s,p)=>s+p.msg,0),ucu=allocations.reduce((s,p)=>s+p.ucu,0);
+  report.push({from:day.from,to:day.to,profile:day.profileEnd,organic,adjustments:day.adjustments,observedMinScenario:needed,accountsAfter:Object.values(accounts).filter(a=>a.first).map(a=>[a.cid,a.creation,a.message,a.ucu,a.cap,a.flags]),potentials:ps,message:msg,ucu,unallocated:organic-msg-ucu,shortfall:Math.max(0,needed-organic),bridged,openings,allocations});
+ }
+ return {report,accounts};
+}
+
+function installCvReplay(document,source) {
+ const parent=document.querySelector('#cvCapReconstructionPanel');
+ if(!parent||document.getElementById('pbCvReplay'))return null;
+ const panel=document.createElement('details'); panel.id='pbCvReplay';panel.className='cv-cap-recon';
+ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const format=new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2}), number=n=>Number.isFinite(n)?format.format(Math.abs(n)<0.00005?0:n):'—';
+ panel.innerHTML='<summary>cv replay</summary><div class="cv-cap-recon-body"><div class="cv-cap-recon-toolbar"><label>cv date <select data-r-date aria-label="CV replay date"></select></label><button class="copy-table-button" type="button" data-r-go>recalculate</button></div><p data-r-status class="cv-cap-recon-muted" aria-live="polite"></p><div data-r-result></div><details><summary>separate ledger adjustments</summary><p class="cv-cap-recon-muted">Marks apply to this replay only.</p><div data-r-marks></div></details></div>';
+ parent.before(panel);
+ const get=x=>panel.querySelector('[data-r-'+x+']'), marks=new Set();
+ let result=null, input=null;
+ function render(){
+  const date=get('date').value, data=result?.report.find(p=>p.to===date);
+  if(!data)return;
+  const stats=[['profile cv',data.profile],['growth cv',data.organic],['message cv',data.message],['estimated ucu cv',data.ucu],['unassigned cv',data.unallocated]];
+  const rows=[...data.accountsAfter].sort((a,b)=>(b[1]+b[2]+b[3])-(a[1]+a[2]+a[3]));
+  get('result').innerHTML='<div class="cv-cap-recon-score">'+stats.map(([label,n])=>'<div><small>'+label+'</small><strong>'+number(n)+'</strong></div>').join('')+'</div><div class="cv-cap-observed" style="overflow-x:auto"><table><thead><tr><th>character</th><th>creation cv</th><th>message cv</th><th>est. ucu cv</th><th>est. total cv</th><th>est. cap</th></tr></thead><tbody>'+rows.map(r=>'<tr data-cid="'+esc(r[0])+'"><th scope="row">'+esc(input.name[r[0]]||r[0])+' <small>'+esc(r[0])+'</small></th><td>'+number(r[1])+'</td><td>'+number(r[2])+'</td><td>'+number(r[3])+'</td><td>'+number(r[1]+r[2]+r[3])+'</td><td>'+esc(r[4]||'—')+'</td></tr>').join('')+'</tbody></table></div>';
+  get('status').textContent=data.shortfall>.005?'CV shortfall: '+number(data.shortfall)+' · not assigned to a character':'replay only · existing caps unchanged';
+ }
+ function refresh(){
+  try{
+   input=buildReplayInputs(...source(),{marks});
+   result=runChronologicalCv({ledger:input.periods,series:input.byCid,baseline:input.baseline,capAnchors:input.capAnchors,point:'mid',reserveAmbiguous:false});
+   const old=get('date').value;get('date').innerHTML=[...result.report].reverse().map(x=>'<option>'+esc(x.to)+'</option>').join('');
+   if(result.report.some(p=>p.to===old))get('date').value=old;
+   get('marks').innerHTML=input.eligibleMarks.map(x=>'<label class="cv-cap-recon-mini"><input type="checkbox" data-mark="'+esc(x.key)+'" '+(x.selected?'checked ':'')+(x.locked?'disabled':'')+'> '+esc(x.date)+' · '+(x.delta>0?'+':'')+number(x.delta)+' cv</label>').join('')||'<p class="cv-cap-recon-muted">no unclassified ±30 updates</p>';
+   render();
+  }catch(e){get('status').textContent=e.message;get('result').textContent='';get('marks').textContent='';result=null;}
+ }
+ panel.addEventListener('toggle',()=>{if(panel.open)refresh();});
+ get('go').addEventListener('click',refresh);
+ get('date').addEventListener('change',render);
+ get('marks').addEventListener('change',e=>{const key=e.target.dataset.mark;if(!key)return;if(e.target.checked)marks.add(key);else marks.delete(key);refresh();});
+ return {panel,refresh};
+}
+function liveCvReplaySource(){
+ backfillLoad();
+ const restored=typeof characterTimelineRecovery==='undefined'?null:characterTimelineRecovery;
+ const dateList=[...new Set([...backfillSavedDates(),...(restored?.dates()||[])])];
+ const view=date=>{
+  const legacy=backfillSnapshot(date);
+  return restored?.mergeDate(date,legacy,backfillPreviousObservedField)||legacy;
+ };
+ return [state.meta,state.daily,dateList,view,cvSortedEntriesAsc()];
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={messageRange,buildReplayInputs,runChronologicalCv,installCvReplay};
+else if(typeof document!=='undefined'){
+ const ready=()=>{if(new URLSearchParams(location.search).get('cv-replay')==='1')installCvReplay(document,liveCvReplaySource);};
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ready,{once:true});else ready();
+}
+
+})();
