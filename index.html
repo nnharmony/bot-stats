@@ -8684,7 +8684,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 
 function graphMarkersForDays(days,selectedCids){
   const activeTags=selectedGraphEventTags()
-    .filter(tag=>['edit','avatar','capped','tagged','alert','freeze'].includes(tag));
+    .filter(tag=>['edit','avatar','capped','tagged','alert','freeze','new'].includes(tag));
 
   if(!activeTags.length) return [];
 
@@ -8692,7 +8692,7 @@ function graphMarkersForDays(days,selectedCids){
   const dateIndex=new Map(days.map((day,index)=>[day.date,index]));
   const markers=[];
 
-  (eventsState.events || []).forEach(event=>{
+  pbEventsWithDerivedNew(eventsState.events,activeTags.includes('new')).forEach(event=>{
     if(!selected.has(event.cid)) return;
     const index=dateIndex.get(event.date);
     if(index===undefined) return;
@@ -9759,12 +9759,64 @@ function creationEventForCid(cid){
     .sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')))[0] || null;
 }
 
+let pbFirstMeasurementCache=null;
+// NEW is a read-only event derived from observations, never a ledger entry.
+function pbFirstMeasurementDates(){
+  const legacy=backfillReadData();
+  const recovery=typeof characterTimelineRecovery==='undefined'?null:characterTimelineRecovery;
+  const recoveryDays=recovery?.dates()||[];
+  const recoveryKey=recoveryDays.join('|');
+  const daily=state.daily,metaSize=state.meta.size;
+  const cached=pbFirstMeasurementCache;
+  if(cached?.daily===daily&&cached.legacy===legacy&&cached.recoveryKey===recoveryKey&&cached.metaSize===metaSize) return cached.dates;
+  const dates=new Map();
+  const add=(cid,date)=>{
+    cid=String(cid||'');
+    if(!state.meta.has(cid)||!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return;
+    if(!dates.has(cid)||date<dates.get(cid))dates.set(cid,date);
+  };
+  const real=(bot,field)=>Number.isFinite(bot?.[field])&&bot[field]>=0&&!bot[field+'Carried']&&!bot[field+'Inferred'];
+  const hasReading=bot=>real(bot,'messages')||real(bot,'collectors');
+  for(const day of daily||[]){
+    for(const bot of day.snapshot?.bots||[])if(!bot.stale&&hasReading(bot))add(bot.cid,day.date);
+  }
+  for(const [cid,index] of legacy.byCid){
+    for(const field of ['messages','collectors']){
+      const first=index[field].find(entry=>real(entry.record,field));
+      if(first)add(cid,first.date);
+    }
+  }
+  for(const day of recoveryDays){
+    for(const [cid,bot] of Object.entries(recovery.mergeDate(day,{})))if(hasReading(bot))add(cid,day);
+  }
+  pbFirstMeasurementCache={daily,legacy,recoveryKey,metaSize,dates};
+  return dates;
+}
 function effectiveNewCreationDate(cid){
-  try{
-    const historical=backfillEffectiveCreationDate(cid);
-    if(/^\d{4}-\d{2}-\d{2}$/.test(String(historical||''))) return historical;
-  }catch(_){ }
-  return creationEventForCid(cid)?.date || '';
+  return pbFirstMeasurementDates().get(String(cid||''))||'';
+}
+function pbEventsWithDerivedNew(events,append=true){
+  const first=pbFirstMeasurementDates();
+  const emitted=new Set();
+  const view=[];
+  for(const event of events||[]){
+    const cid=String(event.cid||'');
+    if(!first.has(cid)){view.push(event);continue;}
+    const oldTags=Array.isArray(event.tags)?event.tags:[];
+    const tags=oldTags.filter(tag=>tag!=='new'&&tag!=='created');
+    const status={...event.status};
+    const oldNew=tags.length!==oldTags.length||Object.hasOwn(status,'new')||Object.hasOwn(status,'created');
+    delete status.new;delete status.created;
+    if(append&&event.date===first.get(cid)&&!emitted.has(cid)){
+      tags.push('new');emitted.add(cid);
+    }
+    if(oldNew&&!tags.length&&!Object.keys(status).length&&!String(event.note||'').trim())continue;
+    view.push(oldNew||tags.length!==oldTags.length?{...event,tags,status}:event);
+  }
+  if(append)for(const [cid,date] of first){
+    if(!emitted.has(cid))view.push({cid,date,tags:['new'],status:{},note:'',derivedNew:true});
+  }
+  return view;
 }
 
 // One creation registration, shared by the NEW graph tag and new & hot.
@@ -15237,7 +15289,7 @@ function renderEvents(){
   }
 
   let visibleEvents=[
-    ...eventsState.events
+    ...pbEventsWithDerivedNew(eventsState.events)
       .filter(event=>event.cid!==TOP_SLOTS_EVENT_CID && event.cid!==HISTORICAL_LEDGER_EVENT_CID)
       .map(event=>({...event,__kind:'event'})),
     ...(freezeAutoState.events||[]).map(event=>({...event,__kind:'freezeAuto'}))
@@ -15355,8 +15407,8 @@ function renderEvents(){
         <td class="event-note">${event.note || '—'}</td>
         <td class="event-controls">
           ${pbEventChartAction(event.cid,event.date)}
-          <button type="button" data-event-edit="${event.id}">edit</button>
-          <button type="button" data-event-delete="${event.id}">delete</button>
+          ${event.derivedNew?'':`<button type="button" data-event-edit="${event.id}">edit</button>
+          <button type="button" data-event-delete="${event.id}">delete</button>`}
         </td>
       </tr>
     `;
@@ -15443,7 +15495,7 @@ function newStatusActiveAtSelection(){
   const cid=document.querySelector('#eventBot').value;
 
   if(!date || !cid) return false;
-  return newStatusAtDate(cid,date);
+  return effectiveNewCreationDate(cid)===date;
 }
 
 
@@ -18204,7 +18256,7 @@ function dashboardCharacterMilestoneNews(days){
 
 function dashboardLatestEventRows(){
   const special=new Set([TOP_SLOTS_EVENT_CID,HISTORICAL_LEDGER_EVENT_CID]);
-  const manual=(Array.isArray(eventsState?.events)?eventsState.events:[])
+  const manual=pbEventsWithDerivedNew(eventsState?.events,false)
     .filter(event=>!special.has(event?.cid) && /^\d{4}-\d{2}-\d{2}$/.test(String(event?.date||'')))
     .map(event=>{
       const news=dashboardManualEventNews(event);
@@ -18236,8 +18288,7 @@ function dashboardLatestEventRows(){
     }
   }
 
-  // Creation dates already saved in Events, CV history or the historical
-  // backfill are valid news. Unknown first appearances are never dated here.
+  // The first real tracker measurement generates one NEW item per character.
   for(const [cid] of state.meta){
     if(!cvEligibleCharacter(cid))continue;
     const date=effectiveNewCreationDate(cid);
@@ -18762,7 +18813,9 @@ function freezeActivityProfile(cid,date){
   const baseline=freezePatternMedian(recentPrior.map(row=>row.growth));
   const positives=prior.filter(row=>row.growth>0);
   const recentPositive=recentPrior.filter(row=>row.growth>0).length;
-  const creation=effectiveNewCreationDate(cid) || '';
+  let creation='';
+  try{creation=backfillEffectiveCreationDate(cid)||''}catch(_){ }
+  if(!creation)creation=creationEventForCid(cid)?.date||'';
   const age=creation ? freezeDateDiffDays(creation,date) : null;
   const isNew=Number.isFinite(age) && age>=0 && age<=7;
   const veryNew=Number.isFinite(age) && age>=0 && age<=3;
@@ -19532,7 +19585,7 @@ function renderDashboardArchive(){
 
   const eventsBox=document.querySelector('#archiveEvents');
   if(eventsBox){
-    const events=(eventsState.events||[]).filter(event=>event.cid!==TOP_SLOTS_EVENT_CID && event.cid!==HISTORICAL_LEDGER_EVENT_CID && String(event.date||'')>=from && String(event.date||'')<=to).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+    const events=pbEventsWithDerivedNew(eventsState.events).filter(event=>event.cid!==TOP_SLOTS_EVENT_CID && event.cid!==HISTORICAL_LEDGER_EVENT_CID && String(event.date||'')>=from && String(event.date||'')<=to).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
     eventsBox.innerHTML=events.length ? events.map(event=>{
       const tags=Array.isArray(event.tags)?event.tags:[];
       const status=event.status||{};
@@ -20990,7 +21043,7 @@ function rankingsBuild(tab,period,options={}){
  }
  let bots=publicBots;
  if(tab==='new'){
-   bots=bots.map(bot=>({...bot,rankPublished:rankingsPublication(bot)}));
+   bots=bots.map(bot=>({...bot,rankPublished:{date:effectiveNewCreationDate(bot.cid),estimated:false}}));
    if((options.newSelection||rankingsConfig.newSelection)==='last30'){
      const min=rankingsAddDays(w.end,-30);bots=bots.filter(b=>b.rankPublished.date&&b.rankPublished.date>=min&&b.rankPublished.date<=w.end);
    }else{
@@ -21680,7 +21733,7 @@ function pbPerformanceTags(){
   const latest=rankingsDays().at(-1)?.date;
   if(latest){
    for(const bot of rankingsPublicBots()){
-    const published=rankingsPublication(bot).date;
+    const published=effectiveNewCreationDate(bot.cid);
     if(published && published<=latest && rankingsDateDelta(published,latest)<=30 && !map.has(String(bot.cid)))
      map.set(String(bot.cid),{text:'• new',kind:'new',position:Infinity,weight:3});
    }
@@ -25632,8 +25685,9 @@ function pbBulkEventDraft(events,cid,date,tag){
         <span class="pb-shared-growth">${pbSharedBotGrowth(bot,bot.growth,day)}</span>${action}</div>
       ${meta?`<div class="pb-shared-bot-meta">${meta}</div>`:''}${editor}</li>`;
   }
-  function dayEventParts(data){
-    const tags=new Set(data.exact.flatMap(e=>e.tags||[]).filter(t=>!PERSISTENT_TAGS.has(t)));
+  function dayEventParts(data,cid,day){
+    const tags=new Set(data.exact.flatMap(e=>e.tags||[]).filter(t=>!PERSISTENT_TAGS.has(t)&&t!=='new'&&t!=='created'));
+    if(effectiveNewCreationDate(cid)===day)tags.add('new');
     for(const t of PERSISTENT_TAGS) if(data.active[t])tags.add(t);
     const changes=[];
     if(data.prior.banned&&!data.active.banned)changes.push('unban');
@@ -25641,8 +25695,8 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(data.prior.tagged&&!data.active.tagged)changes.push('web off');
     return {tags,changes,notes:data.exact.map(e=>e.note).filter(Boolean)};
   }
-  function dayEventMeta(data){
-    const {tags,changes,notes}=dayEventParts(data);
+  function dayEventMeta(data,cid,day){
+    const {tags,changes,notes}=dayEventParts(data,cid,day);
     return [[...[...tags].map(t=>tagLabel[t]||t),...changes].join(' · '),...notes].filter(Boolean).map(archiveEscape).join('<br>');
   }
   function editEventRow(bot,rankMap,day,action,data,editor){
@@ -25651,7 +25705,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     const src=character?pbSlotAvatar(cid):'';
     const photo=/^\.\/avatars\/[a-z\d_-]+\.(?:webp|svg)$/i.test(src)?`<img class="pb-event-row-avatar" src="${archiveEscape(src)}" width="24" height="24" alt="" loading="lazy" decoding="async">`:'';
     const links=character?pbRestrictionLinks(cid,label,day,true):'';
-    const {tags,changes,notes}=dayEventParts(data);
+    const {tags,changes,notes}=dayEventParts(data,cid,day);
     if(links.includes('data-pb-restriction="bans"'))tags.delete('banned');
     if(links.includes('data-pb-restriction="freezes"'))tags.delete('freeze');
     const status=[...tags].map(tag=>tag==='alert'
@@ -25680,7 +25734,7 @@ function pbBulkEventDraft(events,cid,date,tag){
       rows.push({cid:'__profile__',name:'profile',growth:null});
     }
     eventRows.innerHTML=rows.map(bot=>{
-      const data=recordsFor(bot.cid,day),meta=editing?'':dayEventMeta(data);
+      const data=recordsFor(bot.cid,day),meta=editing?'':dayEventMeta(data,bot.cid,day);
       if(!editing&&!meta)return '';
       const button=editing&&bulkMode?'<input type="checkbox" class="pb-event-pick" data-pb-event-pick="'+archiveEscape(bot.cid)+'" aria-label="select '+archiveEscape(bot.name)+'"'+(bulkSelected.has(String(bot.cid))?' checked':'')+(bulkBusy?' disabled':'')+'>':editing?`<button class="pb-shared-bot-action" type="button" aria-expanded="${String(cid===String(bot.cid))}" data-pb-event-edit-row="${archiveEscape(bot.cid)}" aria-label="edit events for ${archiveEscape(bot.name)}">edit</button>`:'';
       const id=archiveEscape(bot.cid),name=archiveEscape(bot.name);
