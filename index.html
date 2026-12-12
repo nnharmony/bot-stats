@@ -26790,7 +26790,60 @@ body.pb-charts-preview .pb-preview-event-scroll{overflow:auto}
 body.pb-charts-preview .pb-preview-events table{width:100%;font-size:12px;line-height:1.35;table-layout:fixed;margin:0}
 body.pb-charts-preview .pb-preview-events th:first-child{width:21%}
 body.pb-charts-preview .pb-preview-events th:nth-child(2){width:29%}
-body.pb-charts-preview .pb-preview-events td,body.pb-charts-preview .pb-preview-events th{text-align:left;overflow-wrap:anywhere;padding:7px 4px}</style>
+body.pb-charts-preview .pb-preview-events td,body.pb-charts-preview .pb-preview-events th{text-align:left;overflow-wrap:anywhere;padding:7px 4px}
+/* Charts preview: navigation, filters and utility actions are three distinct weight levels. */
+body.dashboard-shell.pb-charts-preview #pbGraphControlPanel:not([hidden]){
+ display:grid!important;grid-template-columns:minmax(0,1fr);gap:10px;
+ box-sizing:border-box;width:min(100%,var(--charts-preview-width,100%));max-width:100%;
+ padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;
+}
+body.dashboard-shell.pb-charts-preview #pbGraphFilterDrawer,
+body.dashboard-shell.pb-charts-preview #displayMode,
+body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-chart-metric-row{display:none!important}
+body.dashboard-shell.pb-charts-preview .pb-preview-tabs{
+ grid-template-columns:minmax(0,.84fr) minmax(0,1.04fr) minmax(0,1.42fr) minmax(0,.84fr);
+ gap:2px;padding:3px;border-radius:9px;background:#1e1b24;box-sizing:border-box;
+}
+body.dashboard-shell.pb-charts-preview .pb-preview-tabs button{
+ min-width:0;height:30px!important;min-height:30px!important;border:0!important;border-radius:7px!important;
+ padding:0 2px!important;margin:0!important;overflow:visible!important;text-overflow:clip!important;
+ white-space:nowrap;font-size:clamp(11px,3.3vw,13px)!important;
+ font-weight:500!important;background:transparent!important;color:#c5b8c9!important;
+}
+body.dashboard-shell.pb-charts-preview .pb-preview-tabs button[aria-selected="true"]{
+ background:#40334a!important;color:#f5eaf7!important;
+}
+body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-chart-menu-row,
+body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-chart-quick-actions{
+ grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important;margin:0 0 6px!important;padding:0!important;
+}
+body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-chart-menu-row button,
+body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-chart-quick-actions button,
+body.dashboard-shell.pb-charts-preview #pbGraphControlPanel #compareMetric{
+ height:34px!important;min-height:34px!important;padding:0 8px!important;margin:0!important;width:100%;
+ font-size:12px!important;font-weight:500!important;border:1px solid #49414f!important;
+ border-radius:8px!important;background:#26222d!important;color:#eee3ef!important;
+ box-shadow:none!important;text-align:center;text-align-last:center;
+}
+body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-chart-menu-row button{
+ justify-content:center;gap:5px;
+}
+body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-chart-quick-actions button[aria-pressed="true"],
+body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-chart-menu-row button[aria-expanded="true"]{
+ background:#40334a!important;border-color:#665571!important;
+}
+body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-preview-date-tools{
+ display:flex;gap:6px;margin:2px 0 0;justify-content:flex-start;align-items:center;
+}
+body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-preview-date-tools button{
+ width:auto;min-width:48px;height:29px!important;min-height:29px!important;
+ margin:0!important;padding:0 9px!important;border-radius:7px!important;
+ font-size:11px!important;border:1px solid #403748!important;background:transparent!important;color:#ccbdcf!important;
+}
+body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-preview-date-tools button[aria-pressed="true"]{
+ background:#362b40!important;color:#f5eaf7!important;border-color:#665571!important;
+}
+</style>
 <script id="pb-charts-preview-script">(function chartsPreview(){
  if(new URLSearchParams(location.search).get('charts-preview')!=='1')return;
  const get=id=>document.getElementById(id);
@@ -26799,6 +26852,8 @@ body.pb-charts-preview .pb-preview-events td,body.pb-charts-preview .pb-preview-
  const compare=get('pbGraphCompareCard'), daily=get('dailyGrowthPanel').parentElement;
  if(!graph||!box||!tables||!controls||!window.pbChartsHeader)return;
  document.body.classList.add('pb-charts-preview');
+ const checkWidth=Number(new URLSearchParams(location.search).get('charts-check-width'));
+ if([320,375,390].includes(checkWidth))box.style.setProperty('--charts-preview-width',(checkWidth-24)+'px');
  graph.querySelector('.chart-area').before(get('compareChartLegend'));
  graph.dataset.previewChartPanel='graph';
  compare.dataset.previewChartPanel='compare';daily.dataset.previewChartPanel='daily';
@@ -26806,6 +26861,7 @@ body.pb-charts-preview .pb-preview-events td,body.pb-charts-preview .pb-preview-
  compare.querySelector('summary').addEventListener('click',event=>event.preventDefault());
  get('dailyGrowthPanel').querySelector('summary')?.setAttribute('hidden','');
  const drawer=get('pbGraphFilterDrawer'), filter=drawer.querySelector('.pb-graph-filter-body');
+ drawer.append(labels);
  drawer.after(filter);
  const tabBar=document.createElement('div');tabBar.className='pb-preview-tabs';tabBar.setAttribute('role','tablist');tabBar.setAttribute('aria-label','charts');
  const keys=[['graph','graph',graph],['compare','compare',compare],['daily','daily growth',daily],['events','events',null]];
@@ -26848,6 +26904,7 @@ body.pb-charts-preview .pb-preview-events td,body.pb-charts-preview .pb-preview-
   const row=controls.querySelector('.pb-chart-menu-row'),tagFold=get('pbChartTagFold'),rankFold=get('pbChartRankFold');
   if(!row||!tagFold)return;
   row.prepend(picker);
+  filter.querySelector('.pb-chart-metric-row')?.remove();
   const oldRank=row.querySelector('[data-pb-chart-menu="pbChartRankFold"]');oldRank?.remove();
   if(rankFold&&!tagFold.dataset.previewGrouped){
    const tagBody=tagFold.querySelector('.pb-chart-fold-body');
