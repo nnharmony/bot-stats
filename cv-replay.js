@@ -137,13 +137,19 @@ function runChronologicalCv({ledger, series, baseline, capAnchors={}, reserveAmb
  return {report,accounts};
 }
 
+function replayCapOverview(result,names){
+ return Object.values(result.accounts).map(a=>({
+  cid:a.cid,name:names[a.cid]||a.cid,cap:a.cap,capSource:a.capSource,
+  state:a.cap?(a.capSource==='anchor'?'checkpoint':'estimated'):(a.first?'not reached in replay':'no measurement')
+ })).sort((a,b)=>(a.cap||'9999').localeCompare(b.cap||'9999')||a.name.localeCompare(b.name));
+}
 function installCvReplay(document,source) {
  const parent=document.querySelector('#cvCapReconstructionPanel');
  if(!parent||document.getElementById('pbCvReplay'))return null;
  const panel=document.createElement('details'); panel.id='pbCvReplay';panel.className='cv-cap-recon';
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const format=new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2}), number=n=>Number.isFinite(n)?format.format(Math.abs(n)<0.00005?0:n):'—';
- panel.innerHTML='<summary>cv replay · without manual caps</summary><div class="cv-cap-recon-body"><p class="cv-cap-recon-muted">Starts on 17 March. Only Ren’s 30 March checkpoint is fixed; all other cap dates are calculated here. <a href="?">back to regular tracker</a></p><div class="cv-cap-recon-toolbar"><label>cv date <select data-r-date aria-label="CV replay date"></select></label><button class="copy-table-button" type="button" data-r-go>recalculate</button></div><p data-r-status class="cv-cap-recon-muted" aria-live="polite"></p><div data-r-result></div><details><summary>separate ledger adjustments</summary><p class="cv-cap-recon-muted">Marks apply to this replay only.</p><div data-r-marks></div></details></div>';
+ panel.innerHTML='<summary>cv replay · without manual caps</summary><div class="cv-cap-recon-body"><div class="cv-cap-recon-toolbar"><strong>cap dates · all characters</strong><button class="copy-table-button" type="button" data-r-go>recalculate</button></div><p data-r-status class="cv-cap-recon-muted" aria-live="polite"></p><div data-r-overview></div><details><summary>daily cv breakdown</summary><div class="cv-cap-recon-toolbar"><label>cv date <select data-r-date aria-label="CV replay date"></select></label></div><p data-r-day-status class="cv-cap-recon-muted"></p><div data-r-result></div></details><details><summary>separate ledger adjustments</summary><p class="cv-cap-recon-muted">Marks apply to this replay only.</p><div data-r-marks></div></details><p><a href="?">back to regular tracker</a></p></div>';
  // The original reconstruction uses live, manually set caps. Keep it out of the replay view.
  parent.before(panel);
  parent.style.display='none';
@@ -155,17 +161,20 @@ function installCvReplay(document,source) {
   const stats=[['profile cv',data.profile],['growth cv',data.organic],['message cv',data.message],['estimated ucu cv',data.ucu],['unassigned cv',data.unallocated]];
   const rows=[...data.accountsAfter].sort((a,b)=>(b[1]+b[2]+b[3])-(a[1]+a[2]+a[3]));
   get('result').innerHTML='<div class="cv-cap-recon-score">'+stats.map(([label,n])=>'<div><small>'+label+'</small><strong>'+number(n)+'</strong></div>').join('')+'</div><div class="cv-cap-observed" style="overflow-x:auto"><table><thead><tr><th>character</th><th>creation cv</th><th>message cv</th><th>est. ucu cv</th><th>est. total cv</th><th>cap in replay</th></tr></thead><tbody>'+rows.map(r=>'<tr data-cid="'+esc(r[0])+'"><th scope="row">'+esc(input.name[r[0]]||r[0])+' <small>'+esc(r[0])+'</small></th><td>'+number(r[1])+'</td><td>'+number(r[2])+'</td><td>'+number(r[3])+'</td><td>'+number(r[1]+r[2]+r[3])+'</td><td>'+esc(r[4] ? r[4]+(input.capAnchors[r[0]]===r[4]?' · checkpoint':' · calculated') : '—')+'</td></tr>').join('')+'</tbody></table></div>';
-  get('status').textContent=data.shortfall>.005?'CV shortfall: '+number(data.shortfall)+' · not assigned to a character':'replay only · existing caps unchanged';
+  get('day-status').textContent=data.shortfall>.005?'CV shortfall: '+number(data.shortfall)+' · not assigned to a character':'replay only · existing caps unchanged';
  }
  function refresh(){
   try{
    input=buildReplayInputs(...source(),{marks});
    result=runChronologicalCv({ledger:input.periods,series:input.byCid,baseline:input.baseline,capAnchors:input.capAnchors,point:'mid',reserveAmbiguous:false});
+   const list=replayCapOverview(result,input.name), end=result.report.at(-1).to;
+   get('status').textContent=list.filter(x=>x.cap).length+' / '+list.length+' caps · 2026-03-17 → '+end;
+   get('overview').innerHTML='<div class="cv-cap-observed"><table><thead><tr><th>character</th><th>cap date in replay</th></tr></thead><tbody>'+list.map(row=>'<tr data-cap-cid="'+esc(row.cid)+'"><th scope="row">'+esc(row.name)+'</th><td>'+(row.cap?'<strong>'+esc(row.cap.split('-').reverse().join('-'))+'</strong><br><small>'+esc(row.state)+'</small>':esc(row.state))+'</td></tr>').join('')+'</tbody></table></div>';
    const old=get('date').value;get('date').innerHTML=[...result.report].reverse().map(x=>'<option>'+esc(x.to)+'</option>').join('');
    if(result.report.some(p=>p.to===old))get('date').value=old;
    get('marks').innerHTML=input.eligibleMarks.map(x=>'<label class="cv-cap-recon-mini"><input type="checkbox" data-mark="'+esc(x.key)+'" '+(x.selected?'checked ':'')+(x.locked?'disabled':'')+'> '+esc(x.date)+' · '+(x.delta>0?'+':'')+number(x.delta)+' cv</label>').join('')||'<p class="cv-cap-recon-muted">no unclassified ±30 updates</p>';
    render();
-  }catch(e){get('status').textContent=e.message;get('result').textContent='';get('marks').textContent='';result=null;}
+  }catch(e){get('status').textContent=e.message;get('result').textContent='';get('marks').textContent='';get('overview').textContent='';get('day-status').textContent='';result=null;}
  }
  panel.addEventListener('toggle',()=>{if(panel.open)refresh();});
  get('go').addEventListener('click',refresh);
@@ -183,9 +192,23 @@ function liveCvReplaySource(){
  };
  return [state.meta,state.daily,dateList,view,cvSortedEntriesAsc()];
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={messageRange,buildReplayInputs,runChronologicalCv,installCvReplay};
+if(typeof module!=='undefined'&&module.exports)module.exports={messageRange,buildReplayInputs,runChronologicalCv,installCvReplay,replayCapOverview};
 else if(typeof document!=='undefined'){
- const ready=()=>{if(new URLSearchParams(location.search).get('cv-replay')==='1')installCvReplay(document,liveCvReplaySource);};
+ const ready=()=>{
+  if(new URLSearchParams(location.search).get('cv-replay')!=='1')return;
+  const replay=installCvReplay(document,liveCvReplaySource);
+  if(!replay)return;
+  dashboardShowView('cv',{scroll:false,remember:false});
+  cvSelectHubTab('caps');
+  cvSelectCapsTab('reconstruction');
+  const start=Date.now();
+  const openWhenReady=()=>{
+   if(cvState.loaded&&state.meta.size>0){replay.panel.open=true;return;}
+   if(Date.now()-start<20000){setTimeout(openWhenReady,250);return;}
+   replay.panel.open=true;
+  };
+  openWhenReady();
+ };
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ready,{once:true});else ready();
 }
 
