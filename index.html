@@ -12935,18 +12935,21 @@ function cvCapSigned(value){return Number.isFinite(value)?`${value>0?'+':''}${cv
 
 function cvCapBoundaryForCid(cid){
   const date=cvCappedDate(cid);if(!date)return null;
+  // A snapshot total may include substantial growth after the actual cap.
+  const characterCv=cvCharacterValueForCid(cid,date).characterCv;
+  const withinCap=messages=>Number.isSafeInteger(messages)&&messages>=0&&Number.isFinite(characterCv)&&characterCv+messages*CV_PER_MESSAGE<=500+1e-7;
   const r=cvCapReconstruct(date);
   if(r.state==='ready' && r.reconciled){
     const bot=(r.candidates||[]).find(bot=>String(bot.cid)===String(cid));
-    if(Number.isFinite(bot?.capAtMessages))return {date,messages:bot.capAtMessages,source:'cv-reconstructed'};
+    if(withinCap(bot?.capAtMessages))return {date,messages:bot.capAtMessages,source:'cv-reconstructed'};
     if(r.excluded>0)return null;
     const snapshot=snapshotBot(cvExactDailyEntry(date)?.snapshot||{bots:[]},cid);
-    if(Number.isFinite(snapshot?.messages))return {date,messages:snapshot.messages,source:'recorded'};
+    if(withinCap(snapshot?.messages))return {date,messages:snapshot.messages,source:'recorded'};
   }
   const event=(eventsState.events||[]).find(e=>String(e.cid)===String(cid) && e.date===date && cvCapEventHasMarker(e));
   const match=String(event?.note||'').match(/^Cap messages: (\d+)\s*$/m);
   const messages=match?Number(match[1]):NaN;
-  return Number.isSafeInteger(messages) && messages>=0?{date,messages,source:'recorded'}:null;
+  return withinCap(messages)?{date,messages,source:'recorded'}:null;
 }
 
 function renderCvEstimator(){
@@ -12986,7 +12989,7 @@ function renderCvEstimator(){
       return ' · '+cvCapReconEsc(cvCapSigned(entry.value)+' '+label+' CV');
     }).join('');
     const messageLabel=messageCv===null
-      ? (meta.cap && fullMessageCv!==null?number(fullMessageCv)+' message CV before cap check':'message CV not determined')
+      ? (meta.cap?'message CV at saved cap not determined':'message CV not determined')
       : number(messageCv)+(meta.cap?' estimated message CV at cap':' message CV');
     const ucuLabel=meta.cap
       ? (neededAt500!==null && neededAt500>=0?number(neededAt500)+' UCU CV needed if cap is 500':'UCU CV not determined')
