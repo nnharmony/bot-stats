@@ -215,7 +215,29 @@ function installCvReplay(document,source) {
  get('marks').addEventListener('change',e=>{const key=e.target.dataset.mark;if(!key)return;if(e.target.checked)marks.add(key);else marks.delete(key);refresh();});
  return {panel,refresh};
 }
-function installCharacterCapSuggestions(document,getRows){
+function capDateUpdates(items,currentDate,hasKnownBoundary){
+ return [...items.values()].flatMap(item=>{
+  const before=currentDate(item.cid);
+  if(!before||!item.cap||before===item.cap||!item.capDetail||hasKnownBoundary(item.cid,before))return [];
+  return [{cid:item.cid,name:item.name,before,after:item.cap,anchor:item.capSource==='anchor'}];
+ });
+}
+async function applyCapDateUpdates(items,currentDate,persist,reload,protectedBoundary=()=>false){
+ const pending=[], losses=[];
+ for(const item of items){
+  if(currentDate(item.cid)!==item.before||protectedBoundary(item.cid,item.before)){losses.push(item.name);continue;}
+  try{await persist(item.cid,true,item.after);pending.push(item);}
+  catch{losses.push(item.name);}
+ }
+ await reload();
+ const changed=[];
+ for(const item of pending){
+  if(currentDate(item.cid)===item.after)changed.push(item);
+  else losses.push(item.name);
+ }
+ return {changed,losses};
+}
+function installCharacterCapSuggestions(document,getRows,batch=null){
  const box=document.getElementById('cvBotEstimatorRows');
  const view=document.getElementById('cvCaps-character');
  const caps=document.getElementById('cvView-caps');
@@ -223,6 +245,50 @@ function installCharacterCapSuggestions(document,getRows){
  if(!box||!view||!caps||!hub)return;
  const number=new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2});
  let scheduled=false;
+ const panel=batch?document.createElement('details'):null;
+ if(panel){
+  panel.className='cv-cap-recon';
+  panel.innerHTML='<summary>review new cap dates</summary><div class="cv-cap-recon-body"><div data-r-batch-list></div><button type="button" class="copy-table-button" data-r-batch-save>save selected cap dates</button><p data-r-batch-status aria-live="polite"></p></div>';
+  box.before(panel);
+ }
+ let pending=[], busy=false;
+ const batchList=panel?.querySelector('[data-r-batch-list]');
+ const batchButton=panel?.querySelector('[data-r-batch-save]');
+ const status=panel?.querySelector('[data-r-batch-status]');
+ let lastSignature='';
+ const displayDate=s=>s.split('-').reverse().join('-');
+ function refreshBatch(lookup){
+  if(!panel||busy)return;
+  const next=capDateUpdates(lookup,batch.current,batch.hasKnownBoundary);
+  const sig=JSON.stringify(next);
+  if(sig===lastSignature)return;
+  lastSignature=sig;
+  pending=next;
+  panel.hidden=!pending.length&&!status.textContent;
+  panel.querySelector('summary').textContent=pending.length?'review new cap dates · '+pending.length:'review new cap dates';
+  batchButton.disabled=!pending.length;
+  batchList.replaceChildren(...pending.map(item=>{
+   const label=document.createElement('label');
+   label.className='cv-cap-recon-mini';label.style.display='block';
+   const check=document.createElement('input');check.type='checkbox';check.checked=true;check.dataset.rItem=item.cid;
+   label.append(check,' '+item.name+' · '+displayDate(item.before)+' → '+displayDate(item.after)+(item.anchor?' · checkpoint':' · estimated'));
+   return label;
+  }));
+ }
+ if(panel){
+  panel.hidden=true;
+  batchButton.addEventListener('click',async ()=>{
+   if(busy)return;
+   const picks=new Set([...batchList.querySelectorAll('input:checked')].map(x=>x.dataset.rItem));
+   const selected=pending.filter(item=>picks.has(item.cid));
+   if(!selected.length)return;
+   busy=true;batchButton.disabled=true;status.textContent='saving…';
+   try{
+    const out=await batch.apply(selected);status.textContent=out.changed.length+' cap dates saved'+(out.losses.length?' · not confirmed: '+out.losses.join(', '):'');
+   }catch(error){status.textContent=error?.message||'save not confirmed';}
+   finally{busy=false;lastSignature='';refresh();}
+  });
+ }
  const visible=()=>!view.hidden&&!caps.hidden&&!hub.hidden;
  const refresh=()=>{
   if(!visible()||scheduled)return;
@@ -230,6 +296,7 @@ function installCharacterCapSuggestions(document,getRows){
   setTimeout(()=>{
    scheduled=false;if(!visible())return;
    const lookup=getRows();if(!lookup)return;
+   refreshBatch(lookup);
    for(const row of box.querySelectorAll('[data-cv-cap-cid]')){
     const item=lookup.get(row.dataset.cvCapCid), detail=item?.capDetail;
     const current=row.querySelector('[data-r-cap-inline]'), key=detail?JSON.stringify(detail):'';
@@ -271,6 +338,15 @@ function liveCharacterCapSuggestions(){
    cached=new Map(replayCapOverview(result,i.name).map(row=>[row.cid,row]));
    refs=next; return cached;
   }catch{tried=next;return null;}
+ },{
+  current:cvCappedDate,
+  hasKnownBoundary:(cid,date)=>(eventsState.events||[]).some(e=>String(e.cid)===cid&&e.date===date&&cvCapEventHasMarker(e)&&/^Cap messages: \\d+\\s*$/m.test(e.note||'')),
+  apply:async function(items){
+   if(!eventsState.unlocked)throw Error('Unlock events before saving cap dates.');
+   await loadEvents();
+   const out=await applyCapDateUpdates(items,cvCappedDate,cvPersistManualCap,loadEvents,this.hasKnownBoundary);
+   try{drawCompareChart();dashboardRefresh();}catch{}return out;
+  }
  });
 }
 function liveCvReplaySource(){
@@ -283,7 +359,7 @@ function liveCvReplaySource(){
  };
  return [state.meta,state.daily,dateList,view,cvSortedEntriesAsc()];
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={messageRange,buildReplayInputs,runChronologicalCv,installCvReplay,replayCapOverview,installCharacterCapSuggestions};
+if(typeof module!=='undefined'&&module.exports)module.exports={messageRange,buildReplayInputs,runChronologicalCv,installCvReplay,replayCapOverview,installCharacterCapSuggestions,capDateUpdates,applyCapDateUpdates};
 else if(typeof document!=='undefined'){
  const ready=()=>{
   liveCharacterCapSuggestions();
