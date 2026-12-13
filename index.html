@@ -2231,6 +2231,22 @@ h1{
 .cv-bot-estimator-row:first-child{
   border-top:0;
 }
+.cv-cap-at-glance{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 8px;margin:5px 0 2px;font-size:13px;font-variant-numeric:tabular-nums}
+.cv-cap-at-glance b{color:#f3e5ee;font-size:16px}.cv-cap-at-glance small{color:#c6a9bc;font-size:11px}
+.cv-cap-timeline-note{color:#e6cfde;margin:6px 0}.cv-char-timeline-scroll{max-height:24rem;overflow:auto;overscroll-behavior:contain}
+.cv-char-timeline-scroll table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.cv-char-timeline-scroll :is(th,td){padding:6px 5px;text-align:right}.cv-char-timeline-scroll th:first-child{text-align:left}
+.cv-char-timeline-scroll thead th{position:sticky;top:0;background:#271e2c;color:#eddde7;z-index:1}
+.cv-char-timeline-scroll tr.is-cap{background:rgba(222,141,196,.13)}
+@media(max-width:620px){
+ .cv-char-timeline-scroll table,.cv-char-timeline-scroll tbody{display:block;width:100%}
+ .cv-char-timeline-scroll thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .cv-char-timeline-scroll tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 8px;padding:8px 7px;border-top:1px solid #534158}
+ .cv-char-timeline-scroll tbody :is(th,td){padding:0;text-align:left;overflow-wrap:anywhere;line-height:1.28}
+ .cv-char-timeline-scroll tbody th{grid-column:1/-1;color:#e6cfde}
+ .cv-char-timeline-scroll td:before{content:attr(data-label);display:block;color:#cfb7c8;font-size:10px;font-weight:400}
+ .cv-char-timeline-scroll td small{display:block}
+}
 .cv-bot-estimator-top{
   display:flex;
   justify-content:space-between;
@@ -13359,14 +13375,18 @@ function renderCvEstimator(){
       ? (meta.cap?'message CV at cap not determined':'message CV not determined')
       : number(messageCv)+(previous?' message CV before cap day':meta.cap?' estimated message CV at cap':unresolvedCap?' message CV before cap check':' message CV');
     const ucuLabel=estimatedUcuCv===null?'— UCU CV':'≈ '+number(estimatedUcuCv)+' UCU CV';
-    const capLabel=limitOnly?'capped by ':meta.capSource==='automatic'?'calculated cap ':'manual correction ';
+    const cutoff=account?.capDetail?.at??beforeCap?.messages;
+    const atGlance=!meta.cap?'':Number.isSafeInteger(cutoff)
+      ? '<div class="cv-cap-at-glance"><b>'+fmt.format(cutoff)+'</b> messages at cap <small>· '+cvCapReconEsc(shortGraphDate(meta.cap))+'</small></div>'
+      : '<div class="cv-cap-at-glance">Messages at cap: — <small>· capped by '+cvCapReconEsc(shortGraphDate(meta.cap))+'</small></div>';
     return `
       <div class="cv-bot-estimator-row ${colorClass}" data-cv-cap-cid="${cvCapReconEsc(cid)}">
         <div class="cv-bot-estimator-top">
           <span class="cv-bot-estimator-name">${cvCapReconEsc(meta.name)}</span>
           <span class="cv-bot-estimator-value">${value}</span>
         </div>
-        <div class="cv-bot-estimator-detail"><b>${totalLine}</b>${meta.cap?' · '+capLabel+cvCapReconEsc(meta.cap):''}<br>${number(character.creationCv)} creation CV${corrections} · ${limitOnly&& !account?.first?'CV at cap not reconciled':messageLabel+' · <span>'+ucuLabel+'</span>'+capCvNote}</div>
+        ${atGlance}
+        <div class="cv-bot-estimator-detail"><b>${totalLine}</b><br>${number(character.creationCv)} creation CV${corrections} · ${limitOnly&& !account?.first?'CV at cap not reconciled':messageLabel+' · <span>'+ucuLabel+'</span>'+capCvNote}</div>
         <div class="cv-cap-track" role="img" aria-label="${barLabel}" title="${barLabel}">
           <div class="cv-cap-bar" style="width:${width}%;--cv-gradient-size:${width>0?10000/width:100}%"></div>
         </div>
@@ -13398,9 +13418,14 @@ function cvInstallTimelineView(){
     const fmt4=new Intl.NumberFormat('nl-NL',{maximumFractionDigits:4});
     const number=x=>Number.isFinite(x)?fmt4.format(x):'—';
     const cap=account.capDetail;
-    const details=cap?'<p>'+number(cap.at)+' at cutoff · '+number(cap.included)+' counted · '+number(cap.cut)+' after cutoff · '+number(cap.borrowed)+' earlier UCU CV reassigned</p>':'';
-    const detail=r=>r.reassigned?'<small> ('+(r.reassigned>0?'+':'')+number(r.reassigned)+' reassigned)</small>':'';
-    root.innerHTML=details+'<div class="cv-message-details-scroll" style="max-height:24rem;overflow:auto"><table><thead><tr><th>date</th><th>total messages</th><th>eligible messages</th><th>message CV</th><th>UCU CV</th><th>character CV</th><th>profile CV</th></tr></thead><tbody>'+account.rows.map(r=>'<tr><th scope="row">'+cvCapReconEsc(r.date)+(r.cap?' · cap':r.baseline?' · baseline':r.creation?' · new':'')+'</th><td>'+number(r.observed)+'</td><td>'+number(r.eligible)+'</td><td>'+number(r.message)+'</td><td>'+number(r.ucu)+detail(r)+'</td><td>'+number(r.total)+'</td><td>'+number(cvTimelineModel?.byDate.get(r.date)?.profileEnd)+'</td></tr>').join('')+'</tbody></table></div>';
+    const details=cap?'<p class="cv-cap-timeline-note">Cap day: '+number(cap.included)+' messages counted · '+number(cap.cut)+' after cap'+(cap.borrowed>=.01?' · '+number(cap.borrowed)+' earlier UCU CV reassigned':'')+'</p>':'';
+    const detail=r=>Math.abs(r.reassigned||0)>=.01?'<small> ('+(r.reassigned>0?'+':'')+number(r.reassigned)+' reassigned)</small>':'';
+    const field=(label,value)=>'<td data-label="'+label+'">'+value+'</td>';
+    root.innerHTML=details+'<div class="cv-char-timeline-scroll"><table><thead><tr><th>date</th><th>total messages</th><th>eligible messages</th><th>message CV</th><th>UCU CV</th><th>character CV</th><th>profile CV</th></tr></thead><tbody>'+
+      account.rows.map(r=>'<tr'+(r.cap?' class="is-cap"':'')+'><th scope="row">'+cvCapReconEsc(r.date)+(r.cap?' · cap':r.baseline?' · baseline':r.creation?' · new':'')+'</th>'+
+        field('Total messages',number(r.observed))+field('Eligible messages',number(r.eligible))+field('Message CV',number(r.message))+
+        field('UCU CV',number(r.ucu)+detail(r))+field('Character CV',number(r.total))+field('Profile CV',number(cvTimelineModel?.byDate.get(r.date)?.profileEnd))+
+        '</tr>').join('')+'</tbody></table></div>';
   },true);
 }
 function cvManualCapDefaultDate(){
