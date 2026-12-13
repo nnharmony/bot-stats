@@ -13,6 +13,7 @@ a{color:var(--accent);text-decoration:none}button,input,select,textarea{font:inh
 .money{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}.money b{display:block;font-size:17px}.badge{display:inline-block;font-size:12px;font-weight:650;border-radius:6px;padding:2px 6px;border:1px solid #525676;color:#cbd1ff;margin:2px 3px 2px 0;white-space:normal}.creation{color:#c4e7d4;border-color:#446859}.moderation{color:#f2bbca;border-color:#744857}.moderation.unbanned,.moderation.unban30{color:#b9ead9;border-color:#407d6c;background:#203832}.moderation.shadow_ban{color:#f2b9cb;border-color:#8f4d65;background:#402633}.moderation.hard_ban,.moderation.hard_ban_extra{color:#ffb1a6;border-color:#9b514b;background:#442825}.adjustment{color:#ead3a8;border-color:#756349}.marker{color:#dbc9fc;border-color:#665986}.removed{color:#ccd0d8;border-color:#5c6170}.level_up,.level_down{font-weight:750}.spread{display:flex;gap:6px;flex-wrap:wrap}.detail{margin-top:8px}.part{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0;border:1px solid var(--line);border-radius:9px;padding:8px}.part label:first-child,.part label:nth-child(4){grid-column:1/-1}.part button{justify-self:start}.part label,input,textarea,select{width:100%}#months,#years{width:100%}
 dialog{background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:14px;width:min(94vw,560px);max-height:88dvh;overflow:auto;padding:14px}dialog::backdrop{background:#0009}.bar{position:sticky;bottom:-14px;background:var(--panel);padding:10px 0;border-top:1px solid var(--line);margin-top:12px}#feedback,#notice{color:#e6c6a9;white-space:pre-wrap}[hidden]{display:none!important}.issue{border-top:1px solid var(--line);padding:9px 0}.timeline-group{border-left:2px solid #8876a7}.rule{margin-top:9px;padding-top:8px;border-top:1px solid var(--line)} .topline{color:#c9bbdf;text-transform:uppercase;letter-spacing:.13em;font-size:10px;font-weight:750}
 @media(min-width:650px){.controls{grid-template-columns:2fr 1fr 1fr 1fr}.controls .wide{grid-column:auto}} 
+.ledger-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:8px}.ledger-controls label{font-size:12px;color:var(--muted);min-width:0}.ledger-controls select{font-size:16px;padding:5px 3px;min-height:40px}.ledger-search{margin-top:7px;min-height:40px;font-size:16px}.ledger-filter-panel{padding:9px}.navmonth select{font-size:16px;padding:5px}.month-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:9px 0}.month-grid label{display:flex;align-items:center;min-height:40px;gap:5px;padding:5px;border:1px solid var(--line);border-radius:8px;cursor:pointer}.month-grid input{width:auto;margin:0;accent-color:#c5adeb}.month-grid label:has(input:checked){background:#302940;border-color:#9381af}.month-summary{min-width:0;flex:1;overflow-wrap:anywhere}.month-summary-row{display:flex;align-items:center;gap:8px}.month-summary-row button{flex:none}
 </style>
 <main>
 <div class="head"><div><div class="topline">creator level &amp; value · trial</div><h1>CV-ledger</h1></div><a href="./#cv">← back to tracker</a></div>
@@ -20,9 +21,12 @@ dialog{background:var(--panel);color:inherit;border:1px solid var(--line);border
 <nav aria-label="Ledger view"><button data-tab="ledger" aria-pressed="true">ledger</button><button data-tab="review" aria-pressed="false">review</button><button data-tab="log" aria-pressed="false">history</button></nav>
 <section id="ledger-tools">
 <div class="row"><button id="add" class="primary">+ entry</button><strong id="summary"></strong></div>
-<div class="panel">
-<div class="navmonth"><button id="prev" aria-label="Previous month">‹</button><select id="months" aria-label="Month"></select><select id="years" aria-label="Year"></select><button id="next" aria-label="Next month">›</button></div>
-<div class="controls"><label class="wide">Search<input id="search" type="search" placeholder="character, CID, date, note…"></label><label>Range<select id="scope"><option value="month">this month</option><option value="all">all history</option></select></label><label>Type<select id="typeFilter"></select></label><label>Character<select id="charFilter"></select></label></div>
+<div class="panel ledger-filter-panel">
+<div id="month-nav" class="navmonth"><button id="prev" aria-label="Previous month">‹</button><select id="months" aria-label="Month"></select><select id="years" aria-label="Year"></select><button id="next" aria-label="Next month">›</button></div>
+<div id="month-summary-row" class="month-summary-row" hidden><span id="month-summary" class="month-summary"></span><button type="button" id="change-months">edit months</button></div>
+<div class="ledger-controls"><label>Range<select id="scope"><option value="month">this month</option><option value="multi">select months…</option><option value="all">all history</option></select></label><label>Type<select id="typeFilter"></select></label><label>Character<select id="charFilter"></select></label></div>
+<input class="ledger-search" id="search" type="search" aria-label="Search" placeholder="Search by character, CID, date or note">
+<div id="month-chooser" class="rule" hidden><label>Year<select id="pick-year"></select></label><div id="month-grid" class="month-grid" role="group" aria-label="Months"></div><div class="spread"><button type="button" id="apply-months" class="primary">apply months</button><button type="button" id="cancel-months">cancel</button></div></div>
 </div></section>
 <p id="notice" role="status"></p><section id="view" aria-label="Content"></section>
 <details class="panel"><summary>trial data &amp; backup</summary><p class="muted">Trial edits are saved only in this browser. Your live ledger is unchanged.</p><div class="spread rule"><button id="copy-live">Back up &amp; copy my ledger</button><button id="download" hidden>Download original backup</button><button id="export">Export trial edits</button></div>
@@ -60,6 +64,10 @@ const sampleNoteTranslations={"Betrouwbaar ijkpunt":"Trusted baseline","Oefenvoo
 const trialLabelTranslations={"Eerdere versie hersteld":"Earlier version restored","Entry toevoegen":"Add entry","Entry bewerken":"Edit entry","Entry ervoor invoegen":"Insert entry before","Entry erna invoegen":"Insert entry after","Entry splitsen":"Split entry","Entries samenvoegen":"Merge entries","Entry verwijderen":"Delete entry","Entry toegevoegd":"Entry added","Entry ingevoegd":"Entry inserted","Entry bewerkt":"Entry edited","Entry uitgesplitst":"Entry split","Entries samengevoegd":"Entries merged","Entry verwijderd":"Entry deleted"};
 const rowNote=r=>data.source==='demo'?(sampleNoteTranslations[r.note]||r.note):r.note;
 const historyLabel=h=>trialLabelTranslations[h.label]||h.label;
+let trackerOrder=["bzvck","bQdks","bNnb5","bMdKF","bsTTS","bDfmr","bTQu8","akhhg","ahZ3P","acWVq","a8BQr","aAbGf","aAYfC","aLnyd","aWuvL","aTDfY","4mBT9","4kqes","442bT","4Jq6k","48TWk","4ADuq","4qHqN","4EGsN","4DNE3","4D6Ww","YeCb8","YYZd8","YVLJv","YUwTr","Yvvgu","YSMu5","YRQhH","YL4ys","YZFnB","Xt443","XYqtB","XKK4Q","XKZNk","XVWHL","XUUmn","XUEfB","XA5He","XAFVe","XS5br","XSahn","XSNEh","XRdDd","XQ5RC","XQXYf"], chosenMonths=new Set(), pendingMonths=null, pickerYear='', rangeMode='month';
+const monthShort=new Intl.DateTimeFormat('en-GB',{month:'short',timeZone:'UTC'});
+const monthFull=new Intl.DateTimeFormat('en-GB',{month:'long',timeZone:'UTC'});
+const monthLabel=(key,formatter=monthShort)=>formatter.format(new Date(key+'-01T00:00:00Z'));
 let data=load(), tab='ledger', selected=(sort(data.rows).at(-1)?.date||iso()).slice(0,7), op=null;
 function saveData(next){
  const previous=data; 
@@ -105,7 +113,40 @@ function balance(rows){
   return {r,prior,delta,remainder,stated,unresolved};
  });
 }
-const opts=()=>N([['','all characters'],['@removed','removed characters'],...Object.entries(data.names).sort((a,b)=>a[1].localeCompare(b[1],'nl'))]);
+function latestCharacters(){
+ const rank=new Map(trackerOrder.map((cid,i)=>[cid,i])), first=new Map();
+ for(const r of sort(data.rows))for(const p of r.parts)if(p.cid&&!first.has(p.cid))first.set(p.cid,r.date);
+ const names={...Object.fromEntries([...first.keys()].map(cid=>[cid,cid])),...data.names};
+ return Object.entries(names).sort((a,b)=>(rank.get(a[0])??Infinity)-(rank.get(b[0])??Infinity)||
+   (first.get(b[0])||'').localeCompare(first.get(a[0])||'')||a[1].localeCompare(b[1],'en'));
+}
+const opts=()=>N([['','all characters'],...latestCharacters(),['@removed','removed characters']]);
+const monthOptions=()=>[...new Set([Number(iso().slice(0,4)),Number(selected.slice(0,4)),...data.rows.map(r=>+r.date.slice(0,4)),...[...chosenMonths].map(m=>Number(m.slice(0,4)))])].sort((a,b)=>b-a);
+function renderMonthRange(){
+ $('scope').value=pendingMonths?'multi':rangeMode;
+ $('month-nav').hidden=rangeMode!=='month';
+ $('month-summary-row').hidden=rangeMode!=='multi';
+ $('month-summary').textContent=[...chosenMonths].sort().map(m=>monthLabel(m)+' '+m.slice(0,4)).join(' · ');
+ $('month-chooser').hidden=!pendingMonths;
+ if(!pendingMonths)return;
+ $('pick-year').innerHTML=N(monthOptions().map(y=>[y,y]));$('pick-year').value=pickerYear;
+ $('month-grid').innerHTML=Array.from({length:12},(_,i)=>{
+  const key=pickerYear+'-'+String(i+1).padStart(2,'0');
+  return '<label><input type="checkbox" value="'+key+'" aria-label="'+monthLabel(key,monthFull)+' '+pickerYear+'" '+(pendingMonths.has(key)?'checked':'')+'>'+monthLabel(key)+'</label>';
+ }).join('');
+ $('apply-months').disabled=!pendingMonths.size;
+}
+function startMonthRange(){
+ pendingMonths=new Set(rangeMode==='multi'?chosenMonths:[]);
+ pickerYear=(rangeMode==='multi'?[...chosenMonths].sort().at(-1)||selected:selected).slice(0,4);
+ renderMonthRange();
+ $('pick-year').focus();
+}
+function useRange(mode){rangeMode=mode;pendingMonths=null;render()}
+function inRange(date){
+ const key=date.slice(0,7);
+ return rangeMode==='all'||(rangeMode==='multi'?chosenMonths.has(key):key===selected);
+}
 const tag=(p)=>{const [label,cl]=known(p.type);return '<span class="badge '+cl+' '+esc(p.type)+'">'+esc(p.type==='legacy'&&p.original?p.original:label)+'</span>'};
 const partName=p=>p.type.startsWith('removed_')?(p.name||'removed characters'):(data.names[p.cid]||p.cid||'');
 const human=d=>new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(d+'T00:00:00Z'));
@@ -115,17 +156,17 @@ function selectMonths(){
  $('years').innerHTML=N(Array.from({length:high-low+1},(_,i)=>[low+i,low+i]));
  $('months').value=selected.slice(5);$('years').value=selected.slice(0,4);
 }
-function moveMonth(n){const [y,m]=selected.split('-').map(Number);selected=new Date(Date.UTC(y,m-1+n,1)).toISOString().slice(0,7);$('scope').value='month';render()}
+function moveMonth(n){const [y,m]=selected.split('-').map(Number);selected=new Date(Date.UTC(y,m-1+n,1)).toISOString().slice(0,7);useRange('month')}
 function filters(){
- const q=$('search').value.toLowerCase().trim(), all=$('scope').value==='all', t=$('typeFilter').value, c=$('charFilter').value;
+ const q=$('search').value.toLowerCase().trim(), t=$('typeFilter').value, c=$('charFilter').value;
  const allRows=balance(data.rows);
  const groups=new Map();
- for(const b of allRows){const r=b.r;if(!all&&!r.date.startsWith(selected))continue;if(t&&!r.parts.some(p=>p.type===t))continue;if(c&&!r.parts.some(p=>c==='@removed'?p.type.startsWith('removed_'):p.cid===c))continue;if(q&&![r.date,r.measured,fmt(r.measured),r.note,...r.parts.flatMap(p=>[p.cid,partName(p),known(p.type)[0],p.note,p.original])].join(' ').toLowerCase().includes(q))continue;
+ for(const b of allRows){const r=b.r;if(!inRange(r.date))continue;if(t&&!r.parts.some(p=>p.type===t))continue;if(c&&!r.parts.some(p=>c==='@removed'?p.type.startsWith('removed_'):p.cid===c))continue;if(q&&![r.date,r.measured,fmt(r.measured),r.note,...r.parts.flatMap(p=>[p.cid,partName(p),known(p.type)[0],p.note,p.original])].join(' ').toLowerCase().includes(q))continue;
  if(!groups.has(r.date))groups.set(r.date,[]);groups.get(r.date).push(b)}
  return groups
 }
 function render(){
- selectMonths();
+ selectMonths();renderMonthRange();
  const t=$('typeFilter').value,c=$('charFilter').value;
  $('typeFilter').innerHTML=N([['','all types'],...Object.entries(TYPES).map(([k,v])=>[k,v[0]])]);$('typeFilter').value=t;
  $('charFilter').innerHTML=opts();if([...$('charFilter').options].some(o=>o.value===c))$('charFilter').value=c;
@@ -272,8 +313,24 @@ $('form').onsubmit=e=>{
 function setTab(t){tab=t;render()}
 $('add').onclick=()=>openEditor('add');
 $('prev').onclick=()=>moveMonth(-1);$('next').onclick=()=>moveMonth(1);
-for(const s of ['months','years'])$(s).onchange=()=>{selected=$('years').value+'-'+$('months').value;$('scope').value='month';render()};
-for(const s of ['scope','typeFilter','charFilter'])$(s).onchange=render;
+for(const s of ['months','years'])$(s).onchange=()=>{selected=$('years').value+'-'+$('months').value;useRange('month')};
+$('scope').onchange=()=>{
+ const next=$('scope').value;
+ if(next==='multi'){startMonthRange();$('scope').value='multi'}else useRange(next);
+};
+$('change-months').onclick=startMonthRange;
+$('pick-year').onchange=()=>{pickerYear=$('pick-year').value;renderMonthRange();$('scope').value='multi'};
+$('month-grid').onchange=e=>{
+ if(!pendingMonths||e.target.type!=='checkbox')return;
+ if(e.target.checked)pendingMonths.add(e.target.value);else pendingMonths.delete(e.target.value);
+ $('apply-months').disabled=!pendingMonths.size;
+};
+$('apply-months').onclick=()=>{
+ if(!pendingMonths?.size)return;
+ chosenMonths=pendingMonths;selected=[...chosenMonths].sort().at(-1);useRange('multi');$('change-months').focus();
+};
+$('cancel-months').onclick=()=>{pendingMonths=null;renderMonthRange();(rangeMode==='multi'?$('change-months'):$('scope')).focus()};
+for(const s of ['typeFilter','charFilter'])$(s).onchange=render;
 $('search').oninput=render;
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
 $('view').onclick=e=>{
@@ -281,7 +338,7 @@ $('view').onclick=e=>{
  const k=b.dataset.op,r=data.rows.find(x=>x.id===b.dataset.id);
  if(k==='restore')return openEditor('restore',data.history.find(x=>x.id===b.dataset.id));
  if(!r)return;
- if(k==='locate'){selected=r.date.slice(0,7);$('search').value='';$('scope').value='month';$('typeFilter').value='';$('charFilter').value='';setTab('ledger');const d=[...document.querySelectorAll('details.entry')].find(x=>x.dataset.id===r.id);if(d){d.open=true;d.scrollIntoView({block:'center'})}return}
+ if(k==='locate'){selected=r.date.slice(0,7);rangeMode='month';pendingMonths=null;$('search').value='';$('typeFilter').value='';$('charFilter').value='';setTab('ledger');const d=[...document.querySelectorAll('details.entry')].find(x=>x.dataset.id===r.id);if(d){d.open=true;d.scrollIntoView({block:'center'})}return}
  openEditor(k,r)
 };
 const alias={new:'hq_new',ban:'shadow_ban',violation:'hard_ban',unban:'unbanned',level_upgrade:'level_up',level_downgrade:'level_down',removed_character_add:'removed_add',removed_character_sub:'removed_sub',manual_adjustment:'manual'};
@@ -334,11 +391,17 @@ $('copy-live').onclick=async()=>{
   const copy=convert(cv,names,captured);
   await rawBackup('readwrite',backup);
   if(!saveData(copy))return;
-  $('scope').value='month';selected=sort(copy.rows).at(-1).date.slice(0,7);render();
+  selected=sort(copy.rows).at(-1).date.slice(0,7);useRange('month');
   status.textContent='Backup saved · '+cv.entries.length+' original CV entries copied. Download the backup under trial data & backup.';
  }catch(e){status.textContent=e.name==='TypeError'?'The backup could not connect. Your tracker was not changed.':e.message+' Your tracker was not changed.'}
  finally{button.disabled=false}
 };
 render();
+if(location.origin===ORIGIN)fetch('./bots.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(bots=>{
+ const latest=Array.isArray(bots)?bots:(bots?.bots||[]);
+ if(!latest.length)return;
+ trackerOrder=[...latest].sort((a,b)=>(Number(b.creation_order)||0)-(Number(a.creation_order)||0)).map(b=>String(b.cid||'')).filter(Boolean);
+ if(tab==='ledger'&&document.activeElement!==$('charFilter')&&!pendingMonths)render();
+}).catch(()=>{});
 </script>
 </html>
