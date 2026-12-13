@@ -8263,16 +8263,17 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 </section>
 <section class="cv-upgrade-view" id="cvView-caps" role="tabpanel" aria-labelledby="cvTab-caps" hidden>
   <div class="cv-upgrade-tabs cv-caps-subtabs" role="tablist" aria-label="cap views">
-    <button type="button" id="cvCapsTab-reconstruction" role="tab" data-cv-caps-tab="reconstruction" aria-controls="cvCaps-reconstruction" aria-selected="true">calculated caps</button>
-    <button type="button" id="cvCapsTab-character" role="tab" data-cv-caps-tab="character" aria-controls="cvCaps-character" aria-selected="false" tabindex="-1">character value</button>
+    <button type="button" id="cvCapsTab-character" role="tab" data-cv-caps-tab="character" aria-controls="cvCaps-character" aria-selected="true">character value</button>
+    <button type="button" id="cvCapsTab-reconstruction" role="tab" data-cv-caps-tab="reconstruction" aria-controls="cvCaps-reconstruction" aria-selected="false" tabindex="-1">reconstruction</button>
     <button type="button" id="cvCapsTab-capped" role="tab" data-cv-caps-tab="capped" aria-controls="cvCaps-capped" aria-selected="false" tabindex="-1">capped</button>
   </div>
-  <div id="cvCaps-character" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-character" hidden>
+  <div id="cvCaps-character" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-character">
     <div class="cv-bot-estimator"><div id="cvBotEstimatorRows" class="cv-bot-estimator-rows"></div></div>
   </div>
-  <div id="cvCaps-reconstruction" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-reconstruction">
+  <div id="cvCaps-reconstruction" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-reconstruction" hidden>
     <div id="cvReplayMount"></div>
-    <details class="cv-cap-recon"><summary>daily CV check</summary>
+    <script>if(new URLSearchParams(location.search).get("cv-replay")!=="1")document.getElementById("cvReplayMount").remove();</script>
+    <details class="cv-cap-recon" open><summary>daily CV check</summary>
     <div class="cv-cap-recon" id="cvCapReconstructionPanel">
       <div class="cv-cap-recon-body">
         <div class="cv-cap-recon-toolbar">
