@@ -13029,10 +13029,14 @@ function renderCvEstimator(){
       ? (displayEstimate===null?'CV at cap not determined':'Calculated CV at cap: '+value)
       : 'Estimated progress toward 500 CV';
     const capCvNote=capMismatch?' · CV split exceeds 500':'';
-    const corrections=character.adjustments.filter(entry=>entry.value!==0).map(entry=>{
-      const label=String(cvTypeLabel(entry.type)).replace(/\s*[+−-]\d+\s*$/,'');
-      return ' · '+cvCapReconEsc(cvCapSigned(entry.value)+' '+label+' CV');
-    }).join('');
+    // The card shows the net ban effect; individual events stay in the ledger.
+    const nonzeroCorrections=character.adjustments.filter(entry=>entry.value!==0);
+    const netCorrection=nonzeroCorrections.reduce((sum,entry)=>sum+entry.value,0);
+    const correctionLabel=nonzeroCorrections.length===1
+      ? String(cvTypeLabel(nonzeroCorrections[0].type)).replace(/\s*[+−-]\d+\s*$/,'')+' CV'
+      : 'net ban & unban CV';
+    const corrections=Math.abs(netCorrection)>1e-8
+      ? ' · '+cvCapReconEsc(cvCapSigned(netCorrection)+' '+correctionLabel) : '';
     const messageLabel=messageCv===null
       ? (meta.cap?'message CV at saved cap not determined':'message CV not determined')
       : number(messageCv)+(meta.cap?' estimated message CV at cap':' message CV');
