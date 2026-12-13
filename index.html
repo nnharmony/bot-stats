@@ -12564,8 +12564,18 @@ function cvAdjustmentOnlyEntry(entry){
     Number(entry.adjustment)===30 &&
     cvHistoricalHqFormTotals.get(entry.date+'|'+entry.botCid)?.includes(Number(entry.total))===true;
 }
+function cvMarchTrainRideRows(){
+  const date='2026-03-23';
+  const recorded=cvState.entries.find(e=>e.date===date&&e.type==='update'&&!e.botCid&&Number(e.total)===774);
+  const added=cvState.entries.find(e=>e.date===date&&e.botCid==='YYZd8'&&cvCreationTypes.has(e.type)&&Number(e.adjustment)===30&&Number(e.total)===816&&!cvMarkedAdjustmentOnly(e));
+  return recorded&&added?{recorded,added}:null;
+}
 function cvSortedEntriesAsc(includeCreationOnly=false){
-  return cvState.entries.filter(entry=>includeCreationOnly||!cvAdjustmentOnlyEntry(entry)).sort((a,b)=>
+  const correction=cvMarchTrainRideRows();
+  return cvState.entries
+    .filter(entry=>entry!==correction?.added&&(includeCreationOnly||!cvAdjustmentOnlyEntry(entry)))
+    .map(entry=>entry===correction?.recorded?{...entry,type:'hq_new',botCid:correction.added.botCid,adjustment:30}:entry)
+    .sort((a,b)=>
     String(a.date||'').localeCompare(String(b.date||'')) ||
     String(a.createdAt||'').localeCompare(String(b.createdAt||''))
   );
