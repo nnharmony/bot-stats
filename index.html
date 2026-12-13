@@ -8171,7 +8171,8 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
       <div id="cvMessageDetailsBody"></div>
     </dialog>
 
-<details class="cv-direct-entry" open><summary>cv update</summary>      <div class="cv-entry-form">
+<div id="cvUpdateEditorMount"></div>
+<details class="cv-direct-entry" id="cvEntryEditor" open><summary id="cvEntryEditorTitle">cv update</summary>      <div class="cv-entry-form">
         <div class="cv-field cv-date-field">
           <label for="cvDate">date</label>
           <input id="cvDate" type="date">
@@ -8218,7 +8219,8 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
         <div class="cv-entry-actions">
           <button id="cvSave" type="button">save</button>
           <button id="cvClear" type="button">clear</button>
-          <span id="cvSaveStatus"></span>
+          <button id="cvEditDelete" type="button" hidden>delete entry</button>
+          <span id="cvSaveStatus" role="status"></span>
         </div>
       </div>
 
@@ -8291,14 +8293,24 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 <section class="cv-upgrade-view" id="cvView-ledger" role="tabpanel" aria-labelledby="cvTab-ledger" hidden>    <details class="cv-ledger" open>
       <summary>cv ledger</summary>
 
-      <div class="cv-ledger-help">
-        No event time is used. The selected date is the cv date. Multiple updates on the same date are kept in entry order.
-      </div>
-
       <div class="cv-ledger-actions">
+        <button type="button" class="copy-table-button" id="cvLedgerAdd" aria-expanded="false" aria-controls="cvEntryEditor">+ entry</button>
         <button type="button" class="copy-table-button" id="cvLedgerRangeToggle" aria-label="Filter ledger by header date range" aria-pressed="true" aria-controls="cvLedgerRows"><span>all</span><span aria-hidden="true"> / </span><span>range</span></button>
         <button type="button" class="copy-table-button" id="cvLedgerCopy" disabled>copy</button>
       </div>
+      <div id="cvLedgerEditorMount"></div>
+      <div class="cv-ledger-filters">
+        <input type="search" id="cvLedgerSearch" placeholder="search ledger" aria-label="search by character, date or note">
+        <select id="cvLedgerTypeFilter" aria-label="entry type">
+          <option value="">all types</option>
+          <option value="updates">cv updates</option>
+          <option value="creation">creation CV</option>
+          <option value="bans">bans &amp; unbans</option>
+          <option value="settlement">settlements</option>
+          <option value="other">other adjustments</option>
+        </select>
+      </div>
+      <div id="cvLedgerCount" class="cv-ledger-count" aria-live="polite"></div>
       <div class="cv-ledger-table-wrap">
         <table class="cv-ledger-table">
           <thead>
@@ -13201,6 +13213,23 @@ function cvLedgerSelectedRows(asc,range){
     return {entry,delta,creationDelta:null,running:null};
   }).filter(({entry})=>(!range?.from||entry.date>=range.from)&&(!range?.to||entry.date<=range.to)).reverse();
 }
+function cvLedgerEntryGroup(type){
+  if(type==='update')return 'updates';
+  if(['new','hq_new','compliant_new'].includes(type))return 'creation';
+  if(['ban','shadow_ban','hard_ban','hard_ban_extra','unbanned'].includes(type))return 'bans';
+  return type==='settlement'?'settlement':'other';
+}
+function cvLedgerVisibleRows(asc){
+  const type=document.getElementById('cvLedgerTypeFilter')?.value||'';
+  const query=(document.getElementById('cvLedgerSearch')?.value||'').trim().toLocaleLowerCase();
+  const tokens=query.split(/\s+/).filter(Boolean);
+  return cvLedgerSelectedRows(asc,cvLedgerActiveRange()).filter(({entry})=>{
+    if(type&&type!==cvLedgerEntryGroup(entry.type))return false;
+    if(!tokens.length)return true;
+    const searchable=[entry.date,shortGraphDate(entry.date),entry.total,fmt.format(entry.total),entry.botCid,cvBotName(entry.botCid),cvTypeLabel(entry.type),cvVisibleEntryNote(entry)].join(' ').toLocaleLowerCase();
+    return tokens.every(token=>searchable.includes(token));
+  });
+}
 function cvLedgerCopyText(rows){
   const cell=value=>String(value??'').replace(/[\t\r\n]+/g,' ').trim();
   return [
@@ -13213,12 +13242,14 @@ function renderCvLedger(){
   if(!rows) return;
 
   const asc=cvSortedEntriesAsc(true);
-  const selected=cvLedgerSelectedRows(asc,cvLedgerActiveRange());
+  const selected=cvLedgerVisibleRows(asc);
   const copy=document.getElementById('cvLedgerCopy');
   if(copy)copy.disabled=!selected.length;
+  const count=document.getElementById('cvLedgerCount');
+  if(count)count.textContent=selected.length===asc.length?selected.length+' entries':selected.length+' of '+asc.length+' entries';
 
   if(!selected.length){
-    rows.innerHTML='<tr><td colspan="8">'+(asc.length?'no cv entries in this period':'no cv updates yet')+'</td></tr>';
+    rows.innerHTML='<tr><td colspan="8">'+(asc.length?'no matching entries':'no cv updates yet')+'</td></tr>';
     return;
   }
 
@@ -13240,6 +13271,11 @@ function renderCvLedger(){
 
     const dateLabel=
       `${shortGraphDate(entry.date)}${count>1?` #${order}`:''}`;
+    const bot=entry.botCid?cvBotName(entry.botCid):'';
+    const note=cvVisibleEntryNote(entry);
+    const subline=[bot,note].filter(Boolean).join(' · ');
+    const title=cvCapReconEsc(cvTypeLabel(entry.type));
+    const id=cvCapReconEsc(entry.id);
 
     return `
       <tr>
@@ -13248,13 +13284,12 @@ function renderCvLedger(){
         <td class="${shownDelta>0?'cv-ledger-positive':shownDelta<0?'cv-ledger-negative':''}">
           ${shownDelta===null?'—':cvFormatSigned(shownDelta)}
         </td>
-        <td>${cvTypeLabel(entry.type)}</td>
-        <td>${cvBotName(entry.botCid)}</td>
+        <td>${title}${subline?`<small class="cv-ledger-mobile-detail">${cvCapReconEsc(subline)}</small>`:''}</td>
+        <td>${cvCapReconEsc(bot||'—')}</td>
         <td>${entry.adjustment ? cvFormatSigned(entry.adjustment) : '—'}</td>
-        <td class="cv-ledger-note">${cvCapReconEsc(cvVisibleEntryNote(entry) || '—')}</td>
+        <td class="cv-ledger-note">${cvCapReconEsc(note || '—')}</td>
         <td>
-          <button type="button" data-cv-edit="${entry.id}">edit</button>
-          <button type="button" data-cv-delete="${entry.id}">delete</button>
+          <button type="button" data-cv-edit="${id}" aria-label="edit ${title}${bot?' · '+cvCapReconEsc(bot):''}">edit</button>
         </td>
       </tr>
     `;
@@ -14055,9 +14090,23 @@ function cvRenderMonthBreakdown(data){
   if(aboveRecorded>1e-7)cvUpgradeRow(panel,'message CV above recorded growth',cvPresent(aboveRecorded,true));
   if(pending)cvUpgradeRow(panel,'updates with unresolved breakdown',String(pending));
 }
+function cvLedgerEditorShow(show,scroll=false){
+  const editor=document.getElementById('cvEntryEditor');
+  const mount=document.getElementById('cvLedgerEditorMount');
+  if(!editor||!mount)return;
+  if(editor.parentNode!==mount)mount.append(editor);
+  editor.hidden=!show;editor.open=show;
+  document.getElementById('cvLedgerAdd')?.setAttribute('aria-expanded',String(show));
+  if(show&&scroll)editor.scrollIntoView({behavior:'smooth',block:'start'});
+}
 function cvSelectHubTab(tab,focus=false){
-  const entry=document.querySelector('#cvPanel .cv-direct-entry');
-  if(entry&&tab==='update')entry.open=true;
+  const editor=document.getElementById('cvEntryEditor');
+  const updateMount=document.getElementById('cvUpdateEditorMount');
+  if(editor&&updateMount&&tab==='update'){
+    if(editor.previousElementSibling!==updateMount)updateMount.after(editor);
+    editor.hidden=false;editor.open=true;
+  }
+  if(editor&&tab==='ledger')cvLedgerEditorShow(Boolean(cvState.editingId||editor.parentNode?.id==='cvLedgerEditorMount'&&!editor.hidden));
   for(const button of document.querySelectorAll('[data-cv-tab]')){
     const yes=button.dataset.cvTab===tab;
     button.setAttribute('aria-selected',String(yes));button.tabIndex=yes?0:-1;
@@ -14423,8 +14472,18 @@ function cvRestoreFormDraft(){
   cvState.editingId=typeof draft.editingId==='string'&&draft.editingId?draft.editingId:null;
   if(draft.suggested===true)document.getElementById('cvTotal').dataset.cvAutofilled='true';
   document.getElementById('cvSave').textContent=cvState.editingId?'update':'save';
+  cvSyncEditorLabel();
   cvUpdateAdjustmentDisplay(document.getElementById('cvType').value);
   return true;
+}
+function cvSyncEditorLabel(){
+  const editing=Boolean(cvState.editingId);
+  const title=document.getElementById('cvEntryEditorTitle');
+  if(title)title.textContent=editing?'edit entry':'cv update';
+  const clear=document.getElementById('cvClear');
+  if(clear)clear.textContent=editing?'cancel edit':'clear';
+  const del=document.getElementById('cvEditDelete');
+  if(del)del.hidden=!editing;
 }
 function clearCvForm(keepDraft=false){
   if(keepDraft!==true)cvDropFormDraft();
@@ -14441,6 +14500,7 @@ function clearCvForm(keepDraft=false){
   cvUpdateAdjustmentDisplay('update');
   document.querySelector('#cvNote').value='';
   document.querySelector('#cvSave').textContent='save';
+  cvSyncEditorLabel();
 
   const status=document.querySelector('#cvSaveStatus');
   status.textContent='';
@@ -14558,16 +14618,9 @@ function editCvEntry(id){
   if(Number(entry.adjustment||0)!==0 && cvDefaultAdjustment(editableType)===0)document.querySelector('#cvAdjustmentDetails').open=true;
   document.querySelector('#cvNote').value=cvVisibleEntryNote(entry) || '';
   document.querySelector('#cvSave').textContent='update';
+  cvSyncEditorLabel();
   cvRememberFormDraft();
-
-  const ledger=document.querySelector('#cvPanel .cv-ledger');
-  if(ledger) ledger.open=true;
-  cvSelectHubTab("update");
-
-  (document.querySelector('#cvPanel .cv-direct-entry') || document.querySelector('#cvPanel'))?.scrollIntoView({
-    behavior:'smooth',
-    block:'start'
-  });
+  cvLedgerEditorShow(true,true);
 }
 
 async function deleteCvEntry(id){
@@ -14579,7 +14632,8 @@ async function deleteCvEntry(id){
       {method:'DELETE'}
     );
 
-    await loadCv();
+    await loadCv({rethrow:true});
+    if(String(cvState.editingId)===String(id))clearCvForm();
 
     const status=document.querySelector('#cvSaveStatus');
     status.textContent='deleted ✓';
@@ -14655,8 +14709,23 @@ function initCvTracker(){
     event.currentTarget.setAttribute('aria-pressed',String(cvLedgerUsesRange));
     renderCvLedger();
   });
+  document.getElementById('cvLedgerAdd')?.addEventListener('click',event=>{
+    const show=event.currentTarget.getAttribute('aria-expanded')!=='true';
+    cvLedgerEditorShow(show,show);
+  });
+  document.getElementById('cvEntryEditor')?.addEventListener('toggle',event=>{
+    const editor=event.currentTarget;
+    if(editor.parentNode?.id!=='cvLedgerEditorMount')return;
+    if(!editor.open)editor.hidden=true;
+    document.getElementById('cvLedgerAdd')?.setAttribute('aria-expanded',String(editor.open));
+  });
+  document.getElementById('cvLedgerSearch')?.addEventListener('input',renderCvLedger);
+  document.getElementById('cvLedgerTypeFilter')?.addEventListener('change',renderCvLedger);
+  document.getElementById('cvEditDelete')?.addEventListener('click',()=>{
+    if(cvState.editingId)deleteCvEntry(cvState.editingId);
+  });
   document.getElementById('cvLedgerCopy')?.addEventListener('click',event=>{
-    const selected=cvLedgerSelectedRows(cvSortedEntriesAsc(true),cvLedgerActiveRange());
+    const selected=cvLedgerVisibleRows(cvSortedEntriesAsc(true));
     if(selected.length)copyTableText(cvLedgerCopyText(selected),event.currentTarget);
   });
   document.querySelector('#cvLedgerRows')
@@ -25393,7 +25462,19 @@ body.dashboard-shell #graphPanel .pb-graph-event-context[hidden]{display:none!im
 .pb-row-name,.pb-row-select{display:contents}
 .pb-row-event-bots,.pb-row-chart,.pb-bot-utility{display:none!important}
 :where(#pbBotsView,#eventsPrivate,#dashboardFreeze) .pb-shared-list{min-width:0}
-body.dashboard-shell #cvView-ledger .cv-ledger-actions{display:flex;justify-content:flex-end;gap:6px;margin:0 0 8px}
+body.dashboard-shell #cvView-ledger .cv-ledger-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin:0 0 8px}
+#cvLedgerAdd{margin-right:auto}
+#cvLedgerAdd[aria-expanded=true]{border-color:#b58ba8}
+.cv-ledger-filters{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:6px}
+#cvView-ledger .cv-ledger-filters :is(input,select){min-width:0;width:100%;box-sizing:border-box;font:inherit;font-size:16px;min-height:36px;border-radius:8px;padding:5px 8px;color:#eddee9;border:1px solid #6f5c6e;background:#29212d}
+.cv-ledger-count{color:#c4b1c2;font-size:10px;margin:5px 0 8px}
+.cv-ledger-mobile-detail{display:none}
+#cvEntryEditor[hidden],#cvEditDelete[hidden]{display:none!important}
+@media(max-width:650px){
+ body.dashboard-shell #cvView-ledger .cv-ledger-table td{vertical-align:top}
+ body.dashboard-shell #cvView-ledger .cv-ledger-table td:nth-child(4){white-space:normal;overflow-wrap:anywhere}
+ .cv-ledger-mobile-detail{display:block;color:#c4b1c2;font-size:10px;margin-top:3px;white-space:normal;overflow-wrap:anywhere}
+}
 body.dashboard-shell #cvView-ledger #cvLedgerRangeToggle span{opacity:.55}
 body.dashboard-shell #cvView-ledger #cvLedgerRangeToggle[aria-pressed=true] span:last-child,
 body.dashboard-shell #cvView-ledger #cvLedgerRangeToggle[aria-pressed=false] span:first-child{opacity:1;font-weight:650!important}
