@@ -185,7 +185,7 @@ function replayCapOverview(result,names){
  return Object.values(result.accounts).map(a=>({
   cid:a.cid,name:names[a.cid]||a.cid,cap:a.cap,capSource:a.capSource,capDetail:a.capDetail,
   cv:a.first?{total:a.creation+a.message+a.ucu,message:a.message,ucu:a.ucu,partial:!!a.capPartial,through:a.cap||result.report.at(-1)?.to}:null,
-  state:a.cap?(a.capSource==='anchor'?'checkpoint':'calculated'):(a.pendingCap?'CV gap at cap check':a.first?'not capped in test':'no measurements')
+  state:a.cap?(a.capSource==='anchor'?'checkpoint':a.capSource==='manual'?'manual correction':'calculated'):(a.pendingCap?'CV gap at cap check':a.first?'not capped in test':'no measurements')
  })).sort((a,b)=>(a.cap||'9999').localeCompare(b.cap||'9999')||a.name.localeCompare(b.name));
 }
 function installCvReplay(document,source) {
@@ -209,7 +209,7 @@ function installCvReplay(document,source) {
  function refresh(){
   try{
    input=buildReplayInputs(...source(),{marks});
-   result=runChronologicalCv({ledger:input.periods,series:input.byCid,baseline:input.baseline,capAnchors:input.capAnchors,point:'mid',reserveAmbiguous:false,includeFirstMeasurement:true});
+   result=runChronologicalCv({ledger:input.periods,series:input.byCid,baseline:input.baseline,capAnchors:input.capAnchors,point:'mid',reserveAmbiguous:false,includeFirstMeasurement:true,capRules:typeof cvReplayCapRules==='function'?cvReplayCapRules():null});
    const list=replayCapOverview(result,input.name), end=result.report.at(-1).to;
    get('status').textContent=list.filter(x=>x.cap).length+' / '+list.length+' caps · 2026-03-17 → '+end;
    const formatDate=x=>esc(x.split('-').reverse().join('-'));
@@ -289,7 +289,7 @@ function initLiveAutoCaps(){
   try{
    const i=buildReplayInputs(...liveCvReplaySource());
    const capRules=typeof cvReplayCapRules==='function'?cvReplayCapRules():null;
-   const result=runChronologicalCv({ledger:i.periods,series:i.byCid,baseline:i.baseline,capAnchors:i.capAnchors,point:'mid',reserveAmbiguous:false,capRules});
+   const result=runChronologicalCv({ledger:i.periods,series:i.byCid,baseline:i.baseline,capAnchors:i.capAnchors,point:'mid',reserveAmbiguous:false,capRules,includeFirstMeasurement:true});
    const byDate=new Map(result.report.map(r=>[r.to,r]));
    window.pbCvReplayRow=date=>byDate.get(date)||null;
    cached=new Map(replayCapOverview(result,i.name).map(row=>[row.cid,row]));

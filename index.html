@@ -2,7 +2,7 @@
 <html lang="nl">
 <head>
 <script src="timeline-recovery.js?v=5"></script>
-<script>window.pbEnsureCvReplay=function(){if(document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=13";document.head.appendChild(s);};document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
+<script>window.pbEnsureCvReplay=function(){if(document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=14";document.head.appendChild(s);};document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stats</title>
 <style>
@@ -8264,7 +8264,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 <section class="cv-upgrade-view" id="cvView-caps" role="tabpanel" aria-labelledby="cvTab-caps" hidden>
   <div class="cv-upgrade-tabs cv-caps-subtabs" role="tablist" aria-label="cap views">
     <button type="button" id="cvCapsTab-reconstruction" role="tab" data-cv-caps-tab="reconstruction" aria-controls="cvCaps-reconstruction" aria-selected="true">calculated caps</button>
-    <button type="button" id="cvCapsTab-character" role="tab" data-cv-caps-tab="character" aria-controls="cvCaps-character" aria-selected="false" tabindex="-1">saved caps</button>
+    <button type="button" id="cvCapsTab-character" role="tab" data-cv-caps-tab="character" aria-controls="cvCaps-character" aria-selected="false" tabindex="-1">character value</button>
     <button type="button" id="cvCapsTab-capped" role="tab" data-cv-caps-tab="capped" aria-controls="cvCaps-capped" aria-selected="false" tabindex="-1">capped</button>
   </div>
   <div id="cvCaps-character" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-character" hidden>
@@ -8272,7 +8272,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
   </div>
   <div id="cvCaps-reconstruction" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-reconstruction">
     <div id="cvReplayMount"></div>
-    <details class="cv-cap-recon"><summary>daily check · saved caps</summary>
+    <details class="cv-cap-recon"><summary>daily CV check</summary>
     <div class="cv-cap-recon" id="cvCapReconstructionPanel">
       <div class="cv-cap-recon-body">
         <div class="cv-cap-recon-toolbar">
@@ -10026,7 +10026,7 @@ function selectedGraphEventTags(){
 }
 
 function eventHasAnalysisTag(event,tag){
-  if(tag==='capped') return (Array.isArray(event.tags)&&event.tags.includes('capped')) || Object.prototype.hasOwnProperty.call(event.status||{},'capped');
+  if(tag==='capped') return cvCapEventHasMarker(event)&&cvCappedDate(event.cid)===event.date;
   if(tag==='tagged') return Object.prototype.hasOwnProperty.call(event.status||{},'tagged') || (Array.isArray(event.tags)&&event.tags.includes('tagged'));
   return Array.isArray(event.tags)&&event.tags.includes(tag);
 }
@@ -10126,10 +10126,7 @@ function renderEventAnalysisOverview(){
   `;
 }
 
-function cappedSince(cid){
-  const events=(eventsState.events||[]).filter(event=>event.cid===cid&&((Array.isArray(event.tags)&&event.tags.includes('capped'))||event.status?.capped===true)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
-  return events[0]||null;
-}
+function cappedSince(cid){const date=cvCappedDate(cid);return date?{cid,date,tags:['capped']}:null;}
 
 function currentFreezeCids(){
   return new Set(currentFreezeInfo().map(item=>item.cid));
@@ -10368,9 +10365,7 @@ function eventFilterCids(tag){
 
   if(tag==='capped'){
     return new Set(
-      eventsState.events
-        .filter(event=>Array.isArray(event.tags) && event.tags.includes('capped'))
-        .map(event=>event.cid)
+      [...state.meta.keys()].filter(cid=>cvIsCappedBy(cid,graphEventDateRange().to))
     );
   }
 
@@ -10579,12 +10574,7 @@ function syncGraphBotOptions(){
     label.hidden=!graphCidInRange(cid)||(!!q&&!label.textContent.toLowerCase().includes(q));
   });
 }
-function graphCappedAt(cid,end){
-  return !!end&&(eventsState.events||[]).some(event=>
-    event.cid===cid && /^\d{4}-\d{2}-\d{2}$/.test(event.date||'') && event.date<=end &&
-    ((event.tags||[]).includes('capped')||event.status?.capped===true)
-  );
-}
+function graphCappedAt(cid,end){return Boolean(end)&&cvIsCappedBy(cid,end);}
 function applyGraphCapSelection(end){
   if(cappedFilterMode==='off')return;
   document.querySelectorAll('#compareBots .pb-chart-bot-list input[type="checkbox"]').forEach(input=>{
@@ -11645,15 +11635,7 @@ function analyticsTotalAt(day,metric){
   return totalForSnapshot(day.snapshot,metric);
 }
 
-function analyticsFirstCappedDate(cid){
-  return (eventsState.events || [])
-    .filter(event=>
-      event.cid===cid &&
-      Array.isArray(event.tags) &&
-      event.tags.includes('capped')
-    )
-    .sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')))[0]?.date || '';
-}
+function analyticsFirstCappedDate(cid){return cvCappedDate(cid);}
 
 function analyticsIsCappedBy(cid,date){
   const capped=analyticsFirstCappedDate(cid);
@@ -12765,45 +12747,36 @@ function cvExactDailyEntry(date){
   return state.daily.find(day=>day.date===date) || null;
 }
 
-let cvCapEventList=null,cvSavedCapDates=new Map(),cvOverrideByCid=new Map();
+let cvCapEventList=null,cvOverrideByCid=new Map();
 function cvReadCapEvents(){
  const rows=eventsState.events||[];if(rows===cvCapEventList)return;
- cvCapEventList=rows;cvSavedCapDates=new Map();cvOverrideByCid=new Map();
+ cvCapEventList=rows;cvOverrideByCid=new Map();
  for(const event of rows){
+  if(!/^CV cap override v2: (manual|uncapped)[ \t]*$/m.test(event.note||''))continue;
   const cid=String(event.cid),date=String(event.date||'');
-  if(cvCapEventHasMarker(event)&&date&&(!cvSavedCapDates.has(cid)||date<cvSavedCapDates.get(cid)))cvSavedCapDates.set(cid,date);
-  if(/^CV cap override: (manual|uncapped)\s*$/m.test(event.note||'')){
-   const old=cvOverrideByCid.get(cid);
-   if(!old||String(event.updatedAt||date)>String(old.updatedAt||old.date)||String(event.updatedAt||date)===String(old.updatedAt||old.date)&&date>old.date)cvOverrideByCid.set(cid,event);
-  }
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))continue;
+  const old=cvOverrideByCid.get(cid);
+  const a=String(event.updatedAt||date),b=String(old?.updatedAt||old?.date||'');
+  if(!old||a>b||(a===b&&date>old.date))cvOverrideByCid.set(cid,event);
  }
 }
-function cvSavedCapDate(cid){cvReadCapEvents();return cvSavedCapDates.get(String(cid))||'';}
 function cvManualCapOverride(cid){cvReadCapEvents();return cvOverrideByCid.get(String(cid))||null;}
 function cvReplayCapRules(){
   const rules=Object.create(null);
   for(const [cid] of state.meta){
     if(!cvEligibleCharacter(cid))continue;
     const manual=cvManualCapOverride(cid);
-    if(manual&&/^CV cap override: uncapped\s*$/m.test(manual.note)){rules[cid]={source:'manual'};continue;}
-    const date=manual?.date||cvSavedCapDate(cid);
-    // The old batch was a placeholder, not a reconstruction of individual cap dates.
-    if(!date||!manual&&date==='2026-08-01')continue;
-    const row=(eventsState.events||[]).find(e=>String(e.cid)===String(cid)&&e.date===date&&(e===manual||cvCapEventHasMarker(e)));
-    const note=String(row?.note||'').match(/^Cap messages: (\d+)[ \t]*$/m);
-    const messages=note?Number(note[1]):null;
-    rules[cid]={date,source:manual?'manual':'saved',messages:Number.isSafeInteger(messages)?messages:null};
+    if(!manual)continue;
+    rules[cid]=/^CV cap override v2: uncapped[ \t]*$/m.test(manual.note)?{source:'manual'}:{date:manual.date,source:'manual'};
   }
   return rules;
 }
 function cvCapResolution(cid){
   const manual=cvManualCapOverride(cid);
-  if(manual)return /^CV cap override: uncapped\s*$/m.test(manual.note)?{date:'',source:'manual'}:{date:manual.date,source:'manual'};
-  const saved=cvSavedCapDate(cid);
-  if(saved&&saved!=='2026-08-01')return {date:saved,source:'saved'};
+  if(manual)return /^CV cap override v2: uncapped[ \t]*$/m.test(manual.note)?{date:'',source:'manual'}:{date:manual.date,source:'manual'};
   const automatic=window.pbAutoCapForCid?.(cid);
   if(automatic?.cap)return {date:automatic.cap,source:'automatic',detail:automatic.capDetail};
-  return {date:window.pbCvReplayRow?'':saved,source:'saved'};
+  return {date:'',source:''};
 }
 function cvCappedDate(cid){return cvCapResolution(cid).date;}
 function cvIsCappedBy(cid,date){
@@ -13012,9 +12985,7 @@ function cvCapBoundaryForCid(cid){
   const withinCap=messages=>Number.isSafeInteger(messages)&&messages>=0&&Number.isFinite(characterCv)&&characterCv+messages*CV_PER_MESSAGE<=500+1e-7;
   const effective=cvCapResolution(cid);
   if(effective.source==='automatic')return withinCap(Math.round(effective.detail?.at))?{date,messages:Math.round(effective.detail.at),source:'automatic'}:null;
-  const row=snapshotBot(cvExactDailyEntry(date)?.snapshot||{bots:[]},cid);
-  const messages=cvSavedCapBoundaryMessages(cid,date,Number.isFinite(row?.messages)?row.messages:Infinity);
-  return withinCap(messages)?{date,messages,source:'recorded'}:null;
+  return null;
 }
 
 function cvLastStandBeforeCap(cid,date){
@@ -13078,7 +13049,7 @@ function renderCvEstimator(){
     const corrections=Math.abs(netCorrection)>1e-8
       ? ' · '+cvCapReconEsc(cvCapSigned(netCorrection)+' '+correctionLabel) : '';
     const messageLabel=messageCv===null
-      ? (meta.cap?'message CV at saved cap not determined':'message CV not determined')
+      ? (meta.cap?'message CV at cap not determined':'message CV not determined')
       : number(messageCv)+(replayCv?.partial||!replayCv&&previous?' message CV before cap day':meta.cap?' estimated message CV at cap':' message CV');
     const ucuLabel=estimatedUcuCv===null?'— UCU CV':'≈ '+number(estimatedUcuCv)+' UCU CV';
     const ucuThrough=!meta.cap && estimatedUcuCv!==null && replay?.cv?.through<getLatestEntry()?.date
@@ -13089,7 +13060,7 @@ function renderCvEstimator(){
           <span class="cv-bot-estimator-name">${cvCapReconEsc(meta.name)}</span>
           <span class="cv-bot-estimator-value">${value}</span>
         </div>
-        <div class="cv-bot-estimator-detail"><b>${totalLine}</b>${meta.cap?' · '+(meta.capSource==='automatic'?'auto cap ':meta.capSource==='manual'?'manual cap ':'saved cap ')+cvCapReconEsc(meta.cap):''}<br>${number(character.creationCv)} creation CV${corrections} · ${messageLabel} · <span${ucuThrough}>${ucuLabel}</span>${capCvNote}</div>
+        <div class="cv-bot-estimator-detail"><b>${totalLine}</b>${meta.cap?' · '+(meta.capSource==='automatic'?'calculated cap ':'manual correction ')+cvCapReconEsc(meta.cap):''}<br>${number(character.creationCv)} creation CV${corrections} · ${messageLabel} · <span${ucuThrough}>${ucuLabel}</span>${capCvNote}</div>
         <div class="cv-cap-track" role="img" aria-label="${barLabel}" title="${barLabel}">
           <div class="cv-cap-bar" style="width:${width}%;--cv-gradient-size:${width>0?10000/width:100}%"></div>
         </div>
@@ -13159,8 +13130,8 @@ async function cvSetCapOverride(cid,enabled,enteredDate){
  const date=enabled?enteredDate:cvManualCapDefaultDate();
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+'T00:00:00Z'))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date)throw Error('Choose a valid cap date.');
  const row=(eventsState.events||[]).find(e=>String(e.cid)===cid&&e.date===date);
- const clean=String(row?.note||'').replace(/^CV cap override: (manual|uncapped)[ \t]*$/gm,'').trim();
- const note=[clean,'CV cap override: '+(enabled?'manual':'uncapped')].filter(Boolean).join('\n');
+ const clean=String(row?.note||'').replace(/^CV cap override(?: v2)?: (manual|uncapped)[ \t]*$/gm,'').trim();
+ const note=[clean,'CV cap override v2: '+(enabled?'manual':'uncapped')].filter(Boolean).join('\n');
  if(note.length>2000)throw Error('Event note is full; cap override could not be saved.');
  await eventsRequest('/events',{method:'POST',body:JSON.stringify({...(row?.id?{id:row.id}:{}),cid,date,tags:[...(row?.tags||[])],status:{...(row?.status||{})},note})});
 }
@@ -13598,13 +13569,6 @@ function cvDailyUpdateContext(date=''){
   };
 }
 
-function cvSavedCapBoundaryMessages(cid,date,observed){
-  const event=(eventsState.events||[]).find(e=>String(e.cid)===String(cid)&&e.date===date&&(cvCapEventHasMarker(e)||/^CV cap override: manual[ \t]*$/m.test(e.note||'')));
-  const match=String(event?.note||'').match(/^Cap messages: (\d+)[ \t]*$/m);
-  const n=match?Number(match[1]):NaN;
-  return Number.isSafeInteger(n)&&n>=0&&n<=observed?n:null;
-}
-
 function cvUncappedMessagesForDate(date,targetEntry=null){
   const days=[...state.daily]
     .sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
@@ -13646,7 +13610,7 @@ function cvUncappedMessagesForDate(date,targetEntry=null){
     const capToday=resolved.date===after.date;
     const automaticBoundary=resolved.source==='automatic'&&Number.isFinite(resolved.detail?.at)
       ? Math.round(resolved.detail.at) : null;
-    const boundary=capToday?(automaticBoundary??cvSavedCapBoundaryMessages(cid,after.date,afterBot.messages)):null;
+    const boundary=capToday?automaticBoundary:null;
     const cutAt=boundary??afterBot.messages;
     const delta=Math.min(afterBot.messages,cutAt)-start;
     if(!Number.isFinite(delta) || delta<=0) continue;
@@ -13691,9 +13655,7 @@ function cvCapReconstruct(date=''){
   for(const [cid,after] of afterMap){
     if(!cvEligibleCharacter(cid) || !Number.isFinite(after.messages))continue;
     const resolved=cvCapResolution(cid),capDate=resolved.date;
-    if(capDate && (capDate<interval.date || (capDate===interval.date&&
-      ((resolved.source==='automatic'&&Number.isFinite(resolved.detail?.at))||
-      cvSavedCapBoundaryMessages(cid,interval.date,after.messages)!==null))))continue;
+    if(capDate && (capDate<interval.date || (capDate===interval.date&&resolved.source==='automatic'&&Number.isFinite(resolved.detail?.at))))continue;
     const start=cvComparableStartMessages(cid,fromMap.get(cid),interval.fromDate,interval.date);
     if(start===null)continue;
     const count=Math.max(0,after.messages-start),manuallyDated=capDate===interval.date;
@@ -16761,18 +16723,15 @@ function fullscreenSimpleTimelineEntries(tag,cids){
         });
       }
     });
+  }else if(tag==='capped'){
+    for(const cid of cids){
+      const date=cvCappedDate(cid);
+      if(date&&timelineDateInRange(date))result.push({type:'event',icon:eventTagIcon(tag),cid,name:eventBotLabel(cid),date,note:''});
+    }
   }else{
     (eventsState.events || []).forEach(event=>{
       if(!cids.has(event.cid) || !timelineDateInRange(event.date)) return;
-
-      let matches=false;
-      if(tag==='capped'){
-        matches=
-          (Array.isArray(event.tags) && event.tags.includes('capped')) ||
-          event.status?.capped===true;
-      }else{
-        matches=Array.isArray(event.tags) && event.tags.includes(tag);
-      }
+      const matches=Array.isArray(event.tags) && event.tags.includes(tag);
 
       if(!matches) return;
 
