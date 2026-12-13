@@ -1,0 +1,123 @@
+'use strict';
+(()=>{
+const TYPES={
+ hq_new:['+30 HQ character','creation',30],compliant_new:['+10 compliant character','creation',10],removed_add:['+30 removed character','removed',30],removed_sub:['−30 removed character','removed',-30],
+ hard_ban:['−30 violation','moderation',-30],shadow_ban:['−20 shadow ban','moderation',-20],hard_ban_extra:['−10 hard ban','moderation',-10],unbanned:['+20 unban','moderation',20],unban30:['+30 unban','moderation',30],
+ update:['CV update','update'],settlement:['monthly settlement','adjustment'],manual:['manual adjustment','adjustment'],cap:['cap','marker'],uncap:['uncap','marker'],level_up:['↑ level upgrade','marker'],level_down:['↓ level downgrade','marker'],baseline:['baseline','marker'],legacy:['unknown type','adjustment']};
+const ADMIN='__cv_ledger_admin__';
+const uid=()=>crypto.randomUUID(), cp=x=>structuredClone(x);
+const number=x=>typeof x==='number'&&Number.isFinite(x);
+const num=x=>x===''||x==null?null:Number(x);
+const fmt=x=>new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2}).format(x);
+const sort=rows=>[...rows].sort((a,b)=>a.date.localeCompare(b.date)||a.order-b.order);
+const known=type=>Object.hasOwn(TYPES,type)?TYPES[type]:TYPES.legacy;
+const component=(type='update',cv=null,cid='',note='',name='')=>({type,cv,cid,note,name});
+const entry=(date,order,measured,parts,note='',id=uid())=>({id,date,order,measured,parts,note,group:null});
+function normalize(rows){
+ let day='',i=0;for(const r of sort(rows)){if(r.date!==day){day=r.date;i=0}r.order=i++;}
+ const groups=new Map();
+ for(const r of sort(rows))if(r.group){if(!groups.has(r.group))groups.set(r.group,[]);groups.get(r.group).push(r)}
+ for(const group of groups.values())if(group.length<2)group[0].group=null;
+ return sort(rows)
+}
+const alias={new:'hq_new',ban:'shadow_ban',violation:'hard_ban',unban:'unbanned',level_upgrade:'level_up',level_downgrade:'level_down',removed_character_add:'removed_add',removed_character_sub:'removed_sub',manual_adjustment:'manual'};
+function convert(cv,names,captured){
+ const rows=normalize(cv.entries.map((r,i)=>{
+  let type=alias[r.type]||r.type||'legacy'; const original=type;
+  if(type==='unbanned'&&Number(r.adjustment)===30)type='unban30';
+  if(!Object.hasOwn(TYPES,type))type='legacy';
+  const lines=String(r.note||'').split('\n'),marked=/^\[(creation only|character adjustment only)\s+.*no profile measurement\]/i.test(lines[0]);
+  const rawTotal=num(r.total), rawAdjustment=num(r.adjustment);
+  const oldHq={'2025-11-12|XQ5RC':[484,514],'2025-11-15|XRdDd':[544],'2025-11-15|XSNEh':[574],'2025-11-18|XSahn':[604],'2025-11-18|XS5br':[634],'2025-11-18|XAFVe':[664],'2025-11-20|XA5He':[694],'2025-12-15|XUEfB':[239],'2025-12-15|XUUmn':[269],'2025-12-17|XVWHL':[299],'2025-12-20|XKZNk':[329],'2025-12-21|XKK4Q':[413],'2025-12-23|XYqtB':[380]};
+  const virtual=type==='hq_new'&&rawAdjustment===30&&(oldHq[r.date+'|'+r.botCid]?.includes(rawTotal)||(r.date==='2026-03-23'&&r.botCid==='YYZd8'&&rawTotal===816&&cv.entries.some(e=>e.date===r.date&&e.type==='update'&&!e.botCid&&num(e.total)===774)));
+  const p={...component(type,number(rawAdjustment)&&rawAdjustment!==0?rawAdjustment:null,String(r.botCid||'')),...(type==='legacy'?{original}:{})};
+  const item=entry(r.date,i,!marked&&!virtual&&number(rawTotal)?rawTotal:null,[p],marked?lines.slice(1).join('\n'):String(r.note||''),String(r.id||uid()));
+  item.originalIndex=i;item.createdAt=String(r.createdAt||'');
+  if(type==='legacy'||number(known(type)[2])&&p.cv!==known(type)[2])item.uncertain='Original event type or amount kept for review.';
+  if(virtual)item.uncertain='Old auto-filled total ('+fmt(rawTotal)+'); kept in the original backup, not treated as a measured total here.';
+  return item
+ }).sort((a,b)=>a.date.localeCompare(b.date)||a.createdAt.localeCompare(b.createdAt)||a.originalIndex-b.originalIndex).map((a,i)=>({...a,order:i})));
+ return {version:1,source:'live',captured,names,rows,history:[]};
+}
+
+const folded=r=>r==null?null:JSON.stringify([r.date,r.order,r.measured,r.parts,r.note,r.group||null,!!r.adminReading]);
+function fits(rows,h){
+ const index=new Map(rows.map(r=>[r.id,r]));
+ return h.deltas.every(d=>folded(index.get(d.id))===folded(d.before))
+}
+function applyRevision(rows,h){
+ const index=new Map(rows.map(r=>[r.id,cp(r)]));
+ for(const d of h.deltas){if(d.after)index.set(d.id,cp(d.after));else index.delete(d.id)}
+ return normalize([...index.values()])
+}
+function assemble(cv,events,names){
+ const d=convert(cv,names,new Date().toISOString());d.conflicts=[];
+ const revisions=[];
+ for(const raw of events){
+  if(typeof raw.cid!=='string'||!/^__cv_ledger_admin__[a-f0-9]{32}$/.test(raw.cid))continue;
+  try{
+   const h=JSON.parse(raw.note);
+   if(h.v!==1||typeof h.id!=='string'||typeof h.time!=='string'||typeof h.label!=='string'||!Array.isArray(h.deltas)||!h.deltas.length||raw.cid!==ADMIN+h.id.replaceAll('-',''))continue;
+   if(!h.deltas.every(x=>typeof x.id==='string'&&[x.before,x.after].every(r=>r===null||r?.id===x.id&&typeof r.date==='string'&&Array.isArray(r.parts))))continue;
+   revisions.push({recorded:String(raw.createdAt||raw.updatedAt||h.time),h})
+  }catch{}
+ }
+ const ids=new Set();
+ for(const {h} of revisions.sort((a,b)=>a.recorded.localeCompare(b.recorded)||a.h.time.localeCompare(b.h.time)||a.h.id.localeCompare(b.h.id))){
+  if(ids.has(h.id))continue;ids.add(h.id);
+  if(!fits(d.rows,h)){d.conflicts.push(h);continue}
+  d.rows=applyRevision(d.rows,h);d.history.push(h)
+ }
+ return d
+}
+function replay(book,eligible,opening='2026-03-17'){
+ const rows=sort(book.rows);
+ const anchor=rows.findLast(r=>r.date===opening&&r.measured===733);
+ if(!anchor) throw Error('17 March baseline (733 CV) is missing from the ledger');
+ const creationEvents=Object.create(null), capRules=Object.create(null), groupsOut=new Map();
+ let previous=anchor.measured, pending=[], issues=[], lastMeasured=anchor;
+ for(const r of rows){
+  for(const p of r.parts){
+   const cid=String(p.cid||''), kind=known(p.type)[1];
+   if(eligible.has(cid)&&(p.type==='cap'||p.type==='uncap'))capRules[cid]={date:p.type==='cap'?r.date:'',eventDate:r.date,source:'manual'};
+   if(eligible.has(cid)&&kind==='creation'&&!creationEvents[cid]){
+    const value=number(p.cv)?p.cv:known(p.type)[2];
+    if(number(value))creationEvents[cid]={date:r.date,value};
+   }
+  }
+  if(r.date<=opening)continue;
+  // Amounts are accounted for once, in the next real measurement interval.
+  // An update component describes organic CV, not a second balance or adjustment.
+  pending.push(...r.parts.map(p=>({...p,date:r.date})));
+  if(!number(r.measured))continue;
+  const delta=r.measured-previous, measuredBefore=previous;
+  const parts=pending;pending=[];
+  const adjustments=parts.filter(p=>known(p.type)[1]!=='marker'&&p.type!=='update');
+  const resolved=[], unknown=[];
+  for(const p of adjustments){
+   const amount=number(p.cv)?p.cv:known(p.type)[2];
+   if(number(amount))resolved.push({...p,amount});
+   else unknown.push(p);
+  }
+  let stated=resolved.reduce((a,p)=>a+p.amount,0);
+  // A legacy measured settlement without an amount can account for its own
+  // negative remainder only; never relabel another row's growth or a reversal.
+  if(unknown.length===1&&unknown[0].type==='settlement'&&
+     r.parts.some(p=>p.type==='settlement')&&
+     !parts.some(p=>p.type==='update'&&!number(p.cv))&&delta-stated<0){
+   const knownGrowth=parts.filter(p=>p.type==='update').reduce((n,p)=>n+p.cv,0);
+   const amount=delta-stated-knownGrowth;
+   if(amount<0){resolved.push({...unknown.pop(),amount});stated+=amount;}
+  }
+  if(unknown.length)issues.push({date:r.date,types:unknown.map(p=>p.type)});
+  const group=groupsOut.get(r.date)||{from:lastMeasured.date,to:r.date,profileStart:measuredBefore,profileEnd:r.measured,organic:0,adjustments:0,events:[],unresolvedAdjustments:0};
+  group.profileEnd=r.measured;group.organic+=delta-stated;group.adjustments+=stated;group.events.push(...resolved);
+  group.unresolvedAdjustments+=unknown.length;
+  groupsOut.set(r.date,group);
+  previous=r.measured;lastMeasured=r;
+ }
+ return {anchor,periods:[...groupsOut.values()],creationEvents,capRules,issues,lastMeasured};
+}
+
+window.pbEffectiveCvLedger={assemble,replay,normalize,fits,applyRevision,TYPES};
+})();
