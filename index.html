@@ -13983,12 +13983,24 @@ function cvUpdatePresetAdjustment(autofill=false){
   const form=document.querySelector('#cvPanel .cv-direct-entry .cv-entry-form');
   const get=id=>form.querySelector('#'+id);
   const type=get('cvType').value,cid=get('cvBot').value,date=get('cvDate').value;
+  const totalField=get('cvTotal');
   const adjustment=cvCharacterStatusDelta(type,cid,date)??cvDefaultAdjustment(type);
   get('cvAdjustment').value=String(adjustment);
-  if(!autofill||!cvDefaultAdjustment(type))return;
+  if(!autofill)return;
+  const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Amsterdam'});
+  // A past event is not a measured profile snapshot. Never generate its total.
+  if(!date || date!==today || !cvDefaultAdjustment(type) || !cid){
+    if(totalField.dataset.cvAutofilled==='true')totalField.value='';
+    delete totalField.dataset.cvAutofilled;
+    return;
+  }
+  if(totalField.value.trim() && totalField.dataset.cvAutofilled!=='true')return;
   const entries=cvSortedEntriesAsc().filter(e=>e.date<=date);
   const last=entries.at(-1),total=Number(last?.total);
-  if(last&&Number.isFinite(total)&&cid)get('cvTotal').value=String(Math.max(0,Math.round(total+adjustment)));
+  if(last&&Number.isFinite(total)){
+    totalField.value=String(Math.max(0,Math.round(total+adjustment)));
+    totalField.dataset.cvAutofilled='true';
+  }
 }
 function renderCvDayEstimate(){
   cvMessageDetailsInit();
@@ -14261,6 +14273,7 @@ function clearCvForm(){
 
   document.querySelector('#cvDate').value=today;
   document.querySelector('#cvTotal').value='';
+  delete document.querySelector('#cvTotal').dataset.cvAutofilled;
   document.querySelector('#cvType').value='update';
   document.querySelector('#cvBot').value='';
   document.querySelector('#cvAdjustment').value='0';
@@ -14291,7 +14304,8 @@ async function saveCvEntry(){
   const note=document.querySelector('#cvNote').value.trim();
 
   if(!date || !document.querySelector('#cvTotal').value.trim() || !Number.isFinite(total)){
-    status.textContent='choose date and cv total';
+    status.textContent=date && date!==new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Amsterdam'})
+      ? 'enter the measured profile CV for this date' : 'choose date and cv total';
     status.className='error';
     return;
   }
@@ -14344,6 +14358,7 @@ function editCvEntry(id){
 
   document.querySelector('#cvDate').value=entry.date || '';
   document.querySelector('#cvTotal').value=String(entry.total ?? '');
+  delete document.querySelector('#cvTotal').dataset.cvAutofilled;
   const editableType=
     entry.type==='new'
       ? 'hq_new'
@@ -14431,6 +14446,7 @@ function initCvTracker(){
 
   document.querySelector('#cvBot').addEventListener('change',()=>cvUpdatePresetAdjustment(true));
   document.querySelector('#cvDate').addEventListener('change',()=>cvUpdatePresetAdjustment(true));
+  document.querySelector('#cvTotal').addEventListener('input',event=>delete event.target.dataset.cvAutofilled);
   document.querySelector('#cvSave')
     .addEventListener('click',saveCvEntry);
 
