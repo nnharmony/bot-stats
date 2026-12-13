@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
+<title>CV-ledger · proefversie</title>
+<style>
+:root{color-scheme:dark;--bg:#111216;--panel:#1b1d23;--line:#343640;--muted:#b9bbc8;--accent:#ded2f6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f5f4f8;font:15px/1.5 Avenir,"Avenir Next",system-ui,sans-serif}
+main{width:min(100%,865px);margin:auto;padding:20px clamp(12px,4vw,27px) 60px}h1,h2,p{margin:0}h1{font-size:clamp(23px,6vw,32px)}h2{font-size:17px}
+p+ p{margin-top:7px}.muted,small{color:var(--muted)}small{font-size:.84rem}.head,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+a{color:var(--accent);text-decoration:none}button,input,select,textarea{font:inherit;color:inherit;background:#202229;border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}button{cursor:pointer;min-height:40px}button:hover,button[aria-pressed=true]{border-color:#a89bbd}button:disabled{opacity:.5;cursor:default}
+.primary{background:var(--accent);color:#211a2d;border:0;font-weight:650}nav{display:flex;gap:6px;margin:17px 0 10px;flex-wrap:wrap}nav button{flex:1}
+.panel,.day{background:var(--panel);border:1px solid var(--line);border-radius:13px}.panel{padding:12px;margin:12px 0}.controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.controls label>*,label input,label select,label textarea{display:block;width:100%}.controls .wide{grid-column:1/-1}
+.navmonth{display:grid;grid-template-columns:40px minmax(0,1.6fr) minmax(68px,.8fr) 40px;gap:5px}.day{margin-top:12px;overflow:hidden}.date{padding:8px 12px;border-bottom:1px solid var(--line);color:#d8d1e8;font-size:13px;background:#20222a}.entry{padding:9px 11px}.entry+.entry{border-top:1px solid var(--line)}.entry summary{cursor:pointer;list-style:none;overflow-wrap:anywhere}.entry summary::-webkit-details-marker{display:none}.entry summary::after{content:'⌄';color:var(--muted);justify-self:end}.entry summary{display:grid;grid-template-columns:minmax(0,1fr) auto 12px;align-items:center;gap:8px}.entry[open] summary::after{content:'⌃'}
+.money{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}.money b{display:block;font-size:17px}.badge{display:inline-block;font-size:12px;font-weight:650;border-radius:6px;padding:2px 6px;border:1px solid #525676;color:#cbd1ff;margin:2px 3px 2px 0;white-space:normal}.creation{color:#c4e7d4;border-color:#446859}.moderation{color:#f2bbca;border-color:#744857}.adjustment{color:#ead3a8;border-color:#756349}.marker{color:#dbc9fc;border-color:#665986}.removed{color:#ccd0d8;border-color:#5c6170}.level_up,.level_down{font-weight:750}.spread{display:flex;gap:6px;flex-wrap:wrap}.detail{margin-top:8px}.part{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0;border:1px solid var(--line);border-radius:9px;padding:8px}.part label:first-child,.part label:nth-child(4){grid-column:1/-1}.part button{justify-self:start}.part label,input,textarea,select{width:100%}#months,#years{width:100%}
+dialog{background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:14px;width:min(94vw,560px);max-height:88dvh;overflow:auto;padding:14px}dialog::backdrop{background:#0009}.bar{position:sticky;bottom:-14px;background:var(--panel);padding:10px 0;border-top:1px solid var(--line);margin-top:12px}#feedback,#notice{color:#e6c6a9;white-space:pre-wrap}[hidden]{display:none!important}.issue{border-top:1px solid var(--line);padding:9px 0}.timeline-group{border-left:2px solid #8876a7}.rule{margin-top:9px;padding-top:8px;border-top:1px solid var(--line)} .topline{color:#c9bbdf;text-transform:uppercase;letter-spacing:.13em;font-size:10px;font-weight:750}
+@media(min-width:650px){.controls{grid-template-columns:2fr 1fr 1fr 1fr}.controls .wide{grid-column:auto}} 
+</style>
+<main>
+<div class="head"><div><div class="topline">creator level &amp; value · proefversie</div><h1>CV-ledger</h1></div><a href="./#cv">← terug naar tracker</a></div>
+<p class="muted" id="source"></p>
+<nav aria-label="Ledgerweergave"><button data-tab="ledger" aria-pressed="true">ledger</button><button data-tab="review" aria-pressed="false">controle</button><button data-tab="log" aria-pressed="false">geschiedenis</button></nav>
+<section id="ledger-tools">
+<div class="row"><button id="add" class="primary">+ entry</button><strong id="summary"></strong></div>
+<div class="panel">
+<div class="navmonth"><button id="prev" aria-label="Vorige maand">‹</button><select id="months" aria-label="Maand"></select><select id="years" aria-label="Jaar"></select><button id="next" aria-label="Volgende maand">›</button></div>
+<div class="controls"><label class="wide">Zoeken<input id="search" type="search" placeholder="character, CID, datum, notitie…"></label><label>Periode<select id="scope"><option value="month">deze maand</option><option value="all">hele historie</option></select></label><label>Type<select id="typeFilter"></select></label><label>Character<select id="charFilter"></select></label></div>
+</div></section>
+<p id="notice" role="status"></p><section id="view" aria-label="Inhoud"></section>
+<details class="panel"><summary>Proefdata &amp; back-up</summary><p class="muted">De proef bewaart wijzigingen alleen in deze browser. Je echte ledger blijft intact.</p><div class="spread rule"><button id="copy-live">Maak back-up &amp; proefkopie van mijn ledger</button><button id="download" hidden>Download oorspronkelijke back-up</button><button id="export">Exporteer proefwerk</button></div>
+<p><small>Ingelogd in je tracker? Dan kan deze pagina je data kopiëren zonder opnieuw in te loggen. De download bevat geen inloggegevens.</small></p></details>
+</main>
+<dialog id="dialog" aria-labelledby="modal-title"><form id="form"><h2 id="modal-title"></h2><p id="context" class="muted"></p><div id="fields"></div><p id="feedback" role="status"></p><div class="spread bar"><button class="primary" type="submit" id="save">Opslaan in proef</button><button type="button" id="cancel">Annuleren</button></div></form></dialog>
+<script>
+'use strict';
+const TYPES={
+ hq_new:['+30 HQ character','creation',30],compliant_new:['+10 compliant character','creation',10],removed_add:['+30 removed character','removed',30],removed_sub:['−30 removed character','removed',-30],
+ hard_ban:['−30 violation','moderation',-30],shadow_ban:['−20 shadow ban','moderation',-20],hard_ban_extra:['−10 hard ban','moderation',-10],unbanned:['+20 unban','moderation',20],unban30:['+30 unban','moderation',30],
+ update:['CV update','update'],settlement:['monthly settlement','adjustment'],manual:['manual adjustment','adjustment'],cap:['cap','marker'],uncap:['uncap','marker'],level_up:['↑ level upgrade','marker'],level_down:['↓ level downgrade','marker'],baseline:['baseline','marker'],legacy:['onbekend type','adjustment']};
+const groups={creation:'characters',removed:'removed characters',moderation:'moderation & status',update:'updates',adjustment:'adjustments',marker:'markers'};
+const KEY='naila:cv-ledger:phase1:v1', ORIGIN='https://nnharmony.github.io', API='https://bot-events.nnharmony.workers.dev', BASELINE='2026-03-17';
+const $=id=>document.getElementById(id), uid=()=>crypto.randomUUID(), cp=x=>structuredClone(x);
+const iso=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Amsterdam'}), number=x=>typeof x==='number'&&Number.isFinite(x);
+const num=x=>x===''||x==null?null:Number(x), nf=new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2}), fmt=x=>number(x)?nf.format(x):'—', sign=x=>number(x)?(x>0?'+':'')+fmt(x):'—';
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sort=rows=>[...rows].sort((a,b)=>a.date.localeCompare(b.date)||a.order-b.order);
+const known=type=>TYPES[type]||TYPES.legacy, N=labels=>labels.map(([x,y])=>'<option value="'+esc(x)+'">'+esc(y)+'</option>').join('');
+const component=(type='update',cv=null,cid='',note='',name='')=>({type,cv,cid,note,name});
+const entry=(date,order,measured,parts,note='',id=uid())=>({id,date,order,measured,parts,note,group:null});
+function demo(){
+ const rows=[
+ entry(BASELINE,0,733,[component('baseline')],'Betrouwbaar ijkpunt'),
+ entry('2026-09-20',0,6833,[component('shadow_ban',-20,'demo-b')]),
+ entry('2026-09-20',1,6889,[component('update',56)],'Oefenvoorbeeld: splits +56 in +20 unban en +36 update.'),
+ entry('2026-12-01',0,9237,[component('update')]),
+ entry('2026-12-01',1,8826,[component('settlement',-416)],'Oefenvoorbeeld: voeg de gemeten 9.242 vóór deze settlement in.'),
+ ];
+ return {version:1,source:'demo',rows,history:[],names:{'demo-a':'Character A','demo-b':'Character B'}};
+}
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d?.version===1&&Array.isArray(d.rows)) return d}catch{}return demo()}
+let data=load(), tab='ledger', selected=(sort(data.rows).at(-1)?.date||iso()).slice(0,7), op=null;
+function saveData(next){
+ const previous=data; 
+ try{localStorage.setItem(KEY,JSON.stringify(next));data=next;return true}
+ catch{data=previous;$('notice').textContent='Niet opgeslagen: deze browser staat geen proefopslag toe of is vol.';return false}
+}
+function normalize(rows){
+ let day='',i=0;for(const r of sort(rows)){if(r.date!==day){day=r.date;i=0}r.order=i++;}
+ const groups=new Map();
+ for(const r of sort(rows))if(r.group){if(!groups.has(r.group))groups.set(r.group,[]);groups.get(r.group).push(r)}
+ for(const group of groups.values())if(group.length<2)group[0].group=null;
+ return sort(rows)
+}
+function change(label,fn){
+ const rows=cp(data.rows);fn(rows);const final=normalize(rows);
+ const before=new Map(data.rows.map(x=>[x.id,x])),after=new Map(final.map(x=>[x.id,x])), deltas=[];
+ for(const id of new Set([...before.keys(),...after.keys()]))if(JSON.stringify(before.get(id))!==JSON.stringify(after.get(id)))deltas.push({id,before:before.get(id)||null,after:after.get(id)||null});
+ if(!deltas.length)return true;
+ const revision={id:uid(),time:new Date().toISOString(),label,deltas};
+ if(!saveData({...data,rows:final,history:[...data.history,revision]}))return false;
+ $('notice').textContent=label+' · alleen in de proef';render();return true
+}
+function afterMerge(rows,a,b){
+ const previousGroups=new Set([a.group,b.group].filter(Boolean)), group=uid();
+ for(const r of rows)if(r.id===a.id||r.id===b.id||previousGroups.has(r.group))r.group=group;
+}
+function restore(id){
+ const i=data.history.findIndex(h=>h.id===id);if(i<0)return;
+ const history=data.history.slice(i), snapshot=new Map(data.rows.map(r=>[r.id,r]));
+ for(const h of history.reverse())for(const d of h.deltas){if(d.before)snapshot.set(d.id,d.before);else snapshot.delete(d.id)}
+ change('Eerdere versie hersteld',rows=>rows.splice(0,rows.length,...snapshot.values()));
+}
+function balance(rows){
+ let prev=null, pending=0,boundary=false;
+ return sort(rows).map(r=>{
+  const parts=r.parts.filter(p=>known(p.type)[1]!=='marker');
+  const stated=parts.reduce((s,p)=>s+(number(p.cv)?p.cv:0),0), unresolved=parts.some(p=>!number(p.cv)&&p.type!=='update');
+  if(r.date>=BASELINE&&!boundary){prev=null;pending=0;boundary=true}
+  const prior=prev,target=r.measured, delta=number(target)&&number(prev)?target-prev:null;
+  pending+=stated;
+  const remainder=number(delta)?delta-pending:null;
+  if(number(target)){prev=target;pending=0}
+  return {r,prior,delta,remainder,stated,unresolved};
+ });
+}
+const opts=()=>N([['','alle characters'],['@removed','removed characters'],...Object.entries(data.names).sort((a,b)=>a[1].localeCompare(b[1],'nl'))]);
+const tag=(p)=>{const [label,cl]=known(p.type);return '<span class="badge '+cl+' '+esc(p.type)+'">'+esc(p.type==='legacy'&&p.original?p.original:label)+'</span>'};
+const partName=p=>p.type.startsWith('removed_')?(p.name||'removed characters'):(data.names[p.cid]||p.cid||'');
+const human=d=>new Intl.DateTimeFormat('nl-NL',{weekday:'short',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(d+'T00:00:00Z'));
+function selectMonths(){
+ $('months').innerHTML=N(Array.from({length:12},(_,i)=>[String(i+1).padStart(2,'0'),new Intl.DateTimeFormat('nl-NL',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2026,i,1)))]));
+ let yy=Number(selected.slice(0,4)); const all=[yy,Number(iso().slice(0,4)),...data.rows.map(r=>+r.date.slice(0,4))]; const low=Math.min(...all),high=Math.max(...all);
+ $('years').innerHTML=N(Array.from({length:high-low+1},(_,i)=>[low+i,low+i]));
+ $('months').value=selected.slice(5);$('years').value=selected.slice(0,4);
+}
+function moveMonth(n){const [y,m]=selected.split('-').map(Number);selected=new Date(Date.UTC(y,m-1+n,1)).toISOString().slice(0,7);$('scope').value='month';render()}
+function filters(){
+ const q=$('search').value.toLowerCase().trim(), all=$('scope').value==='all', t=$('typeFilter').value, c=$('charFilter').value;
+ const allRows=balance(data.rows);
+ const groups=new Map();
+ for(const b of allRows){const r=b.r;if(!all&&!r.date.startsWith(selected))continue;if(t&&!r.parts.some(p=>p.type===t))continue;if(c&&!r.parts.some(p=>c==='@removed'?p.type.startsWith('removed_'):p.cid===c))continue;if(q&&![r.date,r.measured,fmt(r.measured),r.note,...r.parts.flatMap(p=>[p.cid,partName(p),known(p.type)[0],p.note,p.original])].join(' ').toLowerCase().includes(q))continue;
+ if(!groups.has(r.date))groups.set(r.date,[]);groups.get(r.date).push(b)}
+ return groups
+}
+function render(){
+ selectMonths();
+ const t=$('typeFilter').value,c=$('charFilter').value;
+ $('typeFilter').innerHTML=N([['','alle types'],...Object.entries(TYPES).map(([k,v])=>[k,v[0]])]);$('typeFilter').value=t;
+ $('charFilter').innerHTML=opts();if([...$('charFilter').options].some(o=>o.value===c))$('charFilter').value=c;
+ $('source').textContent=data.source==='demo'?'Voorbeelddata · probeer de bediening uit zonder echte standen te wijzigen.':'Proefkopie van je ledger · '+new Date(data.captured).toLocaleString('nl-NL');
+ $('download').hidden=data.source!=='live';
+ $('ledger-tools').hidden=tab!=='ledger';
+ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===tab)));
+ if(tab==='review'){renderReview();return}
+ if(tab==='log'){renderHistory();return}
+ const ds=filters(), count=[...ds.values()].reduce((s,a)=>s+a.length,0);
+ $('summary').textContent=count+' '+(count===1?'entry':'entries');
+ const open=new Set([...document.querySelectorAll('details.entry[open]')].map(e=>e.dataset.id));
+ $('view').innerHTML=[...ds].reverse().map(([d,rs])=>'<section class="day"><h2 class="date">'+esc(human(d))+ (d<BASELINE?' · vóór ijkpunt':d===BASELINE?' · CV-ijkpunt':'')+'</h2>'+rs.map(b=>renderRow(b,open)).join('')+'</section>').join('')||'<p class="panel muted">Geen entries met deze selectie.</p>';
+}
+function renderRow({r,prior,delta,remainder,stated},open){
+ const labels=[...new Set(r.parts.map(partName).filter(Boolean))].join(' · ');
+ const btn=(p,label)=>'<button data-op="'+p+'" data-id="'+esc(r.id)+'">'+label+'</button>';
+ return '<details class="entry '+(r.group?'timeline-group':'')+'" data-id="'+esc(r.id)+'" '+(open.has(r.id)?'open':'')+'><summary><span>'+r.parts.map(tag).join('')+'<br><small>'+esc(labels||(r.note?' '+r.note:''))+'</small></span><span class="money">'+(number(r.measured)?'<b>'+fmt(r.measured)+'</b><small>gemeten'+(number(delta)?' · '+sign(delta):'')+'</small>':number(stated)&&r.parts.some(p=>number(p.cv))?'<b>'+sign(stated)+'</b><small>event · geen meting</small>':'<small>geen meting</small>')+'</span></summary><div class="detail">'+(r.group?'<small>Samengevoegde groep · oorspronkelijke volgorde behouden</small>':'')+(r.note?'<p>'+esc(r.note)+'</p>':'')+'<p class="muted">'+(number(r.measured)?'Vorige gemeten stand: '+fmt(prior)+' · niet uitgesplitst verschil: '+sign(remainder):'Deze entry schrijft geen profielstand.')+'</p>'+r.parts.map(p=>'<p>'+tag(p)+' '+esc(partName(p))+' '+(number(p.cv)?sign(p.cv)+' CV':'')+(p.note?' · '+esc(p.note):'')+'</p>').join('')+'<div class="spread rule">'+btn('edit','bewerken')+btn('before','ervoor invoegen')+btn('after','erna invoegen')+btn('split','splitsen')+btn('merge','samenvoegen')+btn('delete','verwijderen')+'</div></div></details>';
+}
+function renderReview(){
+ const rec=balance(data.rows), findings=[], seen=new Map(), caps=new Map();let removed=0;
+ const push=(label,r,detail)=>findings.push({label,r,detail});
+ for(const b of rec){
+  const r=b.r;
+  if(r.date<BASELINE)continue;
+  const update=r.parts.some(p=>p.type==='update');
+  if(update&&!number(r.measured)&&!r.parts.some(p=>p.type==='update'&&number(p.cv)))push('Ontbrekende meting',r,'Er staat een update, maar er is geen gemeten stand.');
+  if(r.date!==BASELINE&&number(b.remainder)&&Math.abs(b.remainder)>.001)push('Niet uitgesplitst CV',r,sign(b.remainder)+' CV uit metingen zonder verdeling. Dit is geen UCU-schatting.');
+  if(b.unresolved)push('Controleer eventbedrag',r,'Minstens één event heeft geen geregistreerd bedrag.');
+  if(r.corrected||r.uncertain)push('Historische correctie',r,r.uncertain||'Deze entry is in de proef aangepast.');
+  for(const p of r.parts){
+   if(p.type.startsWith('removed_')&&number(p.cv))removed+=p.cv;
+   if(p.cid&&['hq_new','compliant_new','cap','uncap'].includes(p.type)){
+    if(p.type==='cap'||p.type==='uncap'){
+      const prev=caps.get(p.cid);
+      if(prev===p.type||(!prev&&p.type==='uncap'))push('Mogelijk statusconflict',r,partName(p)+' · '+known(p.type)[0]);
+      caps.set(p.cid,p.type);
+    }else if(seen.has(p.cid))push('Mogelijk dubbele creation CV',r,partName(p)+' · eerder '+seen.get(p.cid));
+    else seen.set(p.cid,r.date);
+   }
+  }
+ }
+ const before=rec.filter(b=>b.r.date<BASELINE).length;
+ $('view').innerHTML='<div class="panel"><h2>Administratieve controle</h2><p>Geen automatische correcties. Berekende CV per character volgt pas in fase 2.</p><p><small>'+before+' oudere entries bewaard als gegevens van vóór het ijkpunt.</small></p></div><div class="panel"><h2>Removed characters</h2><p>'+sign(removed)+' CV netto sinds 17 maart · geen cap of actief character</p><p><small>De +30 en −30 blijven elk op hun eigen datum staan.</small></p></div><div class="panel"><h2>Te bekijken · '+findings.length+'</h2>'+findings.reverse().map(f=>'<div class="issue row"><span><strong>'+esc(f.label)+'</strong><br><small>'+esc(f.r.date+' · '+f.detail)+'</small></span><button data-op="locate" data-id="'+esc(f.r.id)+'">bekijk</button></div>').join('')+'</div>';
+}
+function renderHistory(){
+ $('view').innerHTML='<div class="panel"><h2>Wijzigingen in deze proef</h2><small>Herstel zet de ledger terug naar vlak vóór de gekozen wijziging. Ook herstel krijgt een logregel.</small>'+[...data.history].reverse().map(h=>'<div class="issue row"><span><strong>'+esc(h.label)+'</strong><br><small>'+esc(new Date(h.time).toLocaleString('nl-NL'))+'</small><details><summary>Gegevens vóór &amp; na</summary>'+h.deltas.filter(d=>{const strip=({order,...r})=>r;return !d.before||!d.after||JSON.stringify(strip(d.before))!==JSON.stringify(strip(d.after))}).map(d=>'<p><small>'+esc(describe(d.before))+' → '+esc(describe(d.after))+'</small></p>').join('')+'</details></span><button data-op="restore" data-id="'+esc(h.id)+'">herstel tot hiervoor</button></div>').join('')+(data.history.length?'':'<p class="rule muted">Nog geen wijzigingen.</p>')+'</div>';
+}
+const describe=r=>r?r.date+' · '+(number(r.measured)?fmt(r.measured)+' gemeten · ':'')+r.parts.map(p=>known(p.type)[0]+' '+(number(p.cv)?sign(p.cv):'')+' '+partName(p)).join(' / '):'geen entry';
+function editorPart(p=component()){
+ const field=document.createElement('div');field.className='part';field.dataset.original=p.original||'';
+ field.innerHTML='<label>Eventtype<select class="pt">'+Object.entries(groups).map(([k,v])=>'<optgroup label="'+esc(v)+'">'+N(Object.entries(TYPES).filter(([id,m])=>m[1]===k&&id!=='legacy').map(([id,m])=>[id,m[0]]))+'</optgroup>').join('')+(p.type==='legacy'?N([['legacy',p.original||'onbekend type']]):'')+'</select></label><label>CV-effect<input class="pc" type="number" step="0.01" value="'+esc(p.cv)+'" placeholder="niet ingevuld"></label><label class="picker">Character<select class="pi">'+N([['','geen character'],...Object.entries(data.names).sort((a,b)=>a[1].localeCompare(b[1],'nl')),...(p.cid&&!data.names[p.cid]?[[p.cid,p.cid]]:[])])+'</select></label><label class="removed-name">Naam verwijderd character (optioneel)<input class="pn" value="'+esc(p.name)+'"></label><label>Eventnotitie<input class="pe" value="'+esc(p.note)+'"></label><button type="button" class="part-delete">Verwijder eventregel</button>';
+ const type=field.querySelector('.pt'), cp=field.querySelector('.pc'), ci=field.querySelector('.pi');
+ type.value=p.type;ci.value=p.cid||'';
+ function sync(reset=false){
+  const [_,cl,fixed]=known(type.value), removed=cl==='removed';
+  cp.readOnly=number(fixed)||cl==='marker';cp.disabled=cl==='marker';
+  field.querySelector('.picker').hidden=removed||['update','settlement','baseline','level_up','level_down'].includes(type.value);
+  field.querySelector('.removed-name').hidden=!removed;
+  if(reset){cp.value=number(fixed)?fixed:'';if(removed||field.querySelector('.picker').hidden)ci.value=''}
+  previewEditor();
+ }
+ type.onchange=()=>sync(true);
+ field.querySelector('.part-delete').onclick=()=>{field.remove();previewEditor()};
+ sync();return field
+}
+function partsRead(){
+ return [...document.querySelectorAll('#parts .part')].map(e=>{
+  const get=c=>e.querySelector(c),type=get('.pt').value, marker=known(type)[1]==='marker';
+  return {...component(type,marker?null:num(get('.pc').value),get('.picker').hidden?'':get('.pi').value,get('.pe').value.trim(),get('.removed-name').hidden?'':get('.pn').value.trim()),...(type==='legacy'?{original:e.dataset.original}:{})}
+ });
+}
+function previewEditor(){
+ if(!$('preview-total')||!op)return;
+ const total=num($('measured')?.value), parts=partsRead(), sum=parts.reduce((s,p)=>s+(number(p.cv)?p.cv:0),0);
+ const rows=sort(data.rows), ref=op.ref, date=$('fdate')?.value;
+ let prior=ref&&['edit','split','before'].includes(op.kind)?rows.filter(r=>r.date<date||r.date===date&&r.order<ref.order):ref&&op.kind==='after'?rows.filter(r=>r.date<date||r.date===date&&r.order<=ref.order):rows.filter(r=>r.date<=date);
+ if(ref&&['edit','split'].includes(op.kind)&&date!==ref.date)prior=rows.filter(r=>r.id!==ref.id&&r.date<=date);
+ const delta=number(total)?balance([...prior,entry(date||iso(),Infinity,total,parts,'','preview')]).at(-1):null;
+ $('preview-total').textContent='Events: '+sign(sum)+' CV · '+(number(total)?'gemeten stand: '+fmt(total):'geen gemeten stand')+(number(delta?.remainder)?' · niet uitgesplitst: '+sign(delta.remainder)+' CV':'');
+}
+function openEditor(kind,ref){
+ op={kind,ref};
+ $('feedback').textContent='';$('save').hidden=false;
+ const title={add:'Entry toevoegen',edit:'Entry bewerken',before:'Entry ervoor invoegen',after:'Entry erna invoegen',split:'Entry splitsen',merge:'Entries samenvoegen',delete:'Entry verwijderen',restore:'Eerdere versie herstellen'};
+ $('modal-title').textContent=title[kind];$('context').textContent='';
+ if(kind==='merge'){
+  const rows=sort(data.rows), i=rows.findIndex(x=>x.id===ref.id);
+  const candidates=[rows[i-1],rows[i+1]].filter(x=>x&&x.date===ref.date&&(!ref.group||ref.group!==x.group));
+  $('context').textContent='Groepeer aangrenzende entries op dezelfde datum. Standen, events en onderlinge volgorde blijven zichtbaar. '+describe(ref);
+  $('fields').innerHTML=candidates.length?'<label>Met welke entry?<select id="merge-target">'+N(candidates.map(x=>[x.id,describe(x)]))+'</select></label>':'<p class="panel muted">Geen aangrenzende entry op deze datum.</p>';
+  $('save').hidden=!candidates.length
+ }else if(kind==='delete'){
+  $('context').textContent='Verwijder deze entry uit de proef. Je kunt haar herstellen via geschiedenis.';
+  $('fields').innerHTML='<p class="panel">'+esc(describe(ref))+'</p>'
+ }else if(kind==='restore'){
+  $('context').textContent='Herstel naar vóór deze wijziging. Latere wijzigingen worden ook teruggedraaid en blijven in de geschiedenis.';
+  $('fields').innerHTML='<p class="panel">'+esc(ref.label)+'</p>'
+ }else{
+  const changing=['edit','split'].includes(kind), locked=['before','after','split'].includes(kind), date=ref?.date||(selected===iso().slice(0,7)?iso():selected+'-01');
+  $('context').textContent=kind==='split'?'Verdeel het CV-verschil over meerdere events. De gemeten stand blijft exact hetzelfde.':locked?'Komt '+(kind==='before'?'vóór':'na')+' '+describe(ref):'Vul een profielstand alleen in als je die echt gemeten hebt.';
+  $('fields').innerHTML='<div class="controls"><label>Datum<input id="fdate" type="date" required min="2000-01-01" max="2099-12-31" '+(locked?'readonly':'')+' value="'+esc(date)+'"></label><label>Gemeten profiel-CV<input id="measured" type="number" min="0" step="1" '+(kind==='split'?'readonly':'')+' value="'+(changing?esc(ref.measured):'')+'" placeholder="geen meting"></label><label class="wide">Notitie<textarea id="row-note" rows="2">'+esc(changing?ref.note:'')+'</textarea></label></div><div id="parts"></div><button id="add-part" type="button">+ eventregel</button><p class="panel" id="preview-total"></p>';
+  for(const p of changing?ref.parts:[component()])$('parts').append(editorPart(p));
+  if(kind==='split'&&ref.parts.length<2)$('parts').append(editorPart(component('manual')));
+  $('add-part').onclick=()=>{$('parts').append(editorPart());previewEditor()};
+  previewEditor()
+ }
+ $('dialog').showModal()
+}
+$('cancel').onclick=()=>$('dialog').close();
+$('form').addEventListener('input',previewEditor);
+$('form').onsubmit=e=>{
+ e.preventDefault();const {kind,ref}=op, close=ok=>{if(ok)$('dialog').close()}, err=msg=>$('feedback').textContent=msg;
+ if(kind==='delete')return close(change('Entry verwijderd',r=>r.splice(r.findIndex(x=>x.id===ref.id),1)));
+ if(kind==='restore'){restore(ref.id);return close(true)}
+ if(kind==='merge'){const t=data.rows.find(x=>x.id===$('merge-target')?.value);if(t)return close(change('Entries samengevoegd',r=>afterMerge(r,ref,t)));return}
+ const date=$('fdate').value,note=$('row-note').value.trim(),measured=kind==='split'?ref.measured:num($('measured').value),parts=partsRead();
+ if(!parts.length&&measured===null)return err('Vul een gemeten stand in of voeg een eventregel toe.');
+ if(kind==='split'&&parts.length<2)return err('Voeg minstens twee eventregels toe.');
+ if(parts.some(p=>p.type==='manual'&&(!p.note||!number(p.cv))))return err('Vul bij manual adjustment een CV-effect én een notitie in.');
+ if(parts.some(p=>p.type==='settlement'&&(!number(p.cv)||p.cv>=0)))return err('Vul bij monthly settlement het gemeten minbedrag in.');
+ if(kind==='add'&&number(measured)&&data.rows.some(r=>r.date===date&&r.measured===measured&&r.parts.length===parts.length&&r.parts.every((p,i)=>p.type===parts[i].type&&p.cid===parts[i].cid)))return err('Deze stand met dezelfde events staat al op deze datum. Gebruik bewerken of ervoor/erna invoegen.');
+ if(parts.some(p=>number(known(p.type)[2])&&p.cv!==known(p.type)[2]&&!['edit','split'].includes(kind)))return err('Het bedrag moet overeenkomen met het gekozen vaste eventtype.');
+ if(parts.some(p=>['creation','moderation'].includes(known(p.type)[1])&&!p.cid)&&!ref?.parts.some(p=>!p.cid&&['creation','moderation'].includes(known(p.type)[1])))return err('Kies een character bij creation of moderation.');
+ if(parts.some(p=>['cap','uncap'].includes(p.type)&&!p.cid))return err('Kies een character bij cap of uncap.');
+ const exact=p=>JSON.stringify([p.type,p.cv,p.cid,p.name||'',p.note||'']);
+ const old=kind==='edit'||kind==='split'?ref.parts.map(exact):[];
+ if(parts.some((p,i)=>!old.includes(exact(p))&&!p.type.startsWith('removed_')&&(
+   (p.type!=='update'&&parts.slice(0,i).some(k=>exact(k)===exact(p)))||
+   (p.type!=='update'&&data.rows.some(r=>r.id!==ref?.id&&r.date===date&&r.parts.some(k=>exact(k)===exact(p))))
+  )))return err('Dit event bestaat al op die datum. Bij verschillende events met dezelfde code kun je ze met een notitie onderscheiden.');
+ if(parts.some(p=>p.type.startsWith('removed_')&&p.cv!==known(p.type)[2]))return err('Removed character gebruikt +30 of −30.');
+ const changing=kind==='edit'||kind==='split', current=selected;
+ selected=date.slice(0,7);
+ const ok=change({add:'Entry toegevoegd',before:'Entry ingevoegd',after:'Entry ingevoegd',edit:'Entry bewerkt',split:'Entry uitgesplitst'}[kind],r=>{
+  const day=r.filter(x=>x.date===date), last=Math.max(-1,...day.map(x=>x.order));
+  const order=kind==='before'?ref.order-.25:kind==='after'?ref.order+.25:changing&&ref.date===date?ref.order:last+1;
+  const row=entry(date,order,measured,parts,note,changing?ref.id:uid());row.corrected=true;
+  if(changing){row.group=ref.date===date?ref.group:null;r.splice(r.findIndex(x=>x.id===ref.id),1,row)}else r.push(row)
+ });
+ if(!ok){selected=current;return err('De browser heeft de proefwijziging niet opgeslagen.')}
+ close(true)
+};
+function setTab(t){tab=t;render()}
+$('add').onclick=()=>openEditor('add');
+$('prev').onclick=()=>moveMonth(-1);$('next').onclick=()=>moveMonth(1);
+for(const s of ['months','years'])$(s).onchange=()=>{selected=$('years').value+'-'+$('months').value;$('scope').value='month';render()};
+for(const s of ['scope','typeFilter','charFilter'])$(s).onchange=render;
+$('search').oninput=render;
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+$('view').onclick=e=>{
+ const b=e.target.closest('button[data-op]');if(!b)return;
+ const k=b.dataset.op,r=data.rows.find(x=>x.id===b.dataset.id);
+ if(k==='restore')return openEditor('restore',data.history.find(x=>x.id===b.dataset.id));
+ if(!r)return;
+ if(k==='locate'){selected=r.date.slice(0,7);$('search').value='';$('scope').value='month';$('typeFilter').value='';$('charFilter').value='';setTab('ledger');const d=[...document.querySelectorAll('details.entry')].find(x=>x.dataset.id===r.id);if(d){d.open=true;d.scrollIntoView({block:'center'})}return}
+ openEditor(k,r)
+};
+const alias={new:'hq_new',ban:'shadow_ban',violation:'hard_ban',unban:'unbanned',level_upgrade:'level_up',level_downgrade:'level_down',removed_character_add:'removed_add',removed_character_sub:'removed_sub',manual_adjustment:'manual'};
+function convert(cv,names,captured){
+ const rows=normalize(cv.entries.map((r,i)=>{
+  let type=alias[r.type]||r.type||'legacy'; const original=type;
+  if(type==='unbanned'&&Number(r.adjustment)===30)type='unban30';
+  if(!Object.hasOwn(TYPES,type))type='legacy';
+  const lines=String(r.note||'').split('\n'),marked=/^\[(creation only|character adjustment only)\s+.*no profile measurement\]/i.test(lines[0]);
+  const rawTotal=num(r.total), rawAdjustment=num(r.adjustment);
+  const oldHq={'2025-11-12|XQ5RC':[484,514],'2025-11-15|XRdDd':[544],'2025-11-15|XSNEh':[574],'2025-11-18|XSahn':[604],'2025-11-18|XS5br':[634],'2025-11-18|XAFVe':[664],'2025-11-20|XA5He':[694],'2025-12-15|XUEfB':[239],'2025-12-15|XUUmn':[269],'2025-12-17|XVWHL':[299],'2025-12-20|XKZNk':[329],'2025-12-21|XKK4Q':[413],'2025-12-23|XYqtB':[380]};
+  const virtual=type==='hq_new'&&rawAdjustment===30&&(oldHq[r.date+'|'+r.botCid]?.includes(rawTotal)||(r.date==='2026-03-23'&&r.botCid==='YYZd8'&&rawTotal===816&&cv.entries.some(e=>e.date===r.date&&e.type==='update'&&!e.botCid&&num(e.total)===774)));
+  const p={...component(type,number(rawAdjustment)&&rawAdjustment!==0?rawAdjustment:null,String(r.botCid||'')),...(type==='legacy'?{original}:{})};
+  const item=entry(r.date,i,!marked&&!virtual&&number(rawTotal)?rawTotal:null,[p],marked?lines.slice(1).join('\n'):String(r.note||''),String(r.id||uid()));
+  item.originalIndex=i;item.createdAt=String(r.createdAt||'');
+  if(type==='legacy'||number(known(type)[2])&&p.cv!==known(type)[2])item.uncertain='Oorspronkelijk eventtype of bedrag is behouden; controleer indien nodig.';
+  if(virtual)item.uncertain='Oude automatisch ingevulde stand ('+fmt(rawTotal)+'); staat in de oorspronkelijke back-up, niet als meting in deze proef.';
+  return item
+ }).sort((a,b)=>a.date.localeCompare(b.date)||a.createdAt.localeCompare(b.createdAt)||a.originalIndex-b.originalIndex).map((a,i)=>({...a,order:i})));
+ return {version:1,source:'live',captured,names,rows,history:[]};
+}
+function database(){
+ return new Promise((ok,no)=>{const q=indexedDB.open(KEY,1);q.onupgradeneeded=()=>q.result.createObjectStore('backups');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})
+}
+async function rawBackup(mode,payload){
+ const db=await database();try{return await new Promise((ok,no)=>{const tr=db.transaction('backups',mode), store=tr.objectStore('backups'),q=mode==='readwrite'?store.add(payload,payload.captured):store.get(data.captured);tr.oncomplete=()=>ok(q.result);tr.onabort=tr.onerror=()=>no(tr.error||q.error)})}finally{db.close()}
+}
+function saveFile(file,value){
+ const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'})),a=document.createElement('a');
+ a.href=url;a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
+}
+$('export').onclick=()=>saveFile('cv-ledger-proef.json',data);
+$('download').onclick=async()=>{try{const backup=await rawBackup('readonly');if(!backup)throw Error();saveFile('tracker-backup-'+backup.captured.slice(0,10)+'.json',backup)}catch{$('notice').textContent='Geen oorspronkelijke back-up gevonden in deze browser.'}};
+$('copy-live').onclick=async()=>{
+ const status=$('notice'),button=$('copy-live');
+ if(data.source==='live'){status.textContent='Deze browser heeft al een proefkopie. Je bestaande proefwerk wordt niet vervangen.';return}
+ if(data.history.length&&!confirm('Je hebt proefwijzigingen op voorbeelddata. Vervangen door een kopie van je echte ledger? Exporteer eerst je proefwerk als je het wilt bewaren.'))return;
+ if(location.origin!==ORIGIN){status.textContent='Een echte proefkopie kan alleen worden gemaakt op de trackerwebsite.';return}
+ try{
+  const remembered=JSON.parse(localStorage.getItem('statsTrackerRememberedAuth:v1')||'null');
+  const key=sessionStorage.getItem('eventsKey')||(remembered?.expiresAt>Date.now()?remembered.key:'');
+  if(!key){status.textContent='Open je gewone tracker, log daar in en open deze proeflink opnieuw.';return}
+  button.disabled=true;status.textContent='Originele gegevens lezen voor de back-up…';
+  const read=async(url,auth=false)=>{const res=await fetch(url,{method:'GET',cache:'no-store',...(auth?{headers:{'x-events-profile':'main','x-events-key':key}}:{})});if(!res.ok)throw Error('Back-up niet compleet ('+res.status+').');return res.json()};
+  const [cv,events,freezeEvents,actions,bots,timeline]=await Promise.all([read(API+'/cv',true),read(API+'/events',true),read(API+'/freeze-events',true),read(API+'/actions',true),read('./bots.json'),read('./data/history.json')]);
+  if(!Array.isArray(cv.entries)||!cv.entries.length||!cv.entries.every(r=>typeof r.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)))throw Error('De CV-gegevens konden niet volledig worden gelezen.');
+  const captured=new Date().toISOString();
+  const names=Object.fromEntries((Array.isArray(bots)?bots:(bots.bots||[])).map(b=>[String(b.cid||b.CID||b.id||''),String(b.name||b.title||b.cid||'')]).filter(([k,v])=>k&&v));
+  const backup={version:1,captured,cv,events,freezeEvents,actions,bots,timeline};
+  const copy=convert(cv,names,captured);
+  await rawBackup('readwrite',backup);
+  if(!saveData(copy))return;
+  $('scope').value='month';selected=sort(copy.rows).at(-1).date.slice(0,7);render();
+  status.textContent='Back-up opgeslagen · '+cv.entries.length+' oorspronkelijke CV-entries gekopieerd. Download de back-up onder Proefdata & back-up.';
+ }catch(e){status.textContent=e.name==='TypeError'?'De verbinding voor de back-up mislukte. Er is niets aan je tracker gewijzigd.':e.message+' Er is niets aan je tracker gewijzigd.'}
+ finally{button.disabled=false}
+};
+render();
+</script>
+</html>
