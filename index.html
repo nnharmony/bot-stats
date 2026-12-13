@@ -2,6 +2,7 @@
 <html lang="nl">
 <head>
 <script src="timeline-recovery.js?v=5"></script>
+<script src="cv-ledger-model.js?v=1"></script>
 <script>window.pbEnsureCvReplay=function(){if(new URLSearchParams(location.search).get("cv-replay")!=="1"||document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=14";document.head.appendChild(s);};if(new URLSearchParams(location.search).get("cv-replay")==="1")document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <script>
@@ -18,7 +19,7 @@ function messageRange(value, raw, approximate) {
   if(!unit || Math.round(n*unit)!==value) return null;
   return [value,value+Math.max(1,Math.round(unit/10**(m[2]?.length||0)))-1];
 }
-function buildReplayInputs(meta,daily,historical,getRecord,ledgerEntries,{opening='2026-03-17',openingCount=22,oldCreation=30,openingCompliant='XKZNk',anchorCid='YVLJv',anchorDate='2026-03-30',marks=new Set()}={}){
+function buildReplayInputs(meta,daily,historical,getRecord,ledgerEntries,{opening='2026-03-17',openingCount=22,oldCreation=30,openingCompliant='XKZNk',anchorCid='YVLJv',anchorDate='2026-03-30',marks=new Set(),adminBook=null}={}){
  const byCid=Object.fromEntries([...meta.keys()].map(c=>[String(c),[]])), name=Object.fromEntries([...meta].map(([c,m])=>[c,m.name||c]));
  const dates=new Map();
  for(const date of historical){
@@ -41,7 +42,7 @@ function buildReplayInputs(meta,daily,historical,getRecord,ledgerEntries,{openin
  }
  for(const [day,bots] of [...dates].sort(([a],[b])=>a.localeCompare(b)))for(const [cid,[lo,hi]] of bots)byCid[cid].push({day,lo,hi});
  const valid=ledgerEntries.filter(e=>/^\d{4}-\d{2}-\d{2}$/.test(e.date||'')&&e.total!==null&&e.total!==''&&Number.isFinite(Number(e.total)));
- const first=[...valid].reverse().find(e=>e.date===opening);
+ const first=adminBook?{total:adminBook.anchor.measured}:[...valid].reverse().find(e=>e.date===opening);
  if(!first) throw Error('cv checkpoint not found');
  const grouped=new Map(), eligibleMarks=[];
  let previous=Number(first.total);
@@ -67,7 +68,7 @@ function buildReplayInputs(meta,daily,historical,getRecord,ledgerEntries,{openin
   grouped.set(e.date,group);
  }
  let prevDate=opening;
- const periods=[...grouped].map(([to,row])=>{const from=prevDate;prevDate=to;return {...row,from,to};});
+ const periods=adminBook?.periods||[...grouped].map(([to,row])=>{const from=prevDate;prevDate=to;return {...row,from,to};});
  if(!periods.length) throw Error('no CV periods after checkpoint');
  for(const entry of ledgerEntries.filter(e=>e.creationOnly&&e.date>opening)){
   const period=periods.find(p=>p.to>=entry.date);
@@ -186,7 +187,7 @@ function pbBuildCvTimeline({ledger, series, baseline=[], capAnchors={}, capRules
       if(possible.length===1){const p=possible[0];p.at=Math.max(0,p.at-Math.ceil((needed-eps)/per));p.close=true;}
     }
     const demand=candidates.reduce((n,p)=>n+p.at*per,0);
-    const unsupported=organic<0||demand>budget+0.5+eps;
+    const unsupported=!!day.unresolvedAdjustments||organic<0||demand>budget+0.5+eps;
     if(!unsupported){
       for(const p of candidates){
         const {c,row}=p;
@@ -8528,6 +8529,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
     <div class="cv-bot-estimator"><div id="cvBotEstimatorRows" class="cv-bot-estimator-rows"></div></div>
   </div>
   <div id="cvCaps-reconstruction" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-reconstruction" hidden>
+    <small id="cvCapLedgerStatus" role="status" hidden></small>
     <div id="cvReplayMount"></div>
     <script>if(new URLSearchParams(location.search).get("cv-replay")!=="1")document.getElementById("cvReplayMount").remove();</script>
     <details class="cv-cap-recon" open><summary>daily CV check</summary>
@@ -8553,7 +8555,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 </section>
 <section class="cv-upgrade-view" id="cvView-ledger" role="tabpanel" aria-labelledby="cvTab-ledger" hidden>
 <style>#cvAdminLedger{display:block;width:100%;height:460px;border:0;background:transparent}#cvView-ledger .cv-recorded-panel{margin:8px 0}</style>
-<iframe id="cvAdminLedger" title="CV ledger" data-src="./cv-ledger.html?v=1&amp;embed=1" allow="clipboard-write"></iframe>
+<iframe id="cvAdminLedger" title="CV ledger" data-src="./cv-ledger.html?v=2&amp;embed=1" allow="clipboard-write"></iframe>
 <details class="cv-ledger cv-recorded-panel">
       <summary style="display:list-item!important">recorded CV · original entries &amp; update</summary>
 
@@ -12797,6 +12799,8 @@ const CV_PER_UCU=0.05;
 
 const cvState={
   entries:[],
+  adminRevisions:null,
+  adminSnapshot:null,
   settings:{
     nextLevelTarget:15000
   },
@@ -12845,6 +12849,8 @@ function cvSortedEntriesDesc(){
 }
 
 function cvCurrentEntry(){
+  const measured=cvEffectiveReplay?.lastMeasured;
+  if(measured)return {date:measured.date,total:measured.measured};
   return cvSortedEntriesAsc().at(-1) || null;
 }
 
@@ -12907,6 +12913,7 @@ function cvTypeLabel(type){
     hard_ban:'hard ban -30',
     shadow_ban:'shadow ban -20',
     hard_ban_extra:'hard ban extra -10',
+    unban30:'unban +30',
     settlement:'settlement',
     manual:'manual'
   };
@@ -13019,49 +13026,50 @@ function cvReadCapEvents(){
  }
 }
 function cvManualCapOverride(cid){cvReadCapEvents();return cvOverrideByCid.get(String(cid))||null;}
-function cvReplayCapRules(){
+function cvReplayCapRules(adminRules={}){
   const rules=Object.create(null);
   for(const [cid] of state.meta){
     if(!cvEligibleCharacter(cid))continue;
     const manual=cvManualCapOverride(cid);
+    const ledger=adminRules[cid];
+    if(ledger&&!manual){rules[cid]=ledger;continue;}
     if(!manual)continue;
     rules[cid]=/^CV cap override v2: uncapped[ \t]*$/m.test(manual.note)?{source:'manual'}:{date:manual.date,source:'manual'};
   }
   return rules;
 }
 function cvCapResolution(cid){
+  const ledger=cvEffectiveReplay?.capRules?.[cid];
   const manual=cvManualCapOverride(cid);
-  if(manual)return /^CV cap override v2: uncapped[ \t]*$/m.test(manual.note)?{date:'',source:'manual'}:{date:manual.date,source:'manual'};
+  if(ledger&&!manual)return {date:ledger.date,source:'manual',detail:cvNativeCapRows.get(String(cid))?.capDetail};
+  if(manual)return /^CV cap override v2: uncapped[ \t]*$/m.test(manual.note)?{date:'',source:'manual'}:{date:manual.date,source:'manual',detail:cvNativeCapRows.get(String(cid))?.capDetail};
   const automatic=cvNativeCapRows.get(String(cid));
   if(automatic?.cap)return {date:automatic.cap,source:automatic.source||'automatic',detail:automatic.capDetail};
   return {date:'',source:''};
 }
 // Run the existing daily reconstruction in chronological order. Only its
 // reconciled, single-character message boundary can set an automatic cap.
-let cvNativeCapRows=new Map(),cvNativeCapRefs=null,cvHistoricalMessageDays=null,cvTimelineModel=null;
+let cvNativeCapRows=new Map(),cvNativeCapRefs=null,cvHistoricalMessageDays=null,cvTimelineModel=null,cvEffectiveReplay=null;
 function cvRefreshNativeCaps(){
   if(!cvState.loaded||!state.meta.size)return;
   const source=graphSourceDays();
-  const refs=[cvState.entries,state.daily,state.meta,state.meta.size,eventsState.events,graphSourceCache?.days];
+  const refs=[cvState.entries,cvState.adminRevisions,state.daily,state.meta,state.meta.size,eventsState.events,graphSourceCache?.days];
   if(cvNativeCapRefs?.every((entry,i)=>entry===refs[i]))return;
   cvHistoricalMessageDays=new Map(source.map(entry=>[entry.date,entry]));
-  cvTimelineModel=null;
+  cvTimelineModel=null;cvEffectiveReplay=null;
   try{
     backfillLoad();
     const recovery=typeof characterTimelineRecovery==='undefined'?null:characterTimelineRecovery;
     const dates=[...new Set([...backfillSavedDates(),...(recovery?.dates()||[])])];
     const record=date=>{const legacy=backfillSnapshot(date);return recovery?.mergeDate(date,legacy,backfillPreviousObservedField)||legacy;};
-    const measured=cvSortedEntriesAsc(), entries=cvSortedEntriesAsc(true);
-    const annotations=entries.filter(cvMarkedAdjustmentOnly).map(e=>({...e,total:null,creationOnly:true}));
     const meta=new Map([...state.meta].filter(([cid])=>cvEligibleCharacter(cid)));
-    const input=window.pbCvTimelineInputs(meta,state.daily,dates,record,[...measured,...annotations]);
-    const creationEvents={};
-    for(const entry of entries){
-      const cid=String(entry.botCid||'');
-      if(!meta.has(cid)||creationEvents[cid]||!['new','hq_new','compliant_new'].includes(entry.type))continue;
-      creationEvents[cid]={date:entry.date,value:entry.type==='compliant_new'?10:30};
-    }
-    const model=window.pbBuildCvTimeline({ledger:input.periods,series:input.byCid,baseline:input.baseline,capAnchors:input.capAnchors,creationEvents,capRules:cvReplayCapRules()});
+    if(!cvState.adminRevisions)throw Error('CV ledger is loading');
+    if(!window.pbEffectiveCvLedger)throw Error('CV ledger model could not load');
+    const snapshot=cvState.adminSnapshot=window.pbEffectiveCvLedger.assemble({entries:cvState.entries},cvState.adminRevisions,{});
+    const ledger=window.pbEffectiveCvLedger.replay(snapshot,meta);
+    const input=window.pbCvTimelineInputs(meta,state.daily,dates,record,[],{adminBook:ledger});
+    const model=window.pbBuildCvTimeline({ledger:input.periods,series:input.byCid,baseline:input.baseline,capAnchors:input.capAnchors,creationEvents:ledger.creationEvents,capRules:cvReplayCapRules(ledger.capRules)});
+    cvEffectiveReplay=ledger;
     cvNativeCapRows=new Map(Object.values(model.accounts).filter(a=>a.cap)
       .map(a=>[a.cid,{cap:a.cap,capDetail:a.capDetail,source:a.capSource==='limit'?'limit':'automatic'}]));
     cvTimelineModel=model;
@@ -13278,6 +13286,16 @@ function cvCreationBonusForCid(cid,throughDate=''){
 
 function cvCharacterValueForCid(cid,throughDate=''){
   const id=String(cid||'');
+  if(cvEffectiveReplay){
+    const rows=cvTimelineModel?.accounts[id]?.rows||[];
+    const first=rows.find(r=>r.creation&&(!throughDate||r.date<=throughDate));
+    const creationCv=first?.creation||0;
+    const adjustments=cvState.adminSnapshot.rows.filter(r=>!throughDate||r.date<=throughDate).flatMap(r=>r.parts
+      .filter(p=>p.cid===id&&['shadow_ban','hard_ban','hard_ban_extra','unbanned','unban30'].includes(p.type))
+      .map(p=>({type:p.type,date:r.date,value:Number.isFinite(p.cv)?p.cv:p.type==='unban30'?30:cvDefaultAdjustment(p.type)})));
+    const adjustmentCv=adjustments.reduce((sum,e)=>sum+e.value,0);
+    return {creationCv,adjustments,adjustmentCv,characterCv:creationCv+adjustmentCv};
+  }
   const creationCv=cvCreationBonusForCid(id,throughDate);
   const correctionTypes=new Set(['ban','shadow_ban','hard_ban','hard_ban_extra','unbanned']);
   const adjustments=cvSortedEntriesAsc(true).filter(entry=>
@@ -13306,7 +13324,7 @@ function cvCapBoundaryForCid(cid){
   const characterCv=cvCharacterValueForCid(cid,date).characterCv;
   const withinCap=messages=>Number.isSafeInteger(messages)&&messages>=0&&Number.isFinite(characterCv)&&characterCv+messages*CV_PER_MESSAGE<=500+1e-7;
   const effective=cvCapResolution(cid);
-  if(effective.source==='automatic')return withinCap(Math.round(effective.detail?.at))?{date,messages:Math.round(effective.detail.at),source:'automatic'}:null;
+  if(Number.isFinite(effective.detail?.at))return withinCap(Math.round(effective.detail?.at))?{date,messages:Math.round(effective.detail.at),source:'automatic'}:null;
   return null;
 }
 
@@ -13658,6 +13676,7 @@ const cvHistoryWheelState={ready:false,open:false,draft:'',syncing:false,timers:
 const cvHistoryMonthNames=['january','february','march','april','may','june','july','august','september','october','november','december'];
 
 function cvHistoryUpdateDates(){
+  if(cvEffectiveReplay)return cvEffectiveReplay.periods.map(p=>p.to);
   return [...new Set(cvSortedEntriesAsc()
     .filter(entry=>entry.type==='update'&&/^\d{4}-\d{2}-\d{2}$/.test(String(entry.date||'')))
     .map(entry=>String(entry.date)))]
@@ -13815,6 +13834,19 @@ function cvHistoryWheelInit(){
 }
 
 function cvDailyUpdateContext(date=''){
+  const book=date?cvTimelineModel?.byDate.get(date):cvTimelineModel?.history.at(-1);
+  if(book){
+    const events=book.events||[];
+    const characterEvents=events.filter(p=>CV_CHARACTER_ADJUSTMENT_TYPES.has(p.type)||p.type==='unban30')
+      .map(p=>({type:p.type,cid:p.cid||null,adjustment:p.amount}));
+    const characterCv=characterEvents.reduce((sum,p)=>sum+p.adjustment,0);
+    return {target:{date:book.to,total:book.profileEnd},endpoint:{date:book.to,total:book.profileEnd},
+      baseline:{date:book.from,total:book.profileStart},messageFromDate:book.from,
+      actualDelta:book.profileEnd-book.profileStart,adjustments:book.adjustments,characterCv,characterEvents,
+      otherAdjustments:book.adjustments-characterCv,organicCv:book.organic+book.inferredCreation};
+  }
+  if(cvEffectiveReplay&&date>=cvEffectiveReplay.anchor.date)return null;
+
   const entries=cvSortedEntriesAsc();
   if(!entries.length) return null;
 
@@ -13956,7 +13988,7 @@ function cvUncappedMessagesForDate(date,targetEntry=null){
     provisional ||= Boolean(beforeBot?.stale||afterBot.stale||beforeBot?.messagesApproximate||afterBot.messagesApproximate||beforeBot?.messagesInferred||afterBot.messagesInferred);
     const resolved=cvCapResolution(cid);
     const capToday=Boolean(resolved.date&&resolved.date<=after.date);
-    const automaticBoundary=resolved.source==='automatic'&&Number.isFinite(resolved.detail?.at)
+    const automaticBoundary=Number.isFinite(resolved.detail?.at)
       ? Math.round(resolved.detail.at) : null;
     const boundary=capToday?automaticBoundary:null;
     const capObservation=resolved.source==='limit'?resolved.detail?.observed:
@@ -14005,7 +14037,7 @@ function cvCapReconstruct(date='', getCalibration=()=>cvCalibration().points){
   for(const [cid,after] of afterMap){
     if(!cvEligibleCharacter(cid) || !Number.isFinite(after.messages))continue;
     const resolved=cvCapResolution(cid),capDate=resolved.date;
-    if(capDate && (capDate<interval.date || (capDate===interval.date&&resolved.source==='automatic'&&Number.isFinite(resolved.detail?.at))))continue;
+    if(capDate && (capDate<interval.date || (capDate===interval.date&&Number.isFinite(resolved.detail?.at))))continue;
     const start=cvComparableStartMessages(cid,fromMap.get(cid),interval.fromDate,interval.date);
     if(start===null)continue;
     const count=Math.max(0,after.messages-start),manuallyDated=capDate===interval.date;
@@ -14078,7 +14110,7 @@ function renderCvCapReconstruction(){
   const select=document.querySelector('#cvCapReconDate');
   const box=document.querySelector('#cvCapReconResult');
   if(!select || !box) return;
-  const dates=[...new Set(cvSortedEntriesAsc()
+  const dates=cvEffectiveReplay?cvEffectiveReplay.periods.map(p=>p.to).reverse():[...new Set(cvSortedEntriesAsc()
     .filter(entry=>entry.type==='update'&&entry.date)
     .map(entry=>entry.date))].reverse();
   const old=select.value;
@@ -14430,6 +14462,7 @@ function cvAdminLedgerSignal(action){
 window.addEventListener('message',e=>{
   const frame=document.getElementById('cvAdminLedger');
   if(!frame||e.source!==frame.contentWindow||e.origin!==location.origin)return;
+  if(e.data?.cvLedger==='saved'&&eventsState.unlocked)cvReloadEffectiveLedger().catch(console.warn);
   if(e.data?.cvLedger==='height'&&Number.isFinite(e.data.height))frame.style.height=Math.max(210,Math.min(1500,e.data.height))+'px';
   if(e.data?.cvLedger==='dialog'){
     const top=frame.getBoundingClientRect().top;
@@ -14460,6 +14493,7 @@ function cvSelectHubTab(tab,focus=false){
     if(yes&&focus)button.focus();
   }
   window.pbSyncSharedDates?.();
+  if((tab==='caps'||tab==='update')&&eventsState.unlocked)cvReloadEffectiveLedger().catch(console.warn);
   if(tab==='caps'&&!document.getElementById('cvCaps-reconstruction')?.hidden)window.pbOpenCvReplay?.();
   if(tab==='ledger'){
     renderCvLedger();
@@ -14676,6 +14710,12 @@ function renderCvDayEstimate(){
 
 function renderCvDashboard(){
   cvRefreshNativeCaps();
+  const ledgerStatus=document.getElementById('cvCapLedgerStatus');
+  if(ledgerStatus){
+    const conflicts=cvState.adminSnapshot?.conflicts?.length||0;
+    ledgerStatus.textContent=!cvState.adminRevisions?'Loading CV ledger…':!cvEffectiveReplay?'CV ledger could not be calculated.':conflicts?conflicts+' ledger changes need review.':'';
+    ledgerStatus.hidden=!ledgerStatus.textContent;
+  }
   cvInstallTimelineView();
   renderCvDayEstimate();
   const current=cvCurrentEntry();
@@ -14764,24 +14804,29 @@ function renderCvDashboard(){
   }
 }
 
+const cvIsAdminRevision=row=>/^__cv_ledger_admin__[a-f0-9]{32}$/.test(String(row.cid||''));
+const cvRevisionsFrom=rows=>rows.filter(cvIsAdminRevision);
+let cvLedgerReloadId=0;
+async function cvReloadEffectiveLedger(){
+  if(!eventsState.unlocked)return;
+  const id=++cvLedgerReloadId;
+  const [cv,e]=await Promise.all([cvRequest('/cv'),eventsRequest('/events')]);
+  if(!eventsState.unlocked||id!==cvLedgerReloadId)return;
+  if(!Array.isArray(cv.entries)||!Array.isArray(e.events))throw Error('Could not read the CV ledger.');
+  cvState.entries=cv.entries;
+  cvState.settings={nextLevelTarget:Number(cv.settings?.nextLevelTarget)||15000};
+  cvState.adminRevisions=cvRevisionsFrom(e.events);
+  cvState.loaded=true;
+  renderCvDashboard();
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'&&eventsState.unlocked)cvReloadEffectiveLedger().catch(console.warn);
+});
 async function loadCv({rethrow=false}={}){
   if(!eventsState.unlocked) return;
 
   try{
-    const data=await cvRequest('/cv');
-
-    cvState.entries=
-      Array.isArray(data.entries)
-        ? data.entries
-        : [];
-
-    cvState.settings={
-      nextLevelTarget:
-        Number(data?.settings?.nextLevelTarget) || 15000
-    };
-
-    cvState.loaded=true;
-    renderCvDashboard();
+    await cvReloadEffectiveLedger();
     cvAdminLedgerSignal('refresh');
   }catch(error){
     if(rethrow)throw error;
@@ -15176,6 +15221,7 @@ function setSelectedEventTags(tags){
 
 function setEventAuthUI(unlocked,message=''){
   eventsState.unlocked=unlocked;
+  if(!unlocked){cvLedgerReloadId++;cvState.loaded=false;cvState.adminRevisions=null;cvState.adminSnapshot=null;cvEffectiveReplay=null;cvTimelineModel=null;cvNativeCapRefs=null;cvNativeCapRows=new Map();}
   cvAdminLedgerSignal(unlocked?'refresh':'lock');
 
   const save=
@@ -15812,7 +15858,9 @@ async function loadEvents(){
       try{await recovery.load(rawEvents);graphSourceCache=null;}catch(err){console.error('historical observations not activated',err);}
       rawEvents=rawEvents.filter(row=>!recovery.isPrivatePart(row));
     }
-    eventsState.events=rawEvents.filter(row=>!/^__cv_ledger_admin__[a-f0-9]{32}$/.test(String(row.cid||''))).map(normalizeDatedViolationEvent);
+    if(!eventsState.unlocked)return;
+    if(!cvState.adminRevisions)cvState.adminRevisions=cvRevisionsFrom(rawEvents);
+    eventsState.events=rawEvents.filter(row=>!cvIsAdminRevision(row)).map(normalizeDatedViolationEvent);
 
     await Promise.all([loadActions(),loadFreezeEvents()]);
     await syncActionVerificationResults();
