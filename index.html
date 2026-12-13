@@ -13142,12 +13142,17 @@ function cvLedgerActiveRange(){
   return cvLedgerUsesRange?range:null;
 }
 function cvLedgerSelectedRows(asc,range){
-  let last=null;
+  let last=null,running=null;
   return asc.map(entry=>{
-    if(cvCreationOnlyEntry(entry))return {entry,delta:null};
+    if(cvCreationOnlyEntry(entry)){
+      const creationDelta=Number(entry.adjustment)||0;
+      if(running!==null)running+=creationDelta;
+      return {entry,delta:null,creationDelta,running};
+    }
     const delta=last===null?null:Number(entry.total)-last;
     last=Number(entry.total);
-    return {entry,delta};
+    running=last;
+    return {entry,delta,creationDelta:null,running:null};
   }).filter(({entry})=>(!range?.from||entry.date>=range.from)&&(!range?.to||entry.date<=range.to)).reverse();
 }
 function cvLedgerCopyText(rows){
@@ -13180,7 +13185,10 @@ function renderCvLedger(){
     orderById.set(entry.id,n);
   });
 
-  rows.innerHTML=selected.map(({entry,delta})=>{
+  rows.innerHTML=selected.map(({entry,delta,creationDelta,running})=>{
+    const shownDelta=creationDelta??delta;
+    const totalLabel=creationDelta===null?fmt.format(entry.total):running===null?'—':'≈ '+fmt.format(running);
+    const totalHint=creationDelta===null?'':' title="calculated from the last recorded CV and these creation entries"';
     const order=orderById.get(entry.id) || 1;
     const count=dateCount.get(entry.date) || 1;
 
@@ -13190,9 +13198,9 @@ function renderCvLedger(){
     return `
       <tr>
         <td>${dateLabel}</td>
-        <td><strong>${cvCreationOnlyEntry(entry)?'—':fmt.format(entry.total)}</strong></td>
-        <td class="${delta>0?'cv-ledger-positive':delta<0?'cv-ledger-negative':''}">
-          ${delta===null?'—':cvFormatSigned(delta)}
+        <td${totalHint}><strong>${totalLabel}</strong></td>
+        <td class="${shownDelta>0?'cv-ledger-positive':shownDelta<0?'cv-ledger-negative':''}">
+          ${shownDelta===null?'—':cvFormatSigned(shownDelta)}
         </td>
         <td>${cvTypeLabel(entry.type)}</td>
         <td>${cvBotName(entry.botCid)}</td>
