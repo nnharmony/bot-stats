@@ -14300,7 +14300,34 @@ function cvUpdateAdjustmentDisplay(type){
   else if(isPreset)details.open=false;
 }
 
-function clearCvForm(){
+const cvDraftFields=['cvDate','cvTotal','cvType','cvBot','cvAdjustment','cvNote'];
+function cvDraftKey(){return 'pb:cv-form-draft:v1:'+EVENTS_PROFILE;}
+function cvDropFormDraft(){try{sessionStorage.removeItem(cvDraftKey())}catch(_){}}
+function cvRememberFormDraft(event){
+  if(event&&!cvDraftFields.includes(event.target?.id))return;
+  try{
+    const fields=Object.fromEntries(cvDraftFields.map(id=>[id,document.getElementById(id)?.value??'']));
+    const suggested=document.getElementById('cvTotal')?.dataset.cvAutofilled==='true';
+    sessionStorage.setItem(cvDraftKey(),JSON.stringify({fields,editingId:cvState.editingId,suggested}));
+  }catch(_){}
+}
+function cvRestoreFormDraft(){
+  let draft;
+  try{draft=JSON.parse(sessionStorage.getItem(cvDraftKey())||'null')}catch(_){return false;}
+  if(!draft?.fields)return false;
+  for(const id of cvDraftFields){
+    const value=draft.fields[id];
+    const node=document.getElementById(id);
+    if(node&&typeof value==='string')node.value=value;
+  }
+  cvState.editingId=typeof draft.editingId==='string'&&draft.editingId?draft.editingId:null;
+  if(draft.suggested===true)document.getElementById('cvTotal').dataset.cvAutofilled='true';
+  document.getElementById('cvSave').textContent=cvState.editingId?'update':'save';
+  cvUpdateAdjustmentDisplay(document.getElementById('cvType').value);
+  return true;
+}
+function clearCvForm(keepDraft=false){
+  if(keepDraft!==true)cvDropFormDraft();
   cvState.editingId=null;
 
   const today=new Date().toLocaleDateString('sv-SE');
@@ -14329,6 +14356,11 @@ async function saveCvEntry(){
     return;
   }
 
+  if(cvState.editingId&&(!cvState.loaded||!cvState.entries.some(e=>String(e.id)===String(cvState.editingId)))){
+    status.textContent=cvState.loaded?'this ledger entry is no longer available':'wait for the ledger to load';
+    status.className='error';
+    return;
+  }
   const date=document.querySelector('#cvDate').value;
   const totalText=document.querySelector('#cvTotal').value.trim();
   let total=Number(totalText);
@@ -14384,6 +14416,8 @@ async function saveCvEntry(){
     status.textContent='saved ✓';
     status.className='ok';
 
+    cvDropFormDraft();
+
     // A newly saved daily CV update becomes the active card immediately.
     // Keep a historical selection only while browsing; never leave yesterday
     // selected after the user has just entered today's update.
@@ -14424,6 +14458,7 @@ function editCvEntry(id){
   if(Number(entry.adjustment||0)!==0 && cvDefaultAdjustment(editableType)===0)document.querySelector('#cvAdjustmentDetails').open=true;
   document.querySelector('#cvNote').value=cvVisibleEntryNote(entry) || '';
   document.querySelector('#cvSave').textContent='update';
+  cvRememberFormDraft();
 
   const ledger=document.querySelector('#cvPanel .cv-ledger');
   if(ledger) ledger.open=true;
@@ -14476,7 +14511,10 @@ function initCvTracker(){
       )
       .join('');
 
-  clearCvForm();
+  clearCvForm(true);
+  cvRestoreFormDraft();
+  panel.addEventListener('input',cvRememberFormDraft);
+  panel.addEventListener('change',cvRememberFormDraft);
 
   document.querySelector('#cvType')
     .addEventListener('change',event=>{
