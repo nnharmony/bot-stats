@@ -12545,8 +12545,15 @@ const cvState={
   loaded:false
 };
 
-function cvSortedEntriesAsc(){
-  return [...cvState.entries].sort((a,b)=>
+// Known autofilled HQ totals; preserve the saved rows as creation entries.
+const cvHistoricalHqFormTotals=new Map([["2025-11-12|XQ5RC",[484,514]],["2025-11-15|XRdDd",[544]],["2025-11-15|XSNEh",[574]],["2025-11-18|XSahn",[604]],["2025-11-18|XS5br",[634]],["2025-11-18|XAFVe",[664]],["2025-11-20|XA5He",[694]],["2025-12-15|XUEfB",[239]],["2025-12-15|XUUmn",[269]],["2025-12-17|XVWHL",[299]],["2025-12-20|XKZNk",[329]],["2025-12-21|XKK4Q",[413]],["2025-12-23|XYqtB",[380]]]);
+function cvCreationOnlyEntry(entry){
+  return (entry.type==='hq_new'||entry.type==='new') &&
+    Number(entry.adjustment)===30 &&
+    cvHistoricalHqFormTotals.get(entry.date+'|'+entry.botCid)?.includes(Number(entry.total))===true;
+}
+function cvSortedEntriesAsc(includeCreationOnly=false){
+  return cvState.entries.filter(entry=>includeCreationOnly||!cvCreationOnlyEntry(entry)).sort((a,b)=>
     String(a.date||'').localeCompare(String(b.date||'')) ||
     String(a.createdAt||'').localeCompare(String(b.createdAt||''))
   );
@@ -13126,22 +13133,26 @@ function cvLedgerActiveRange(){
   return cvLedgerUsesRange?range:null;
 }
 function cvLedgerSelectedRows(asc,range){
-  return asc.map((entry,index)=>({
-    entry,delta:index>0?Number(entry.total)-Number(asc[index-1].total):null
-  })).filter(({entry})=>(!range?.from||entry.date>=range.from)&&(!range?.to||entry.date<=range.to)).reverse();
+  let last=null;
+  return asc.map(entry=>{
+    if(cvCreationOnlyEntry(entry))return {entry,delta:null};
+    const delta=last===null?null:Number(entry.total)-last;
+    last=Number(entry.total);
+    return {entry,delta};
+  }).filter(({entry})=>(!range?.from||entry.date>=range.from)&&(!range?.to||entry.date<=range.to)).reverse();
 }
 function cvLedgerCopyText(rows){
   const cell=value=>String(value??'').replace(/[\t\r\n]+/g,' ').trim();
   return [
     ['date','cv','Δ','type','bot','adj.','note'],
-    ...rows.map(({entry,delta})=>[entry.date,entry.total,delta,cvTypeLabel(entry.type),entry.botCid?cvBotName(entry.botCid):'',entry.adjustment||'',entry.note])
+    ...rows.map(({entry,delta})=>[entry.date,cvCreationOnlyEntry(entry)?'':entry.total,delta,cvTypeLabel(entry.type),entry.botCid?cvBotName(entry.botCid):'',entry.adjustment||'',entry.note])
   ].map(row=>row.map(cell).join('\t')).join('\n');
 }
 function renderCvLedger(){
   const rows=document.querySelector('#cvLedgerRows');
   if(!rows) return;
 
-  const asc=cvSortedEntriesAsc();
+  const asc=cvSortedEntriesAsc(true);
   const selected=cvLedgerSelectedRows(asc,cvLedgerActiveRange());
   const copy=document.getElementById('cvLedgerCopy');
   if(copy)copy.disabled=!selected.length;
@@ -13170,7 +13181,7 @@ function renderCvLedger(){
     return `
       <tr>
         <td>${dateLabel}</td>
-        <td><strong>${fmt.format(entry.total)}</strong></td>
+        <td><strong>${cvCreationOnlyEntry(entry)?'—':fmt.format(entry.total)}</strong></td>
         <td class="${delta>0?'cv-ledger-positive':delta<0?'cv-ledger-negative':''}">
           ${delta===null?'—':cvFormatSigned(delta)}
         </td>
