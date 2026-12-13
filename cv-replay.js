@@ -63,6 +63,10 @@ function buildReplayInputs(meta,daily,historical,getRecord,ledgerEntries,{openin
  let prevDate=opening;
  const periods=[...grouped].map(([to,row])=>{const from=prevDate;prevDate=to;return {...row,from,to};});
  if(!periods.length) throw Error('no CV periods after checkpoint');
+ for(const entry of ledgerEntries.filter(e=>e.creationOnly&&e.date>opening)){
+  const period=periods.find(p=>p.to>=entry.date);
+  if(period){period.adjustments+=Number(entry.adjustment)||0;period.organic-=Number(entry.adjustment)||0;}
+ }
  const baseline=Object.entries(byCid).flatMap(([cid,rows])=>{
   const x=rows.findLast(o=>o.day<=opening);
   return x?[{cid,recorded:x.day,creationCv:cid===openingCompliant?10:30,lo:x.lo,hi:x.hi}]:[];
@@ -279,7 +283,9 @@ function liveCvReplaySource(){
   const legacy=backfillSnapshot(date);
   return restored?.mergeDate(date,legacy,backfillPreviousObservedField)||legacy;
  };
- return [state.meta,state.daily,dateList,view,cvSortedEntriesAsc()];
+ const measured=cvSortedEntriesAsc();
+ const annotations=cvSortedEntriesAsc(true).filter(cvMarkedCreationOnly).map(e=>({...e,total:null,creationOnly:true}));
+ return [state.meta,state.daily,dateList,view,[...measured,...annotations]];
 }
 if(typeof module!=='undefined'&&module.exports)module.exports={messageRange,buildReplayInputs,runChronologicalCv,installCvReplay,replayCapOverview,installCharacterCapSuggestions};
 else if(typeof document!=='undefined'){
