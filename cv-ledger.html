@@ -116,16 +116,20 @@ function restore(id){
  return change('Earlier version restored',rows=>rows.splice(0,rows.length,...Array.from(snapshot.values(),cp)));
 }
 function balance(rows){
- let prev=null, pending=0,boundary=false;
+ let prev=null, running=null,pending=0,boundary=false;
  return sort(rows).map(r=>{
   const parts=r.parts.filter(p=>known(p.type)[1]!=='marker');
   const stated=parts.reduce((s,p)=>s+(number(p.cv)?p.cv:0),0), unresolved=parts.some(p=>!number(p.cv)&&p.type!=='update');
-  if(r.date>=BASELINE&&!boundary){prev=null;pending=0;boundary=true}
+  if(r.date>=BASELINE&&!boundary){prev=null;running=null;pending=0;boundary=true}
   const prior=prev,target=r.measured, delta=number(target)&&number(prev)?target-prev:null;
   pending+=stated;
   const remainder=number(delta)?delta-pending:null;
-  if(number(target)){prev=target;pending=0}
-  return {r,prior,delta,remainder,stated,unresolved};
+  const before=running;
+  const knownEvent=parts.length>0&&parts.every(p=>number(p.cv));
+  if(number(target)){prev=target;running=target;pending=0}
+  else if(parts.length){running=number(before)&&knownEvent?before+stated:null}
+  const calculated=!number(target)&&knownEvent&&number(running)?running:null;
+  return {r,prior,delta,remainder,stated,unresolved,before,calculated};
  });
 }
 function latestCharacters(){
@@ -198,10 +202,10 @@ function render(){
  const open=new Set([...document.querySelectorAll('details.entry[open]')].map(e=>e.dataset.id));
  $('view').innerHTML=[...ds].reverse().map(([d,rs])=>'<section class="day"><h2 class="date">'+esc(human(d))+ (d<BASELINE?' · before baseline':d===BASELINE?' · CV baseline':'')+'</h2>'+rs.map(b=>renderRow(b,open)).join('')+'</section>').join('')||'<p class="panel muted">No entries match these filters.</p>';
 }
-function renderRow({r,prior,delta,remainder,stated},open){
+function renderRow({r,prior,delta,remainder,stated,before,calculated},open){
  const labels=[...new Set(r.parts.map(partName).filter(Boolean))].join(' · ');
  const btn=(p,label)=>'<button data-op="'+p+'" data-id="'+esc(r.id)+'">'+label+'</button>';
- return '<details class="entry '+(r.group?'timeline-group':'')+'" data-id="'+esc(r.id)+'" '+(open.has(r.id)?'open':'')+'><summary><span>'+r.parts.map(tag).join('')+'<br><small>'+esc(labels||(rowNote(r)?' '+rowNote(r):''))+'</small></span><span class="money">'+(number(r.measured)?'<b>'+fmt(r.measured)+'</b><small'+(r.adminReading?' class="pending-reading"':'')+'>'+(r.adminReading?'ledger reading':'measured')+(number(delta)?' · '+sign(delta):'')+'</small>':number(stated)&&r.parts.some(p=>number(p.cv))?'<b>'+sign(stated)+'</b><small>event · no measurement</small>':'<small>no measurement</small>')+'</span></summary><div class="detail">'+(r.group?'<small>Grouped entries · original order kept</small>':'')+(rowNote(r)?'<p>'+esc(rowNote(r))+'</p>':'')+'<p class="muted">'+(number(r.measured)?'Previous measured total: '+fmt(prior)+' · unallocated difference: '+sign(remainder):'This entry does not record a profile total.')+'</p>'+r.parts.map(p=>'<p>'+tag(p)+' '+esc(partName(p))+' '+(number(p.cv)?sign(p.cv)+' CV':'')+(p.note?' · '+esc(p.note):'')+'</p>').join('')+'<div class="entry-actions rule">'+btn('edit','edit')+btn('before','insert before')+btn('after','insert after')+btn('split','split')+btn('merge','merge')+btn('delete','delete')+'</div></div></details>';
+ return '<details class="entry '+(r.group?'timeline-group':'')+'" data-id="'+esc(r.id)+'" '+(open.has(r.id)?'open':'')+'><summary><span>'+r.parts.map(tag).join('')+'<br><small>'+esc(labels||(rowNote(r)?' '+rowNote(r):''))+'</small></span><span class="money">'+(number(r.measured)?'<b>'+fmt(r.measured)+'</b><small'+(r.adminReading?' class="pending-reading"':'')+'>'+(r.adminReading?'ledger reading':'measured')+(number(delta)?' · '+sign(delta):'')+'</small>':number(calculated)?'<b>'+fmt(calculated)+'</b><small>calculated · '+sign(stated)+'</small>':number(stated)&&r.parts.some(p=>number(p.cv))?'<b>'+sign(stated)+'</b><small>event · no measurement</small>':'<small>no measurement</small>')+'</span></summary><div class="detail">'+(r.group?'<small>Grouped entries · original order kept</small>':'')+(rowNote(r)?'<p>'+esc(rowNote(r))+'</p>':'')+'<p class="muted">'+(number(r.measured)?'Previous measured total: '+fmt(prior)+' · unallocated difference: '+sign(remainder):number(calculated)?fmt(before)+' → '+fmt(calculated)+' CV · calculated from recorded events, not measured.':'This entry does not record a profile total.')+'</p>'+r.parts.map(p=>'<p>'+tag(p)+' '+esc(partName(p))+' '+(number(p.cv)?sign(p.cv)+' CV':'')+(p.note?' · '+esc(p.note):'')+'</p>').join('')+'<div class="entry-actions rule">'+btn('edit','edit')+btn('before','insert before')+btn('after','insert after')+btn('split','split')+btn('merge','merge')+btn('delete','delete')+'</div></div></details>';
 }
 function renderReview(){
  const rec=balance(data.rows), findings=[], seen=new Map(), caps=new Map();let removed=0;
@@ -262,8 +266,8 @@ function previewEditor(){
  const rows=sort(data.rows), ref=op.ref, date=$('fdate')?.value;
  let prior=ref&&['edit','split','before'].includes(op.kind)?rows.filter(r=>r.date<date||r.date===date&&r.order<ref.order):ref&&op.kind==='after'?rows.filter(r=>r.date<date||r.date===date&&r.order<=ref.order):rows.filter(r=>r.date<=date);
  if(ref&&['edit','split'].includes(op.kind)&&date!==ref.date)prior=rows.filter(r=>r.id!==ref.id&&r.date<=date);
- const delta=number(total)?balance([...prior,entry(date||iso(),Infinity,total,parts,'','preview')]).at(-1):null;
- $('preview-total').textContent='Events: '+sign(sum)+' CV · '+(number(total)?'measured total: '+fmt(total):'no measured total')+(number(delta?.remainder)?' · unallocated: '+sign(delta.remainder)+' CV':'');
+ const delta=balance([...prior,entry(date||iso(),Infinity,total,parts,'','preview')]).at(-1);
+ $('preview-total').textContent='Events: '+sign(sum)+' CV · '+(number(total)?'measured total: '+fmt(total):number(delta?.calculated)?'calculated total: '+fmt(delta.calculated):'no measured total')+(number(delta?.remainder)?' · unallocated: '+sign(delta.remainder)+' CV':'');
 }
 function openEditor(kind,ref){
  if(!adminReady||working)return;
@@ -444,7 +448,7 @@ async function refreshAdmin(){
 $('copy-ledger').onclick=async()=>{
  if(!adminReady)return;
  const visible=[...filters().values()].flat();
- const rows=['date\tmeasured CV\tchange\ttype\tcharacter\tnote',...visible.map(({r,delta})=>[r.date,r.measured??'',delta??'',r.parts.map(p=>known(p.type)[0]).join(' / '),r.parts.map(partName).filter(Boolean).join(' / '),r.note].map(v=>String(v||'').replace(/[\r\n\t]/g,' ')).join('\t'))];
+ const rows=['date\tmeasured CV\tcalculated CV\tchange\ttype\tcharacter\tnote',...visible.map(({r,delta,calculated,stated})=>[r.date,r.measured??'',calculated??'',delta??(number(calculated)?stated:''),r.parts.map(p=>known(p.type)[0]).join(' / '),r.parts.map(partName).filter(Boolean).join(' / '),r.note].map(v=>String(v||'').replace(/[\r\n\t]/g,' ')).join('\t'))];
  try{await navigator.clipboard.writeText(rows.join('\n'));$('notice').textContent='Copied '+visible.length+' entries.'}
  catch{$('notice').textContent='Could not copy the ledger in this browser.'}
 };
