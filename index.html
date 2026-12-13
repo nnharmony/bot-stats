@@ -2,7 +2,7 @@
 <html lang="nl">
 <head>
 <script src="timeline-recovery.js?v=5"></script>
-<script>window.pbEnsureCvReplay=function(){if(document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=14";document.head.appendChild(s);};if(new URLSearchParams(location.search).get("cv-replay")==="1")document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
+<script>window.pbEnsureCvReplay=function(){if(new URLSearchParams(location.search).get("cv-replay")!=="1"||document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=14";document.head.appendChild(s);};if(new URLSearchParams(location.search).get("cv-replay")==="1")document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stats</title>
 <style>
@@ -12745,7 +12745,7 @@ function cvSettlementForecast(){
 }
 
 function cvExactDailyEntry(date){
-  return state.daily.find(day=>day.date===date) || null;
+  return state.daily.find(day=>day.date===date) || cvHistoricalMessageDays?.get(date) || null;
 }
 
 let cvCapEventList=null,cvOverrideByCid=new Map();
@@ -12781,12 +12781,16 @@ function cvCapResolution(cid){
 }
 // Run the existing daily reconstruction in chronological order. Only its
 // reconciled, single-character message boundary can set an automatic cap.
-let cvNativeCapRows=new Map(),cvNativeCapRefs=null;
+let cvNativeCapRows=new Map(),cvNativeCapRefs=null,cvHistoricalMessageDays=null;
 function cvRefreshNativeCaps(){
   if(!cvState.loaded||!state.meta.size)return;
-  const refs=[cvState.entries,state.daily,state.meta,state.meta.size,eventsState.events];
+  const source=graphSourceDays();
+  const refs=[cvState.entries,state.daily,state.meta,state.meta.size,eventsState.events,graphSourceCache?.days];
   if(cvNativeCapRefs?.every((entry,i)=>entry===refs[i]))return;
-  cvNativeCapRows=new Map();
+  cvHistoricalMessageDays=new Map(source.map(entry=>[entry.date,entry]));
+  // Ren's established checkpoint is not a legacy saved cap tag.
+  // Never invent a cutoff for the missing day.
+  cvNativeCapRows=new Map(state.meta.has('YVLJv')?[['YVLJv',{cap:'2026-03-30'}]]:[]);
   const dates=[...new Set(cvSortedEntriesAsc().filter(e=>e.type==='update'&&e.date).map(e=>e.date))].sort();
   let calibration=null;
   for(const date of dates){
@@ -13014,7 +13018,7 @@ function cvCapBoundaryForCid(cid){
 
 function cvLastStandBeforeCap(cid,date){
   let previous=null;
-  for(const entry of state.daily){
+  for(const entry of (cvHistoricalMessageDays?.values()||state.daily)){
     if(entry.date>=date||(previous&&entry.date<=previous.date))continue;
     const row=(entry.snapshot?.bots||[]).find(bot=>String(bot.cid)===String(cid));
     if(row&&!row.stale&&Number.isSafeInteger(row.messages)&&row.messages>=0)previous={date:entry.date,messages:row.messages};
@@ -13052,16 +13056,17 @@ function renderCvEstimator(){
     const estimate=messageCv!==null?character.characterCv+messageCv+(estimatedUcuCv??0):null;
     // Earning status is not evidence that 500 CV was allocated.
     const capMismatch=Boolean(meta.cap && estimate!==null && estimate>500.005);
-    const displayEstimate=capMismatch?null:estimate;
+    const unresolvedCap=!meta.cap&&estimate!==null&&estimate>500.005;
+    const displayEstimate=capMismatch||unresolvedCap?null:estimate;
     const value=meta.cap
       ? (displayEstimate===null?'—':(estimatedUcuCv===null?'≥ ':'≈ ')+number(displayEstimate))+' / 500'
-      : estimate===null?'—':(estimatedUcuCv===null?'≥ ':'≈ ')+number(estimate)+' / 500';
+      : displayEstimate===null?'—':(estimatedUcuCv===null?'≥ ':'≈ ')+number(displayEstimate)+' / 500';
     const width=Math.min(100,Math.max(0,(displayEstimate??0)/5));
     const colorClass=meta.cap?'cv-critical':estimate>=480?'cv-critical':estimate>=450?'cv-hot':estimate>=400?'cv-near':'';
     const barLabel=meta.cap
       ? (displayEstimate===null?'CV at cap not determined':'Calculated CV at cap: '+value)
       : 'Estimated progress toward 500 CV';
-    const capCvNote=capMismatch?' · CV split exceeds 500':'';
+    const capCvNote=unresolvedCap?' · cap not reconciled':capMismatch?' · CV split exceeds 500':'';
     // The card shows the net ban effect; individual events stay in the ledger.
     const nonzeroCorrections=character.adjustments.filter(entry=>entry.value!==0);
     const netCorrection=nonzeroCorrections.reduce((sum,entry)=>sum+entry.value,0);
@@ -13072,7 +13077,7 @@ function renderCvEstimator(){
       ? ' · '+cvCapReconEsc(cvCapSigned(netCorrection)+' '+correctionLabel) : '';
     const messageLabel=messageCv===null
       ? (meta.cap?'message CV at cap not determined':'message CV not determined')
-      : number(messageCv)+(previous?' message CV before cap day':meta.cap?' estimated message CV at cap':' message CV');
+      : number(messageCv)+(previous?' message CV before cap day':meta.cap?' estimated message CV at cap':unresolvedCap?' message CV before cap check':' message CV');
     const ucuLabel=estimatedUcuCv===null?'— UCU CV':'≈ '+number(estimatedUcuCv)+' UCU CV';
     return `
       <div class="cv-bot-estimator-row ${colorClass}" data-cv-cap-cid="${cvCapReconEsc(cid)}">
@@ -13590,13 +13595,11 @@ function cvDailyUpdateContext(date=''){
 }
 
 function cvUncappedMessagesForDate(date,targetEntry=null){
-  const days=[...state.daily]
-    .sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
-  const index=days.findIndex(day=>String(day.date||'')===String(date||''));
-  if(index<1) return null;
-
-  const after=days[index];
-  const before=days[index-1];
+  const after=cvExactDailyEntry(date);
+  const recorded=state.daily.some(day=>day.date===date);
+  const prior=recorded?state.daily:[...(cvHistoricalMessageDays?.values()||[])];
+  const before=prior.reduce((best,day)=>day.date<date&&(!best||day.date>best.date)?day:best,null);
+  if(!after||!before)return null;
 
   // CV and message updates belong together by their selected update date.
   // Their save/import timestamps only describe when the data was entered and
@@ -13625,7 +13628,7 @@ function cvUncappedMessagesForDate(date,targetEntry=null){
     const beforeBot=beforeMap.get(cid);
     const start=cvComparableStartMessages(cid,beforeBot,before.date,after.date);
     if(start===null){provisional=true;continue;}
-    provisional ||= Boolean(beforeBot?.stale||afterBot.stale);
+    provisional ||= Boolean(beforeBot?.stale||afterBot.stale||beforeBot?.messagesApproximate||afterBot.messagesApproximate||beforeBot?.messagesInferred||afterBot.messagesInferred);
     const resolved=cvCapResolution(cid);
     const capToday=resolved.date===after.date;
     const automaticBoundary=resolved.source==='automatic'&&Number.isFinite(resolved.detail?.at)
