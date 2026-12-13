@@ -8290,8 +8290,11 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
     </div>
   </div>
 </section>
-<section class="cv-upgrade-view" id="cvView-ledger" role="tabpanel" aria-labelledby="cvTab-ledger" hidden>    <details class="cv-ledger" open>
-      <summary>cv ledger</summary>
+<section class="cv-upgrade-view" id="cvView-ledger" role="tabpanel" aria-labelledby="cvTab-ledger" hidden>
+<style>#cvAdminLedger{display:block;width:100%;height:460px;border:0;background:transparent}#cvView-ledger .cv-recorded-panel{margin:8px 0}</style>
+<iframe id="cvAdminLedger" title="CV ledger" data-src="./cv-ledger.html?v=1&amp;embed=1" allow="clipboard-write"></iframe>
+<details class="cv-ledger cv-recorded-panel">
+      <summary style="display:list-item!important">recorded CV · original entries &amp; update</summary>
 
       <div class="cv-ledger-actions">
         <button type="button" class="copy-table-button" id="cvLedgerAdd" aria-expanded="false" aria-controls="cvEntryEditor">+ entry</button>
@@ -14090,6 +14093,18 @@ function cvRenderMonthBreakdown(data){
   if(aboveRecorded>1e-7)cvUpgradeRow(panel,'message CV above recorded growth',cvPresent(aboveRecorded,true));
   if(pending)cvUpgradeRow(panel,'updates with unresolved breakdown',String(pending));
 }
+function cvAdminLedgerSignal(action){
+  document.getElementById('cvAdminLedger')?.contentWindow?.postMessage({cvLedger:action},location.origin);
+}
+window.addEventListener('message',e=>{
+  const frame=document.getElementById('cvAdminLedger');
+  if(!frame||e.source!==frame.contentWindow||e.origin!==location.origin)return;
+  if(e.data?.cvLedger==='height'&&Number.isFinite(e.data.height))frame.style.height=Math.max(210,Math.min(1500,e.data.height))+'px';
+  if(e.data?.cvLedger==='dialog'){
+    const top=frame.getBoundingClientRect().top;
+    if(top<-80||top>innerHeight*.55)frame.scrollIntoView({block:'start'});
+  }
+});
 function cvLedgerEditorShow(show,scroll=false){
   const editor=document.getElementById('cvEntryEditor');
   const mount=document.getElementById('cvLedgerEditorMount');
@@ -14114,7 +14129,12 @@ function cvSelectHubTab(tab,focus=false){
     if(yes&&focus)button.focus();
   }
   window.pbSyncSharedDates?.();
-  if(tab==='ledger')renderCvLedger();
+  if(tab==='ledger'){
+    renderCvLedger();
+    const frame=document.getElementById('cvAdminLedger');
+    if(frame&&!frame.hasAttribute('src'))frame.src=frame.dataset.src;
+    else cvAdminLedgerSignal('refresh');
+  }
 }
 function cvSelectCapsTab(tab,focus=false){
   const buttons=[...document.querySelectorAll('[data-cv-caps-tab]')];
@@ -14428,6 +14448,7 @@ async function loadCv({rethrow=false}={}){
 
     cvState.loaded=true;
     renderCvDashboard();
+    cvAdminLedgerSignal('refresh');
   }catch(error){
     if(rethrow)throw error;
     const status=document.querySelector('#cvSaveStatus');
@@ -14821,6 +14842,7 @@ function setSelectedEventTags(tags){
 
 function setEventAuthUI(unlocked,message=''){
   eventsState.unlocked=unlocked;
+  cvAdminLedgerSignal(unlocked?'refresh':'lock');
 
   const save=
     document.querySelector('#eventSave');
@@ -15456,7 +15478,7 @@ async function loadEvents(){
       try{await recovery.load(rawEvents);graphSourceCache=null;}catch(err){console.error('historical observations not activated',err);}
       rawEvents=rawEvents.filter(row=>!recovery.isPrivatePart(row));
     }
-    eventsState.events=rawEvents.map(normalizeDatedViolationEvent);
+    eventsState.events=rawEvents.filter(row=>!/^__cv_ledger_admin__[a-f0-9]{32}$/.test(String(row.cid||''))).map(normalizeDatedViolationEvent);
 
     await Promise.all([loadActions(),loadFreezeEvents()]);
     await syncActionVerificationResults();

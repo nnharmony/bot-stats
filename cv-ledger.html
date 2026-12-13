@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
+<title>CV ledger</title>
+<style>
+:root{color-scheme:dark;--bg:#111216;--panel:#1b1d23;--line:#343640;--muted:#b9bbc8;--accent:#ded2f6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f5f4f8;font:15px/1.5 Avenir,"Avenir Next",system-ui,sans-serif}
+main{width:min(100%,865px);margin:auto;padding:20px clamp(12px,4vw,27px) 60px}h1,h2,p{margin:0}h1{font-size:clamp(23px,6vw,32px)}h2{font-size:17px}
+p+ p{margin-top:7px}.muted,small{color:var(--muted)}small{font-size:.84rem}.head,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+a{color:var(--accent);text-decoration:none}button,input,select,textarea{font:inherit;color:inherit;background:#202229;border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}button{cursor:pointer;min-height:40px}button:hover,button[aria-pressed=true]{border-color:#a89bbd}button:disabled{opacity:.5;cursor:default}
+.primary{background:var(--accent);color:#211a2d;border:0;font-weight:650}nav{display:flex;gap:6px;margin:17px 0 10px;flex-wrap:wrap}nav button{flex:1}
+.panel,.day{background:var(--panel);border:1px solid var(--line);border-radius:13px}.panel{padding:12px;margin:12px 0}.controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.controls label>*,label input,label select,label textarea{display:block;width:100%}.controls .wide{grid-column:1/-1}
+.navmonth{display:grid;grid-template-columns:40px minmax(0,1.6fr) minmax(68px,.8fr) 40px;gap:5px}.day{margin-top:12px;overflow:hidden}.date{padding:8px 12px;border-bottom:1px solid var(--line);color:#d8d1e8;font-size:13px;background:#20222a}.entry{padding:9px 11px}.entry+.entry{border-top:1px solid var(--line)}.entry summary{cursor:pointer;list-style:none;overflow-wrap:anywhere}.entry summary::-webkit-details-marker{display:none}.entry summary::after{content:'⌄';color:var(--muted);justify-self:end}.entry summary{display:grid;grid-template-columns:minmax(0,1fr) auto 12px;align-items:center;gap:8px}.entry[open] summary::after{content:'⌃'}
+.money{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}.money b{display:block;font-size:17px}.badge{display:inline-block;font-size:12px;font-weight:650;border-radius:6px;padding:2px 6px;border:1px solid #525676;color:#cbd1ff;margin:2px 3px 2px 0;white-space:normal}.creation{color:#c4e7d4;border-color:#446859}.moderation{color:#f2bbca;border-color:#744857}.moderation.unbanned,.moderation.unban30{color:#b9ead9;border-color:#407d6c;background:#203832}.moderation.shadow_ban{color:#f2b9cb;border-color:#8f4d65;background:#402633}.moderation.hard_ban,.moderation.hard_ban_extra{color:#ffb1a6;border-color:#9b514b;background:#442825}.adjustment{color:#ead3a8;border-color:#756349}.marker{color:#dbc9fc;border-color:#665986}.removed{color:#ccd0d8;border-color:#5c6170}.level_up,.level_down{font-weight:750}.spread{display:flex;gap:6px;flex-wrap:wrap}.detail{margin-top:8px}.part{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0;border:1px solid var(--line);border-radius:9px;padding:8px}.part label:first-child,.part label:nth-child(4){grid-column:1/-1}.part button{justify-self:start}.part label,input,textarea,select{width:100%}#months,#years{width:100%}
+dialog{background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:14px;width:min(94vw,560px);max-height:88dvh;overflow:auto;padding:14px}dialog::backdrop{background:#0009}.bar{position:sticky;bottom:-14px;background:var(--panel);padding:10px 0;border-top:1px solid var(--line);margin-top:12px}#feedback,#notice{color:#e6c6a9;white-space:pre-wrap}[hidden]{display:none!important}.issue{border-top:1px solid var(--line);padding:9px 0}.timeline-group{border-left:2px solid #8876a7}.rule{margin-top:9px;padding-top:8px;border-top:1px solid var(--line)} .topline{color:#c9bbdf;text-transform:uppercase;letter-spacing:.13em;font-size:10px;font-weight:750}
+@media(min-width:650px){.controls{grid-template-columns:2fr 1fr 1fr 1fr}.controls .wide{grid-column:auto}} 
+.ledger-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:8px}.ledger-controls label{font-size:12px;color:var(--muted);min-width:0}.ledger-controls select{font-size:16px;padding:7px;min-height:46px;height:46px}.ledger-search{margin-top:7px;min-height:40px;font-size:16px}.ledger-filter-panel{padding:9px}.navmonth select{font-size:16px;padding:5px}.month-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:9px 0}.month-grid label{display:flex;align-items:center;min-height:40px;gap:5px;padding:5px;border:1px solid var(--line);border-radius:8px;cursor:pointer}.month-grid input{width:auto;margin:0;accent-color:#c5adeb}.month-grid label:has(input:checked){background:#302940;border-color:#9381af}.month-summary{min-width:0;flex:1;overflow-wrap:anywhere}.month-summary-row{display:flex;align-items:center;gap:8px}.month-summary-row button{flex:none}
+.entry-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;gap:6px}.entry-actions button{width:100%;min-height:44px;padding:6px 3px;text-align:center;line-height:1.2;font-size:clamp(13px,3.8vw,15px);white-space:normal;overflow-wrap:anywhere}
+body.embedded{background:transparent}body.embedded main{max-width:none;padding:0 0 12px}body.embedded #ledger-heading{display:none}body.embedded #view{max-height:430px;overflow:auto;overscroll-behavior:contain}#admin-status:not(:empty){padding:6px 0;color:#e8c6a9}.entry .pending-reading{color:#e6d3ad}
+</style>
+<main>
+<div class="head" id="ledger-heading"><h1>CV ledger</h1><a href="./#cv">← back to tracker</a></div>
+<p class="muted" id="source"></p><div id="admin-status" role="status"></div>
+<nav aria-label="Ledger view"><button data-tab="ledger" aria-pressed="true">ledger</button><button data-tab="review" aria-pressed="false">review</button><button data-tab="log" aria-pressed="false">history</button></nav>
+<section id="ledger-tools">
+<div class="row"><button id="add" class="primary">+ entry</button><strong id="summary"></strong><button type="button" id="copy-ledger">copy</button></div>
+<div class="panel ledger-filter-panel">
+<div id="month-nav" class="navmonth"><button id="prev" aria-label="Previous month">‹</button><select id="months" aria-label="Month"></select><select id="years" aria-label="Year"></select><button id="next" aria-label="Next month">›</button></div>
+<div id="month-summary-row" class="month-summary-row" hidden><span id="month-summary" class="month-summary"></span><button type="button" id="change-months">edit months</button></div>
+<div class="ledger-controls"><label>Range<select id="scope"><option value="month">this month</option><option value="multi">select months…</option><option value="all">all history</option></select></label><label>Type<select id="typeFilter"></select></label><label>Character<select id="charFilter"></select></label></div>
+<input class="ledger-search" id="search" type="search" aria-label="Search" placeholder="Search by character, CID, date or note">
+<div id="month-chooser" class="rule" hidden><label>Year<select id="pick-year"></select></label><div id="month-grid" class="month-grid" role="group" aria-label="Months"></div><div class="spread"><button type="button" id="apply-months" class="primary">apply months</button><button type="button" id="cancel-months">cancel</button></div></div>
+</div></section>
+<p id="notice" role="status"></p><section id="view" aria-label="Content"></section>
+<details class="panel" hidden><summary>trial data &amp; backup</summary><p class="muted">Trial edits are saved only in this browser. Your live ledger is unchanged.</p><div class="spread rule"><button id="copy-live">Back up &amp; copy my ledger</button><button id="download" hidden>Download original backup</button><button id="export">Export trial edits</button></div>
+<p><small>Already signed in to your tracker? You can copy your data here without signing in again. The download contains no sign-in details.</small></p></details>
+</main>
+<dialog id="dialog" aria-labelledby="modal-title"><form id="form"><h2 id="modal-title"></h2><p id="context" class="muted"></p><div id="fields"></div><p id="feedback" role="status"></p><div class="spread bar"><button class="primary" type="submit" id="save">Save</button><button type="button" id="cancel">Cancel</button></div></form></dialog>
+<script>
+'use strict';
+const TYPES={
+ hq_new:['+30 HQ character','creation',30],compliant_new:['+10 compliant character','creation',10],removed_add:['+30 removed character','removed',30],removed_sub:['−30 removed character','removed',-30],
+ hard_ban:['−30 violation','moderation',-30],shadow_ban:['−20 shadow ban','moderation',-20],hard_ban_extra:['−10 hard ban','moderation',-10],unbanned:['+20 unban','moderation',20],unban30:['+30 unban','moderation',30],
+ update:['CV update','update'],settlement:['monthly settlement','adjustment'],manual:['manual adjustment','adjustment'],cap:['cap','marker'],uncap:['uncap','marker'],level_up:['↑ level upgrade','marker'],level_down:['↓ level downgrade','marker'],baseline:['baseline','marker'],legacy:['unknown type','adjustment']};
+const groups={creation:'characters',removed:'removed characters',moderation:'moderation & status',update:'updates',adjustment:'adjustments',marker:'markers'};
+const KEY='naila:cv-ledger:phase1:v1', ORIGIN='https://nnharmony.github.io', API='https://bot-events.nnharmony.workers.dev', BASELINE='2026-03-17';
+const $=id=>document.getElementById(id), uid=()=>crypto.randomUUID(), cp=x=>structuredClone(x);
+const iso=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Amsterdam'}), number=x=>typeof x==='number'&&Number.isFinite(x);
+const num=x=>x===''||x==null?null:Number(x), nf=new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2}), fmt=x=>number(x)?nf.format(x):'—', sign=x=>number(x)?(x>0?'+':'')+fmt(x):'—';
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sort=rows=>[...rows].sort((a,b)=>a.date.localeCompare(b.date)||a.order-b.order);
+const known=type=>TYPES[type]||TYPES.legacy, N=labels=>labels.map(([x,y])=>'<option value="'+esc(x)+'">'+esc(y)+'</option>').join('');
+const component=(type='update',cv=null,cid='',note='',name='')=>({type,cv,cid,note,name});
+const entry=(date,order,measured,parts,note='',id=uid())=>({id,date,order,measured,parts,note,group:null});
+function demo(){
+ const rows=[
+ entry(BASELINE,0,733,[component('baseline')],'Trusted baseline'),
+ entry('2026-09-20',0,6833,[component('shadow_ban',-20,'demo-b')]),
+ entry('2026-09-20',1,6889,[component('update',56)],'Example: split +56 into a +20 unban and a +36 update.'),
+ entry('2026-12-01',0,9237,[component('update')]),
+ entry('2026-12-01',1,8826,[component('settlement',-416)],'Example: insert the measured 9.242 before this settlement.'),
+ ];
+ return {version:1,source:'demo',rows,history:[],names:{'demo-a':'Character A','demo-b':'Character B'}};
+}
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d?.version===1&&Array.isArray(d.rows)) return d}catch{}return demo()}
+const sampleNoteTranslations={"Betrouwbaar ijkpunt":"Trusted baseline","Oefenvoorbeeld: splits +56 in +20 unban en +36 update.":"Example: split +56 into a +20 unban and a +36 update.","Oefenvoorbeeld: voeg de gemeten 9.242 vóór deze settlement in.":"Example: insert the measured 9.242 before this settlement."};
+const trialLabelTranslations={"Eerdere versie hersteld":"Earlier version restored","Entry toevoegen":"Add entry","Entry bewerken":"Edit entry","Entry ervoor invoegen":"Insert entry before","Entry erna invoegen":"Insert entry after","Entry splitsen":"Split entry","Entries samenvoegen":"Merge entries","Entry verwijderen":"Delete entry","Entry toegevoegd":"Entry added","Entry ingevoegd":"Entry inserted","Entry bewerkt":"Entry edited","Entry uitgesplitst":"Entry split","Entries samengevoegd":"Entries merged","Entry verwijderd":"Entry deleted"};
+const rowNote=r=>data.source==='demo'?(sampleNoteTranslations[r.note]||r.note):r.note;
+const historyLabel=h=>trialLabelTranslations[h.label]||h.label;
+let trackerOrder=["bzvck","bQdks","bNnb5","bMdKF","bsTTS","bDfmr","bTQu8","akhhg","ahZ3P","acWVq","a8BQr","aAbGf","aAYfC","aLnyd","aWuvL","aTDfY","4mBT9","4kqes","442bT","4Jq6k","48TWk","4ADuq","4qHqN","4EGsN","4DNE3","4D6Ww","YeCb8","YYZd8","YVLJv","YUwTr","Yvvgu","YSMu5","YRQhH","YL4ys","YZFnB","Xt443","XYqtB","XKK4Q","XKZNk","XVWHL","XUUmn","XUEfB","XA5He","XAFVe","XS5br","XSahn","XSNEh","XRdDd","XQ5RC","XQXYf"], chosenMonths=new Set(), pendingMonths=null, pickerYear='', rangeMode='month';
+const monthShort=new Intl.DateTimeFormat('en-GB',{month:'short',timeZone:'UTC'});
+const monthFull=new Intl.DateTimeFormat('en-GB',{month:'long',timeZone:'UTC'});
+const monthLabel=(key,formatter=monthShort)=>formatter.format(new Date(key+'-01T00:00:00Z'));
+let data={source:'live',rows:[],history:[],names:{},conflicts:[]}, tab='ledger', selected=iso().slice(0,7), op=null;
+let adminReady=false,working=false,workingOpen=false,authGeneration=0; const ADMIN='__cv_ledger_admin__';
+function saveData(next){
+ const previous=data; 
+ try{localStorage.setItem(KEY,JSON.stringify(next));data=next;return true}
+ catch{data=previous;$('notice').textContent='Not saved: browser storage is unavailable or full.';return false}
+}
+function normalize(rows){
+ let day='',i=0;for(const r of sort(rows)){if(r.date!==day){day=r.date;i=0}r.order=i++;}
+ const groups=new Map();
+ for(const r of sort(rows))if(r.group){if(!groups.has(r.group))groups.set(r.group,[]);groups.get(r.group).push(r)}
+ for(const group of groups.values())if(group.length<2)group[0].group=null;
+ return sort(rows)
+}
+async function change(label,fn){
+ if(!adminReady||working)return false;
+ working=true;const auth=authGeneration;
+ try{
+ const rows=cp(data.rows);fn(rows);const final=normalize(rows);
+ const before=new Map(data.rows.map(x=>[x.id,x])),after=new Map(final.map(x=>[x.id,x])), deltas=[];
+ for(const id of new Set([...before.keys(),...after.keys()]))if(JSON.stringify(before.get(id))!==JSON.stringify(after.get(id)))deltas.push({id,before:before.get(id)||null,after:after.get(id)||null});
+ if(!deltas.length)return true;
+ const revision={v:1,id:uid(),time:new Date().toISOString(),label,deltas};
+ const fresh=await readAdmin();
+ if(auth!==authGeneration)return false;
+ if(!fits(fresh.rows,revision))throw Error('An affected entry changed elsewhere. Close this form and refresh the ledger before editing it again.');
+ const cid=ADMIN+revision.id.replaceAll('-','');
+ await api('/events',{method:'POST',body:JSON.stringify({cid,date:iso(),tags:['history'],status:{},note:JSON.stringify(revision)})});
+ const verified=await readAdmin();
+ if(!verified.history.some(h=>h.id===revision.id))throw Error('The saved entry could not be verified. Refresh the ledger before trying again.');
+ if(auth!==authGeneration)return false;
+ data=verified;$('notice').textContent=label;render();return true
+ }catch(e){if($('dialog').open)$('feedback').textContent=e.message;else $('notice').textContent=e.message;return false}
+ finally{working=false}
+}
+function afterMerge(rows,a,b){
+ const previousGroups=new Set([a.group,b.group].filter(Boolean)), group=uid();
+ for(const r of rows)if(r.id===a.id||r.id===b.id||previousGroups.has(r.group))r.group=group;
+}
+function restore(id){
+ const i=data.history.findIndex(h=>h.id===id);if(i<0)return;
+ const history=data.history.slice(i), snapshot=new Map(data.rows.map(r=>[r.id,r]));
+ for(const h of history.reverse())for(const d of h.deltas){if(d.before)snapshot.set(d.id,d.before);else snapshot.delete(d.id)}
+ return change('Earlier version restored',rows=>rows.splice(0,rows.length,...Array.from(snapshot.values(),cp)));
+}
+function balance(rows){
+ let prev=null, pending=0,boundary=false;
+ return sort(rows).map(r=>{
+  const parts=r.parts.filter(p=>known(p.type)[1]!=='marker');
+  const stated=parts.reduce((s,p)=>s+(number(p.cv)?p.cv:0),0), unresolved=parts.some(p=>!number(p.cv)&&p.type!=='update');
+  if(r.date>=BASELINE&&!boundary){prev=null;pending=0;boundary=true}
+  const prior=prev,target=r.measured, delta=number(target)&&number(prev)?target-prev:null;
+  pending+=stated;
+  const remainder=number(delta)?delta-pending:null;
+  if(number(target)){prev=target;pending=0}
+  return {r,prior,delta,remainder,stated,unresolved};
+ });
+}
+function latestCharacters(){
+ const rank=new Map(trackerOrder.map((cid,i)=>[cid,i])), first=new Map();
+ for(const r of sort(data.rows))for(const p of r.parts)if(p.cid&&!first.has(p.cid))first.set(p.cid,r.date);
+ const names={...Object.fromEntries([...first.keys()].map(cid=>[cid,cid])),...data.names};
+ return Object.entries(names).sort((a,b)=>(rank.get(a[0])??Infinity)-(rank.get(b[0])??Infinity)||
+   (first.get(b[0])||'').localeCompare(first.get(a[0])||'')||a[1].localeCompare(b[1],'en'));
+}
+const opts=()=>N([['','all'],...latestCharacters(),['@removed','removed characters']]);
+const monthOptions=()=>[...new Set([Number(iso().slice(0,4)),Number(selected.slice(0,4)),...data.rows.map(r=>+r.date.slice(0,4)),...[...chosenMonths].map(m=>Number(m.slice(0,4)))])].sort((a,b)=>b-a);
+function renderMonthRange(){
+ $('scope').value=pendingMonths?'multi':rangeMode;
+ $('month-nav').hidden=rangeMode!=='month';
+ $('month-summary-row').hidden=rangeMode!=='multi';
+ $('month-summary').textContent=[...chosenMonths].sort().map(m=>monthLabel(m)+' '+m.slice(0,4)).join(' · ');
+ $('month-chooser').hidden=!pendingMonths;
+ if(!pendingMonths)return;
+ $('pick-year').innerHTML=N(monthOptions().map(y=>[y,y]));$('pick-year').value=pickerYear;
+ $('month-grid').innerHTML=Array.from({length:12},(_,i)=>{
+  const key=pickerYear+'-'+String(i+1).padStart(2,'0');
+  return '<label><input type="checkbox" value="'+key+'" aria-label="'+monthLabel(key,monthFull)+' '+pickerYear+'" '+(pendingMonths.has(key)?'checked':'')+'>'+monthLabel(key)+'</label>';
+ }).join('');
+ $('apply-months').disabled=!pendingMonths.size;
+}
+function startMonthRange(){
+ pendingMonths=new Set(rangeMode==='multi'?chosenMonths:[]);
+ pickerYear=(rangeMode==='multi'?[...chosenMonths].sort().at(-1)||selected:selected).slice(0,4);
+ renderMonthRange();
+ $('pick-year').focus();
+}
+function useRange(mode){rangeMode=mode;pendingMonths=null;render()}
+function inRange(date){
+ const key=date.slice(0,7);
+ return rangeMode==='all'||(rangeMode==='multi'?chosenMonths.has(key):key===selected);
+}
+const tag=(p)=>{const [label,cl]=known(p.type);return '<span class="badge '+cl+' '+esc(p.type)+'">'+esc(p.type==='legacy'&&p.original?p.original:label)+'</span>'};
+const partName=p=>p.type.startsWith('removed_')?(p.name||'removed characters'):(data.names[p.cid]||p.cid||'');
+const human=d=>new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(d+'T00:00:00Z'));
+function selectMonths(){
+ $('months').innerHTML=N(Array.from({length:12},(_,i)=>[String(i+1).padStart(2,'0'),new Intl.DateTimeFormat('en-GB',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2026,i,1)))]));
+ let yy=Number(selected.slice(0,4)); const all=[yy,Number(iso().slice(0,4)),...data.rows.map(r=>+r.date.slice(0,4))]; const low=Math.min(...all),high=Math.max(...all);
+ $('years').innerHTML=N(Array.from({length:high-low+1},(_,i)=>[low+i,low+i]));
+ $('months').value=selected.slice(5);$('years').value=selected.slice(0,4);
+}
+function moveMonth(n){const [y,m]=selected.split('-').map(Number);selected=new Date(Date.UTC(y,m-1+n,1)).toISOString().slice(0,7);useRange('month')}
+function filters(){
+ const q=$('search').value.toLowerCase().trim(), t=$('typeFilter').value, c=$('charFilter').value;
+ const allRows=balance(data.rows);
+ const groups=new Map();
+ for(const b of allRows){const r=b.r;if(!inRange(r.date))continue;if(t&&!r.parts.some(p=>p.type===t))continue;if(c&&!r.parts.some(p=>c==='@removed'?p.type.startsWith('removed_'):p.cid===c))continue;if(q&&![r.date,r.measured,fmt(r.measured),r.note,...r.parts.flatMap(p=>[p.cid,partName(p),known(p.type)[0],p.note,p.original])].join(' ').toLowerCase().includes(q))continue;
+ if(!groups.has(r.date))groups.set(r.date,[]);groups.get(r.date).push(b)}
+ return groups
+}
+function render(){
+ selectMonths();renderMonthRange();
+ const t=$('typeFilter').value,c=$('charFilter').value;
+ $('typeFilter').innerHTML=N([['','all'],...Object.entries(TYPES).map(([k,v])=>[k,v[0]])]);$('typeFilter').value=t;
+ $('charFilter').innerHTML=opts();if([...$('charFilter').options].some(o=>o.value===c))$('charFilter').value=c;
+ $('source').textContent='Ledger edits are saved separately from the CV calculation.';
+ $('add').disabled=!adminReady;
+ $('copy-ledger').disabled=!adminReady;
+ $('download').hidden=data.source!=='live';
+ $('ledger-tools').hidden=tab!=='ledger';
+ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===tab)));
+ if(tab==='review'){renderReview();return}
+ if(tab==='log'){renderHistory();return}
+ const ds=filters(), count=[...ds.values()].reduce((s,a)=>s+a.length,0);
+ $('summary').textContent=count+' '+(count===1?'entry':'entries');
+ const open=new Set([...document.querySelectorAll('details.entry[open]')].map(e=>e.dataset.id));
+ $('view').innerHTML=[...ds].reverse().map(([d,rs])=>'<section class="day"><h2 class="date">'+esc(human(d))+ (d<BASELINE?' · before baseline':d===BASELINE?' · CV baseline':'')+'</h2>'+rs.map(b=>renderRow(b,open)).join('')+'</section>').join('')||'<p class="panel muted">No entries match these filters.</p>';
+}
+function renderRow({r,prior,delta,remainder,stated},open){
+ const labels=[...new Set(r.parts.map(partName).filter(Boolean))].join(' · ');
+ const btn=(p,label)=>'<button data-op="'+p+'" data-id="'+esc(r.id)+'">'+label+'</button>';
+ return '<details class="entry '+(r.group?'timeline-group':'')+'" data-id="'+esc(r.id)+'" '+(open.has(r.id)?'open':'')+'><summary><span>'+r.parts.map(tag).join('')+'<br><small>'+esc(labels||(rowNote(r)?' '+rowNote(r):''))+'</small></span><span class="money">'+(number(r.measured)?'<b>'+fmt(r.measured)+'</b><small'+(r.adminReading?' class="pending-reading"':'')+'>'+(r.adminReading?'ledger reading':'measured')+(number(delta)?' · '+sign(delta):'')+'</small>':number(stated)&&r.parts.some(p=>number(p.cv))?'<b>'+sign(stated)+'</b><small>event · no measurement</small>':'<small>no measurement</small>')+'</span></summary><div class="detail">'+(r.group?'<small>Grouped entries · original order kept</small>':'')+(rowNote(r)?'<p>'+esc(rowNote(r))+'</p>':'')+'<p class="muted">'+(number(r.measured)?'Previous measured total: '+fmt(prior)+' · unallocated difference: '+sign(remainder):'This entry does not record a profile total.')+'</p>'+r.parts.map(p=>'<p>'+tag(p)+' '+esc(partName(p))+' '+(number(p.cv)?sign(p.cv)+' CV':'')+(p.note?' · '+esc(p.note):'')+'</p>').join('')+'<div class="entry-actions rule">'+btn('edit','edit')+btn('before','insert before')+btn('after','insert after')+btn('split','split')+btn('merge','merge')+btn('delete','delete')+'</div></div></details>';
+}
+function renderReview(){
+ const rec=balance(data.rows), findings=[], seen=new Map(), caps=new Map();let removed=0;
+ const push=(label,r,detail)=>findings.push({label,r,detail});
+ for(const b of rec){
+  const r=b.r;
+  if(r.date<BASELINE)continue;
+  const update=r.parts.some(p=>p.type==='update');
+  if(update&&!number(r.measured)&&!r.parts.some(p=>p.type==='update'&&number(p.cv)))push('Missing measurement',r,'An update is listed without a measured total.');
+  if(r.date!==BASELINE&&number(b.remainder)&&Math.abs(b.remainder)>.001)push('Unallocated CV',r,sign(b.remainder)+' CV not assigned to an event. This is not a UCU estimate.');
+  if(b.unresolved)push('Check event amount',r,'At least one event has no recorded amount.');
+  if(r.corrected||r.uncertain)push('Historical correction',r,r.uncertain||'This entry was edited in the ledger.');
+  for(const p of r.parts){
+   if(p.type.startsWith('removed_')&&number(p.cv))removed+=p.cv;
+   if(p.cid&&['hq_new','compliant_new','cap','uncap'].includes(p.type)){
+    if(p.type==='cap'||p.type==='uncap'){
+      const prev=caps.get(p.cid);
+      if(prev===p.type||(!prev&&p.type==='uncap'))push('Possible status conflict',r,partName(p)+' · '+known(p.type)[0]);
+      caps.set(p.cid,p.type);
+    }else if(seen.has(p.cid))push('Possible duplicate creation CV',r,partName(p)+' · previous entry: '+seen.get(p.cid));
+    else seen.set(p.cid,r.date);
+   }
+  }
+ }
+ const before=rec.filter(b=>b.r.date<BASELINE).length;
+ $('view').innerHTML=(data.conflicts.length?'<div class="panel"><h2>Unapplied changes</h2><p>An original entry changed after one of these ledger edits. The original is shown until reviewed.</p>'+data.conflicts.map(c=>'<div class="issue">'+esc(c.label)+' · '+esc(c.time.slice(0,10))+'</div>').join('')+'</div>':'')+'<div class="panel"><h2>Ledger review</h2><p>Nothing is corrected automatically. Per-character CV calculations are part of phase 2.</p><p><small>'+before+' earlier entries kept as pre-baseline records.</small></p></div><div class="panel"><h2>Removed characters</h2><p>'+sign(removed)+' net CV since 17 March · no cap or active character</p><p><small>The +30 and −30 entries each keep their own date.</small></p></div><div class="panel"><h2>To review · '+findings.length+'</h2>'+findings.reverse().map(f=>'<div class="issue row"><span><strong>'+esc(f.label)+'</strong><br><small>'+esc(f.r.date+' · '+f.detail)+'</small></span><button data-op="locate" data-id="'+esc(f.r.id)+'">view</button></div>').join('')+'</div>';
+}
+function renderHistory(){
+ $('view').innerHTML='<div class="panel"><h2>Ledger history</h2><small>Restore returns the ledger to just before the selected change. The restore is logged too.</small>'+[...data.history].reverse().map(h=>'<div class="issue row"><span><strong>'+esc(historyLabel(h))+'</strong><br><small>'+esc(new Date(h.time).toLocaleString('en-GB'))+'</small><details><summary>Before &amp; after</summary>'+h.deltas.filter(d=>{const strip=({order,...r})=>r;return !d.before||!d.after||JSON.stringify(strip(d.before))!==JSON.stringify(strip(d.after))}).map(d=>'<p><small>'+esc(describe(d.before))+' → '+esc(describe(d.after))+'</small></p>').join('')+'</details></span><button data-op="restore" data-id="'+esc(h.id)+'">restore to before this</button></div>').join('')+(data.history.length?'':'<p class="rule muted">No changes yet.</p>')+'</div>';
+}
+const describe=r=>r?r.date+' · '+(number(r.measured)?fmt(r.measured)+' measured · ':'')+r.parts.map(p=>known(p.type)[0]+' '+(number(p.cv)?sign(p.cv):'')+' '+partName(p)).join(' / '):'no entry';
+function editorPart(p=component()){
+ const field=document.createElement('div');field.className='part';field.dataset.original=p.original||'';
+ field.innerHTML='<label>Event type<select class="pt">'+Object.entries(groups).map(([k,v])=>'<optgroup label="'+esc(v)+'">'+N(Object.entries(TYPES).filter(([id,m])=>m[1]===k&&id!=='legacy').map(([id,m])=>[id,m[0]]))+'</optgroup>').join('')+(p.type==='legacy'?N([['legacy',p.original||'unknown type']]):'')+'</select></label><label>CV amount<input class="pc" type="number" step="0.01" value="'+esc(p.cv)+'" placeholder="not entered"></label><label class="picker">Character<select class="pi">'+N([['','no character'],...Object.entries(data.names).sort((a,b)=>a[1].localeCompare(b[1],'nl')),...(p.cid&&!data.names[p.cid]?[[p.cid,p.cid]]:[])])+'</select></label><label class="removed-name">Removed character name (optional)<input class="pn" value="'+esc(p.name)+'"></label><label>Event note<input class="pe" value="'+esc(p.note)+'"></label><button type="button" class="part-delete">Remove event</button>';
+ const type=field.querySelector('.pt'), cp=field.querySelector('.pc'), ci=field.querySelector('.pi');
+ type.value=p.type;ci.value=p.cid||'';
+ function sync(reset=false){
+  const [_,cl,fixed]=known(type.value), removed=cl==='removed';
+  cp.readOnly=number(fixed)||cl==='marker';cp.disabled=cl==='marker';
+  field.querySelector('.picker').hidden=removed||['update','settlement','baseline','level_up','level_down'].includes(type.value);
+  field.querySelector('.removed-name').hidden=!removed;
+  if(reset){cp.value=number(fixed)?fixed:'';if(removed||field.querySelector('.picker').hidden)ci.value=''}
+  previewEditor();
+ }
+ type.onchange=()=>sync(true);
+ field.querySelector('.part-delete').onclick=()=>{field.remove();previewEditor()};
+ sync();return field
+}
+function partsRead(){
+ return [...document.querySelectorAll('#parts .part')].map(e=>{
+  const get=c=>e.querySelector(c),type=get('.pt').value, marker=known(type)[1]==='marker';
+  return {...component(type,marker?null:num(get('.pc').value),get('.picker').hidden?'':get('.pi').value,get('.pe').value.trim(),get('.removed-name').hidden?'':get('.pn').value.trim()),...(type==='legacy'?{original:e.dataset.original}:{})}
+ });
+}
+function previewEditor(){
+ if(!$('preview-total')||!op)return;
+ const total=num($('measured')?.value), parts=partsRead(), sum=parts.reduce((s,p)=>s+(number(p.cv)?p.cv:0),0);
+ const rows=sort(data.rows), ref=op.ref, date=$('fdate')?.value;
+ let prior=ref&&['edit','split','before'].includes(op.kind)?rows.filter(r=>r.date<date||r.date===date&&r.order<ref.order):ref&&op.kind==='after'?rows.filter(r=>r.date<date||r.date===date&&r.order<=ref.order):rows.filter(r=>r.date<=date);
+ if(ref&&['edit','split'].includes(op.kind)&&date!==ref.date)prior=rows.filter(r=>r.id!==ref.id&&r.date<=date);
+ const delta=number(total)?balance([...prior,entry(date||iso(),Infinity,total,parts,'','preview')]).at(-1):null;
+ $('preview-total').textContent='Events: '+sign(sum)+' CV · '+(number(total)?'measured total: '+fmt(total):'no measured total')+(number(delta?.remainder)?' · unallocated: '+sign(delta.remainder)+' CV':'');
+}
+function openEditor(kind,ref){
+ if(!adminReady||working)return;
+ op={kind,ref};
+ $('feedback').textContent='';$('save').hidden=false;
+ const title={add:'Add entry',edit:'Edit entry',before:'Insert entry before',after:'Insert entry after',split:'Split entry',merge:'Merge entries',delete:'Delete entry',restore:'Restore an earlier version'};
+ $('modal-title').textContent=title[kind];$('context').textContent='';
+ if(kind==='merge'){
+  const rows=sort(data.rows), i=rows.findIndex(x=>x.id===ref.id);
+  const candidates=[rows[i-1],rows[i+1]].filter(x=>x&&x.date===ref.date&&(!ref.group||ref.group!==x.group));
+  $('context').textContent='Group adjacent entries on the same date. All readings and events stay visible in their original order. '+describe(ref);
+  $('fields').innerHTML=candidates.length?'<label>Which entry?<select id="merge-target">'+N(candidates.map(x=>[x.id,describe(x)]))+'</select></label>':'<p class="panel muted">No adjacent entry on this date.</p>';
+  $('save').hidden=!candidates.length
+ }else if(kind==='delete'){
+  $('context').textContent='Remove this entry from the ledger. You can restore it from history.';
+  $('fields').innerHTML='<p class="panel">'+esc(describe(ref))+'</p>'
+ }else if(kind==='restore'){
+  $('context').textContent='Restore to before this change. Later changes are also undone and remain in history.';
+  $('fields').innerHTML='<p class="panel">'+esc(historyLabel(ref))+'</p>'
+ }else{
+  const changing=['edit','split'].includes(kind), locked=['before','after','split'].includes(kind), date=ref?.date||(selected===iso().slice(0,7)?iso():selected+'-01');
+  $('context').textContent=kind==='split'?'Split the CV change across multiple events. The measured total stays the same.':locked?'Insert '+(kind==='before'?'before':'after')+' '+describe(ref):'Enter a profile total only if you measured it.';
+  $('fields').innerHTML='<div class="controls"><label>Date<input id="fdate" type="date" required min="2000-01-01" max="2099-12-31" '+(locked?'readonly':'')+' value="'+esc(date)+'"></label><label>Measured profile CV<input id="measured" type="number" min="0" step="1" '+(kind==='split'?'readonly':'')+' value="'+(changing?esc(ref.measured):'')+'" placeholder="no measurement"></label><label class="wide">Note<textarea id="row-note" rows="2">'+esc(changing?rowNote(ref):'')+'</textarea></label></div><div id="parts"></div><button id="add-part" type="button">+ event</button><p class="panel" id="preview-total"></p>';
+  for(const p of changing?ref.parts:[component()])$('parts').append(editorPart(p));
+  if(kind==='split'&&ref.parts.length<2)$('parts').append(editorPart(component('manual')));
+  $('add-part').onclick=()=>{$('parts').append(editorPart());previewEditor()};
+  previewEditor()
+ }
+ $('dialog').showModal()
+}
+$('cancel').onclick=()=>$('dialog').close();
+$('form').addEventListener('input',previewEditor);
+$('form').onsubmit=async e=>{
+ e.preventDefault();if(!adminReady||working)return;const {kind,ref}=op, close=ok=>{if(ok)$('dialog').close()}, err=msg=>$('feedback').textContent=msg;
+ if(kind==='delete')return close(await change('Entry deleted',r=>r.splice(r.findIndex(x=>x.id===ref.id),1)));
+ if(kind==='restore')return close(await restore(ref.id));
+ if(kind==='merge'){const t=data.rows.find(x=>x.id===$('merge-target')?.value);if(t)return close(await change('Entries merged',r=>afterMerge(r,ref,t)));return}
+ const date=$('fdate').value,note=$('row-note').value.trim(),measured=kind==='split'?ref.measured:num($('measured').value),parts=partsRead();
+ if(!parts.length&&measured===null)return err('Enter a measured total or add an event.');
+ if(kind==='split'&&parts.length<2)return err('Add at least two events.');
+ if(parts.some(p=>p.type==='manual'&&(!p.note||!number(p.cv))))return err('Enter a CV amount and a note for the manual adjustment.');
+ if(parts.some(p=>p.type==='settlement'&&(!number(p.cv)||p.cv>=0)))return err('Enter the recorded negative amount for the monthly settlement.');
+ if(kind==='add'&&number(measured)&&data.rows.some(r=>r.date===date&&r.measured===measured&&r.parts.length===parts.length&&r.parts.every((p,i)=>p.type===parts[i].type&&p.cid===parts[i].cid)))return err('This total with the same events already exists on this date. Use edit, insert before or insert after.');
+ if(parts.some(p=>number(known(p.type)[2])&&p.cv!==known(p.type)[2]&&!['edit','split'].includes(kind)))return err('The amount must match the selected event type.');
+ if(parts.some(p=>['creation','moderation'].includes(known(p.type)[1])&&!p.cid)&&!ref?.parts.some(p=>!p.cid&&['creation','moderation'].includes(known(p.type)[1])))return err('Select a character for creation or moderation.');
+ if(parts.some(p=>['cap','uncap'].includes(p.type)&&!p.cid))return err('Select a character for cap or uncap.');
+ const exact=p=>JSON.stringify([p.type,p.cv,p.cid,p.name||'',p.note||'']);
+ const old=kind==='edit'||kind==='split'?ref.parts.map(exact):[];
+ if(parts.some((p,i)=>!old.includes(exact(p))&&!p.type.startsWith('removed_')&&(
+   (p.type!=='update'&&parts.slice(0,i).some(k=>exact(k)===exact(p)))||
+   (p.type!=='update'&&data.rows.some(r=>r.id!==ref?.id&&r.date===date&&r.parts.some(k=>exact(k)===exact(p))))
+  )))return err('This event already exists on that date. Add a note to distinguish separate events of the same type.');
+ if(parts.some(p=>p.type.startsWith('removed_')&&p.cv!==known(p.type)[2]))return err('Use +30 or −30 for a removed character.');
+ const changing=kind==='edit'||kind==='split', current=selected;
+ selected=date.slice(0,7);
+ const ok=await change({add:'Entry added',before:'Entry inserted',after:'Entry inserted',edit:'Entry edited',split:'Entry split'}[kind],r=>{
+  const day=r.filter(x=>x.date===date), last=Math.max(-1,...day.map(x=>x.order));
+  const order=kind==='before'?ref.order-.25:kind==='after'?ref.order+.25:changing&&ref.date===date?ref.order:last+1;
+  const row=entry(date,order,measured,parts,note,changing?ref.id:uid());row.corrected=true;row.adminReading=number(measured)&&(!changing||ref.adminReading||measured!==ref.measured);
+  if(changing){row.group=ref.date===date?ref.group:null;r.splice(r.findIndex(x=>x.id===ref.id),1,row)}else r.push(row)
+ });
+ if(!ok){selected=current;return}
+ close(true)
+};
+function setTab(t){tab=t;render()}
+$('add').onclick=()=>openEditor('add');
+$('prev').onclick=()=>moveMonth(-1);$('next').onclick=()=>moveMonth(1);
+for(const s of ['months','years'])$(s).onchange=()=>{selected=$('years').value+'-'+$('months').value;useRange('month')};
+$('scope').onchange=()=>{
+ const next=$('scope').value;
+ if(next==='multi'){startMonthRange();$('scope').value='multi'}else useRange(next);
+};
+$('change-months').onclick=startMonthRange;
+$('pick-year').onchange=()=>{pickerYear=$('pick-year').value;renderMonthRange();$('scope').value='multi'};
+$('month-grid').onchange=e=>{
+ if(!pendingMonths||e.target.type!=='checkbox')return;
+ if(e.target.checked)pendingMonths.add(e.target.value);else pendingMonths.delete(e.target.value);
+ $('apply-months').disabled=!pendingMonths.size;
+};
+$('apply-months').onclick=()=>{
+ if(!pendingMonths?.size)return;
+ chosenMonths=pendingMonths;selected=[...chosenMonths].sort().at(-1);useRange('multi');$('change-months').focus();
+};
+$('cancel-months').onclick=()=>{pendingMonths=null;renderMonthRange();(rangeMode==='multi'?$('change-months'):$('scope')).focus()};
+for(const s of ['typeFilter','charFilter'])$(s).onchange=render;
+$('search').oninput=render;
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+$('view').onclick=e=>{
+ const b=e.target.closest('button[data-op]');if(!b)return;
+ const k=b.dataset.op,r=data.rows.find(x=>x.id===b.dataset.id);
+ if(k==='restore')return openEditor('restore',data.history.find(x=>x.id===b.dataset.id));
+ if(!r)return;
+ if(k==='locate'){selected=r.date.slice(0,7);rangeMode='month';pendingMonths=null;$('search').value='';$('typeFilter').value='';$('charFilter').value='';setTab('ledger');const d=[...document.querySelectorAll('details.entry')].find(x=>x.dataset.id===r.id);if(d){d.open=true;d.scrollIntoView({block:'center'})}return}
+ openEditor(k,r)
+};
+const alias={new:'hq_new',ban:'shadow_ban',violation:'hard_ban',unban:'unbanned',level_upgrade:'level_up',level_downgrade:'level_down',removed_character_add:'removed_add',removed_character_sub:'removed_sub',manual_adjustment:'manual'};
+function convert(cv,names,captured){
+ const rows=normalize(cv.entries.map((r,i)=>{
+  let type=alias[r.type]||r.type||'legacy'; const original=type;
+  if(type==='unbanned'&&Number(r.adjustment)===30)type='unban30';
+  if(!Object.hasOwn(TYPES,type))type='legacy';
+  const lines=String(r.note||'').split('\n'),marked=/^\[(creation only|character adjustment only)\s+.*no profile measurement\]/i.test(lines[0]);
+  const rawTotal=num(r.total), rawAdjustment=num(r.adjustment);
+  const oldHq={'2025-11-12|XQ5RC':[484,514],'2025-11-15|XRdDd':[544],'2025-11-15|XSNEh':[574],'2025-11-18|XSahn':[604],'2025-11-18|XS5br':[634],'2025-11-18|XAFVe':[664],'2025-11-20|XA5He':[694],'2025-12-15|XUEfB':[239],'2025-12-15|XUUmn':[269],'2025-12-17|XVWHL':[299],'2025-12-20|XKZNk':[329],'2025-12-21|XKK4Q':[413],'2025-12-23|XYqtB':[380]};
+  const virtual=type==='hq_new'&&rawAdjustment===30&&(oldHq[r.date+'|'+r.botCid]?.includes(rawTotal)||(r.date==='2026-03-23'&&r.botCid==='YYZd8'&&rawTotal===816&&cv.entries.some(e=>e.date===r.date&&e.type==='update'&&!e.botCid&&num(e.total)===774)));
+  const p={...component(type,number(rawAdjustment)&&rawAdjustment!==0?rawAdjustment:null,String(r.botCid||'')),...(type==='legacy'?{original}:{})};
+  const item=entry(r.date,i,!marked&&!virtual&&number(rawTotal)?rawTotal:null,[p],marked?lines.slice(1).join('\n'):String(r.note||''),String(r.id||uid()));
+  item.originalIndex=i;item.createdAt=String(r.createdAt||'');
+  if(type==='legacy'||number(known(type)[2])&&p.cv!==known(type)[2])item.uncertain='Original event type or amount kept for review.';
+  if(virtual)item.uncertain='Old auto-filled total ('+fmt(rawTotal)+'); kept in the original backup, not treated as a measured total here.';
+  return item
+ }).sort((a,b)=>a.date.localeCompare(b.date)||a.createdAt.localeCompare(b.createdAt)||a.originalIndex-b.originalIndex).map((a,i)=>({...a,order:i})));
+ return {version:1,source:'live',captured,names,rows,history:[]};
+}
+
+const embedded=window.parent!==window&&new URLSearchParams(location.search).has('embed');
+if(embedded)document.body.classList.add('embedded');
+const message=payload=>embedded&&parent.postMessage(payload,ORIGIN);
+const browserKey=()=>{
+ let remember;try{remember=JSON.parse(localStorage.getItem('statsTrackerRememberedAuth:v1')||'null')}catch{}
+ return sessionStorage.getItem('eventsKey')||(remember?.expiresAt>Date.now()?remember.key:'')
+};
+async function api(path,opts={}){
+ const key=browserKey();
+ if(!key)throw Error('Unlock your tracker to open the ledger.');
+ const headers={'x-events-profile':'main','x-events-key':key,...(opts.body?{'content-type':'application/json'}:{})};
+ const resp=await fetch(API+path,{...opts,headers,cache:'no-store'});
+ if(!resp.ok)throw Error(resp.status===401||resp.status===403?'Unlock your tracker to open the ledger.':'The ledger server returned '+resp.status+'.');
+ const payload=await resp.json();if(payload.ok===false)throw Error('The ledger server did not accept the request.');return payload
+}
+const folded=r=>r==null?null:JSON.stringify([r.date,r.order,r.measured,r.parts,r.note,r.group||null,!!r.adminReading]);
+function fits(rows,h){
+ const index=new Map(rows.map(r=>[r.id,r]));
+ return h.deltas.every(d=>folded(index.get(d.id))===folded(d.before))
+}
+function applyRevision(rows,h){
+ const index=new Map(rows.map(r=>[r.id,cp(r)]));
+ for(const d of h.deltas){if(d.after)index.set(d.id,cp(d.after));else index.delete(d.id)}
+ return normalize([...index.values()])
+}
+function assemble(cv,events,names){
+ const d=convert(cv,names,new Date().toISOString());d.conflicts=[];
+ const revisions=[];
+ for(const raw of events){
+  if(typeof raw.cid!=='string'||!/^__cv_ledger_admin__[a-f0-9]{32}$/.test(raw.cid))continue;
+  try{
+   const h=JSON.parse(raw.note);
+   if(h.v!==1||typeof h.id!=='string'||typeof h.time!=='string'||typeof h.label!=='string'||!Array.isArray(h.deltas)||!h.deltas.length||raw.cid!==ADMIN+h.id.replaceAll('-',''))continue;
+   if(!h.deltas.every(x=>typeof x.id==='string'&&[x.before,x.after].every(r=>r===null||r?.id===x.id&&typeof r.date==='string'&&Array.isArray(r.parts))))continue;
+   revisions.push({recorded:String(raw.createdAt||raw.updatedAt||h.time),h})
+  }catch{}
+ }
+ const ids=new Set();
+ for(const {h} of revisions.sort((a,b)=>a.recorded.localeCompare(b.recorded)||a.h.time.localeCompare(b.h.time)||a.h.id.localeCompare(b.h.id))){
+  if(ids.has(h.id))continue;ids.add(h.id);
+  if(!fits(d.rows,h)){d.conflicts.push(h);continue}
+  d.rows=applyRevision(d.rows,h);d.history.push(h)
+ }
+ return d
+}
+let names={};
+async function readAdmin(){
+ const [cv,e]=await Promise.all([api('/cv'),api('/events')]);
+ if(!Array.isArray(cv.entries)||!Array.isArray(e.events))throw Error('Could not read the ledger.');
+ return assemble(cv,e.events,names)
+}
+async function refreshAdmin(){
+ if(workingOpen||working||$('dialog').open)return;
+ workingOpen=true;const auth=authGeneration;
+ try{
+  if(!adminReady)$('admin-status').textContent='Loading ledger…';
+  const d=await readAdmin();if(auth!==authGeneration)return;
+  if(!adminReady)selected=sort(d.rows).at(-1)?.date.slice(0,7)||iso().slice(0,7);
+  data=d;adminReady=true;$('admin-status').textContent=d.conflicts.length?d.conflicts.length+' changes need review.':'';
+ }catch(e){if(auth===authGeneration){adminReady=false;data={source:'live',rows:[],history:[],names:{},conflicts:[]};$('admin-status').textContent=e.message}}
+ finally{workingOpen=false;render()}
+}
+$('copy-ledger').onclick=async()=>{
+ if(!adminReady)return;
+ const visible=[...filters().values()].flat();
+ const rows=['date\tmeasured CV\tchange\ttype\tcharacter\tnote',...visible.map(({r,delta})=>[r.date,r.measured??'',delta??'',r.parts.map(p=>known(p.type)[0]).join(' / '),r.parts.map(partName).filter(Boolean).join(' / '),r.note].map(v=>String(v||'').replace(/[\r\n\t]/g,' ')).join('\t'))];
+ try{await navigator.clipboard.writeText(rows.join('\n'));$('notice').textContent='Copied '+visible.length+' entries.'}
+ catch{$('notice').textContent='Could not copy the ledger in this browser.'}
+};
+window.addEventListener('message',e=>{
+ if(e.origin!==ORIGIN||e.source!==parent)return;
+ if(e.data?.cvLedger==='refresh')refreshAdmin();
+ if(e.data?.cvLedger==='lock'){authGeneration++;adminReady=false;data={source:'live',rows:[],history:[],names:{},conflicts:[]};$('admin-status').textContent='Unlock your tracker to open the ledger.';if($('dialog').open)$('dialog').close();render()}
+});
+if(embedded&&typeof ResizeObserver==='function'){
+ new ResizeObserver(()=>message({cvLedger:'height',height:Math.ceil(document.querySelector('main').getBoundingClientRect().height+2)})).observe(document.querySelector('main'));
+ $('dialog').addEventListener('close',()=>message({cvLedger:'height',height:Math.ceil(document.querySelector('main').getBoundingClientRect().height+2)}));
+ $('dialog').addEventListener('focusin',()=>message({cvLedger:'dialog'}));
+}
+render();
+if(location.origin===ORIGIN)fetch('./bots.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(bots=>{
+ const latest=Array.isArray(bots)?bots:(bots?.bots||[]);
+ if(!latest.length)return;
+ trackerOrder=[...latest].sort((a,b)=>(Number(b.creation_order)||0)-(Number(a.creation_order)||0)).map(b=>String(b.cid||'')).filter(Boolean);
+ names=Object.fromEntries(latest.filter(b=>b.cid).map(b=>[b.cid,b.name||b.cid]));
+}).catch(()=>{}).finally(refreshAdmin);
+</script>
+</html>
