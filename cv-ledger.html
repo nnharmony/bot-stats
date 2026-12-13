@@ -202,7 +202,7 @@ function render(){
  const ds=filters(), count=[...ds.values()].reduce((s,a)=>s+a.length,0);
  $('summary').textContent=count+' '+(count===1?'entry':'entries');
  const open=new Set([...document.querySelectorAll('details.entry[open]')].map(e=>e.dataset.id));
- $('view').innerHTML=[...ds].reverse().map(([d,rs])=>'<section class="day"><h2 class="date">'+esc(human(d))+ (d<BASELINE?' · before baseline':d===BASELINE?' · CV baseline':'')+'</h2>'+rs.map(b=>renderRow(b,open)).join('')+'</section>').join('')||'<p class="panel muted">No entries match these filters.</p>';
+ $('view').innerHTML=[...ds].reverse().map(([d,rs])=>'<section class="day"><h2 class="date">'+esc(human(d))+ (d<BASELINE?' · before baseline':d===BASELINE?' · CV baseline':'')+'</h2>'+[...rs].reverse().map(b=>renderRow(b,open)).join('')+'</section>').join('')||'<p class="panel muted">No entries match these filters.</p>';
 }
 function renderRow({r,delta,remainder,stated,before,calculated},open){
  const labels=[...new Set(r.parts.map(partName).filter(Boolean))].join(' · ');
