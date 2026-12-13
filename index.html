@@ -2,7 +2,7 @@
 <html lang="nl">
 <head>
 <script src="timeline-recovery.js?v=5"></script>
-<script>window.pbEnsureCvReplay=function(){if(document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=12";document.head.appendChild(s);};document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
+<script>window.pbEnsureCvReplay=function(){if(document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=13";document.head.appendChild(s);};document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stats</title>
 <style>
@@ -8262,16 +8262,17 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 
 </section>
 <section class="cv-upgrade-view" id="cvView-caps" role="tabpanel" aria-labelledby="cvTab-caps" hidden>
-  <a id="cvCapReplayLink" class="copy-table-button" href="?cv-replay=1#cv">test historical caps</a>
   <div class="cv-upgrade-tabs cv-caps-subtabs" role="tablist" aria-label="cap views">
-    <button type="button" id="cvCapsTab-character" role="tab" data-cv-caps-tab="character" aria-controls="cvCaps-character" aria-selected="true">character value</button>
-    <button type="button" id="cvCapsTab-reconstruction" role="tab" data-cv-caps-tab="reconstruction" aria-controls="cvCaps-reconstruction" aria-selected="false" tabindex="-1">reconstruction</button>
+    <button type="button" id="cvCapsTab-reconstruction" role="tab" data-cv-caps-tab="reconstruction" aria-controls="cvCaps-reconstruction" aria-selected="true">calculated caps</button>
+    <button type="button" id="cvCapsTab-character" role="tab" data-cv-caps-tab="character" aria-controls="cvCaps-character" aria-selected="false" tabindex="-1">saved caps</button>
     <button type="button" id="cvCapsTab-capped" role="tab" data-cv-caps-tab="capped" aria-controls="cvCaps-capped" aria-selected="false" tabindex="-1">capped</button>
   </div>
-  <div id="cvCaps-character" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-character">
+  <div id="cvCaps-character" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-character" hidden>
     <div class="cv-bot-estimator"><div id="cvBotEstimatorRows" class="cv-bot-estimator-rows"></div></div>
   </div>
-  <div id="cvCaps-reconstruction" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-reconstruction" hidden>
+  <div id="cvCaps-reconstruction" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-reconstruction">
+    <div id="cvReplayMount"></div>
+    <details class="cv-cap-recon"><summary>daily check · saved caps</summary>
     <div class="cv-cap-recon" id="cvCapReconstructionPanel">
       <div class="cv-cap-recon-body">
         <div class="cv-cap-recon-toolbar">
@@ -8283,6 +8284,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
         <div id="cvCapReconResult" aria-live="polite">select a cv update to inspect cap estimates.</div>
       </div>
     </div>
+    </details>
   </div>
   <div id="cvCaps-capped" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-capped" hidden>
     <div class="cv-reached">
@@ -14130,6 +14132,7 @@ function cvSelectHubTab(tab,focus=false){
     if(yes&&focus)button.focus();
   }
   window.pbSyncSharedDates?.();
+  if(tab==='caps'&&!document.getElementById('cvCaps-reconstruction')?.hidden)window.pbOpenCvReplay?.();
   if(tab==='ledger'){
     renderCvLedger();
     const frame=document.getElementById('cvAdminLedger');
@@ -14146,6 +14149,7 @@ function cvSelectCapsTab(tab,focus=false){
     document.getElementById(button.getAttribute('aria-controls')).hidden=!yes;
     if(yes&&focus)button.focus();
   }
+  if(tab==='reconstruction')window.pbOpenCvReplay?.();
 }
 function cvCharacterStatusDelta(type,cid,date){
   const desired={hq_new:30,shadow_ban:10,unbanned:30,hard_ban:0};

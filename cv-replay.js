@@ -189,15 +189,13 @@ function replayCapOverview(result,names){
  })).sort((a,b)=>(a.cap||'9999').localeCompare(b.cap||'9999')||a.name.localeCompare(b.name));
 }
 function installCvReplay(document,source) {
- const parent=document.querySelector('#cvCapReconstructionPanel');
+ const parent=document.querySelector('#cvReplayMount');
  if(!parent||document.getElementById('pbCvReplay'))return null;
  const panel=document.createElement('details'); panel.id='pbCvReplay';panel.className='cv-cap-recon';
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const format=new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2}), number=n=>Number.isFinite(n)?format.format(Math.abs(n)<0.00005?0:n):'—';
- panel.innerHTML='<summary>cv replay · without manual caps</summary><div class="cv-cap-recon-body"><div class="cv-cap-recon-toolbar"><strong>cap dates · all characters</strong><button class="copy-table-button" type="button" data-r-go>recalculate</button></div><p data-r-status class="cv-cap-recon-muted" aria-live="polite"></p><div data-r-overview></div><details><summary>daily cv breakdown</summary><div class="cv-cap-recon-toolbar"><label>cv date <select data-r-date aria-label="CV replay date"></select></label></div><p data-r-day-status class="cv-cap-recon-muted"></p><div data-r-result></div></details><details><summary>separate ledger adjustments</summary><p class="cv-cap-recon-muted">Marks apply to this replay only.</p><div data-r-marks></div></details><p><a href="./#cv">back to regular tracker</a></p></div>';
- // The original reconstruction uses live, manually set caps. Keep it out of the replay view.
- parent.before(panel);
- parent.style.display='none';
+ panel.innerHTML='<summary>calculated from 17 March</summary><div class="cv-cap-recon-body"><div class="cv-cap-recon-toolbar"><strong>cap dates · all characters</strong><button class="copy-table-button" type="button" data-r-go>recalculate</button></div><p data-r-status class="cv-cap-recon-muted" aria-live="polite"></p><div data-r-overview></div><details><summary>daily cv breakdown</summary><div class="cv-cap-recon-toolbar"><label>cv date <select data-r-date aria-label="CV replay date"></select></label></div><p data-r-day-status class="cv-cap-recon-muted"></p><div data-r-result></div></details><details><summary>separate ledger adjustments</summary><p class="cv-cap-recon-muted">Marks apply to this replay only.</p><div data-r-marks></div></details></div>';
+ parent.append(panel);
  const get=x=>panel.querySelector('[data-r-'+x+']'), marks=new Set();
  let result=null, input=null;
  function render(){
@@ -319,21 +317,33 @@ if(typeof module!=='undefined'&&module.exports)module.exports={messageRange,buil
 else if(typeof document!=='undefined'){
  const ready=()=>{
   initLiveAutoCaps();
-  if(new URLSearchParams(location.search).get('cv-replay')!=='1')return;
-  const replay=installCvReplay(document,liveCvReplaySource);
-  if(!replay)return;
-  document.querySelector('#cvView-caps .cv-caps-subtabs')?.setAttribute('hidden','');
-  document.getElementById('cvCapReplayLink')?.setAttribute('hidden','');
-  dashboardShowView('cv',{scroll:false,remember:false});
-  cvSelectHubTab('caps');
-  cvSelectCapsTab('reconstruction');
-  const start=Date.now();
-  const openWhenReady=()=>{
-   if(cvState.loaded&&state.meta.size>0){replay.panel.open=true;return;}
-   if(Date.now()-start<20000){setTimeout(openWhenReady,250);return;}
-   replay.panel.open=true;
+  let replay=null, opening=false;
+  window.pbOpenCvReplay=()=>{
+   replay??=installCvReplay(document,liveCvReplaySource);
+   if(!replay||opening)return;
+   if(cvState.loaded&&state.meta.size>0){
+    if(replay.panel.open)replay.refresh();else replay.panel.open=true;
+    return;
+   }
+   opening=true;
+   const start=Date.now();
+   const openWhenReady=()=>{
+    if(cvState.loaded&&state.meta.size>0||Date.now()-start>=20000){
+     opening=false;
+     if(replay.panel.open)replay.refresh();else replay.panel.open=true;
+     return;
+    }
+    setTimeout(openWhenReady,250);
+   };
+   openWhenReady();
   };
-  openWhenReady();
+  if(new URLSearchParams(location.search).get('cv-replay')==='1'){
+   dashboardShowView('cv',{scroll:false,remember:false});
+   cvSelectHubTab('caps');
+   cvSelectCapsTab('reconstruction');
+  }else if(!document.getElementById('cvPanel')?.hidden&&!document.getElementById('cvView-caps')?.hidden&&!document.getElementById('cvCaps-reconstruction')?.hidden){
+   window.pbOpenCvReplay();
+  }
  };
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ready,{once:true});else ready();
 }
