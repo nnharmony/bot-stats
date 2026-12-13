@@ -2,7 +2,7 @@
 <html lang="nl">
 <head>
 <script src="timeline-recovery.js?v=5"></script>
-<script>window.pbEnsureCvReplay=function(){if(document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=14";document.head.appendChild(s);};document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
+<script>window.pbEnsureCvReplay=function(){if(document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=14";document.head.appendChild(s);};if(new URLSearchParams(location.search).get("cv-replay")==="1")document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stats</title>
 <style>
@@ -12775,9 +12775,32 @@ function cvReplayCapRules(){
 function cvCapResolution(cid){
   const manual=cvManualCapOverride(cid);
   if(manual)return /^CV cap override v2: uncapped[ \t]*$/m.test(manual.note)?{date:'',source:'manual'}:{date:manual.date,source:'manual'};
-  const automatic=window.pbAutoCapForCid?.(cid);
+  const automatic=cvNativeCapRows.get(String(cid));
   if(automatic?.cap)return {date:automatic.cap,source:'automatic',detail:automatic.capDetail};
   return {date:'',source:''};
+}
+// Run the existing daily reconstruction in chronological order. Only its
+// reconciled, single-character message boundary can set an automatic cap.
+let cvNativeCapRows=new Map(),cvNativeCapRefs=null;
+function cvRefreshNativeCaps(){
+  if(!cvState.loaded||!state.meta.size)return;
+  const refs=[cvState.entries,state.daily,state.meta,state.meta.size,eventsState.events];
+  if(cvNativeCapRefs?.every((entry,i)=>entry===refs[i]))return;
+  cvNativeCapRows=new Map();
+  const dates=[...new Set(cvSortedEntriesAsc().filter(e=>e.type==='update'&&e.date).map(e=>e.date))].sort();
+  let calibration=null;
+  for(const date of dates){
+    const row=cvCapReconstruct(date,()=>calibration??=cvCalibration().points);
+    const bot=row?.suggested;
+    if(!row?.reconciled||!row.allocationKnown||row.provisional||!bot||cvSmallDisplayDifference(row.organic,row.messageCv)||
+       cvManualCapOverride(bot.cid)||cvNativeCapRows.has(String(bot.cid)))continue;
+    const at=bot.capAtMessages;
+    if(!Number.isSafeInteger(at)||at<bot.start||at>bot.end||
+       cvCharacterValueForCid(bot.cid,date).characterCv+at*CV_PER_MESSAGE>500+1e-7)continue;
+    cvNativeCapRows.set(String(bot.cid),{cap:date,capDetail:{at,eligible:bot.beforeCap,excluded:bot.excluded}});
+    calibration=null;
+  }
+  cvNativeCapRefs=refs;
 }
 function cvCappedDate(cid){return cvCapResolution(cid).date;}
 function cvIsCappedBy(cid,date){
@@ -13003,6 +13026,7 @@ function renderCvEstimator(){
   const box=document.querySelector('#cvBotEstimatorRows');
   if(!box) return;
   const number=v=>new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2}).format(v);
+  const ratio=cvCalibration().rolling;
   const eligible=new Map();
   for(const [cid,meta] of state.meta) if(cvEligibleCharacter(cid)){
     const effective=cvCapResolution(cid);
@@ -13022,12 +13046,9 @@ function renderCvEstimator(){
     const character=cvCharacterValueForCid(cid,meta.cap||getLatestEntry()?.date||'');
     const beforeCap=meta.cap?cvCapBoundaryForCid(cid):null;
     const previous=meta.cap&&!beforeCap?cvLastStandBeforeCap(cid,meta.cap):null;
-    const replay=window.pbAutoCapForCid?.(cid);
-    const matchingReplay=Boolean(replay?.cv&&(meta.cap?replay.cap===meta.cap:!replay.cap));
-    const replayCv=matchingReplay?replay.cv:null;
-    const messageCv=meta.cap?(replayCv?.message??(beforeCap?beforeCap.messages*CV_PER_MESSAGE:previous?previous.messages*CV_PER_MESSAGE:null)):fullMessageCv;
-    const modeledUcu=replayCv?.ucu??null;
-    const estimatedUcuCv=Number.isFinite(modeledUcu)?modeledUcu:null;
+    const messageCv=meta.cap?(beforeCap?beforeCap.messages*CV_PER_MESSAGE:previous?previous.messages*CV_PER_MESSAGE:null):fullMessageCv;
+    const estimatedUcuCv=!meta.cap&&Number.isFinite(ratio)&&ratio>0&&fullMessageCv!==null
+      ? latestBot.messages/ratio*CV_PER_UCU : null;
     const estimate=messageCv!==null?character.characterCv+messageCv+(estimatedUcuCv??0):null;
     // Earning status is not evidence that 500 CV was allocated.
     const capMismatch=Boolean(meta.cap && estimate!==null && estimate>500.005);
@@ -13051,17 +13072,15 @@ function renderCvEstimator(){
       ? ' · '+cvCapReconEsc(cvCapSigned(netCorrection)+' '+correctionLabel) : '';
     const messageLabel=messageCv===null
       ? (meta.cap?'message CV at cap not determined':'message CV not determined')
-      : number(messageCv)+(replayCv?.partial||!replayCv&&previous?' message CV before cap day':meta.cap?' estimated message CV at cap':' message CV');
+      : number(messageCv)+(previous?' message CV before cap day':meta.cap?' estimated message CV at cap':' message CV');
     const ucuLabel=estimatedUcuCv===null?'— UCU CV':'≈ '+number(estimatedUcuCv)+' UCU CV';
-    const ucuThrough=!meta.cap && estimatedUcuCv!==null && replay?.cv?.through<getLatestEntry()?.date
-      ? ' title="UCU CV through '+cvCapReconEsc(replay.cv.through)+'"' : '';
     return `
       <div class="cv-bot-estimator-row ${colorClass}" data-cv-cap-cid="${cvCapReconEsc(cid)}">
         <div class="cv-bot-estimator-top">
           <span class="cv-bot-estimator-name">${cvCapReconEsc(meta.name)}</span>
           <span class="cv-bot-estimator-value">${value}</span>
         </div>
-        <div class="cv-bot-estimator-detail"><b>${totalLine}</b>${meta.cap?' · '+(meta.capSource==='automatic'?'calculated cap ':'manual correction ')+cvCapReconEsc(meta.cap):''}<br>${number(character.creationCv)} creation CV${corrections} · ${messageLabel} · <span${ucuThrough}>${ucuLabel}</span>${capCvNote}</div>
+        <div class="cv-bot-estimator-detail"><b>${totalLine}</b>${meta.cap?' · '+(meta.capSource==='automatic'?'calculated cap ':'manual correction ')+cvCapReconEsc(meta.cap):''}<br>${number(character.creationCv)} creation CV${corrections} · ${messageLabel} · <span>${ucuLabel}</span>${capCvNote}</div>
         <div class="cv-cap-track" role="img" aria-label="${barLabel}" title="${barLabel}">
           <div class="cv-cap-bar" style="width:${width}%;--cv-gradient-size:${width>0?10000/width:100}%"></div>
         </div>
@@ -13638,7 +13657,7 @@ function cvUncappedMessagesForDate(date,targetEntry=null){
 
 /* Message-priority cap accounting uses the recorded CV and matching snapshots.
    It does not create or modify Events or estimate a UCU share above the cap. */
-function cvCapReconstruct(date=''){
+function cvCapReconstruct(date='', getCalibration=()=>cvCalibration().points){
   const context=cvDailyUpdateContext(date);
   if(!context || !Number.isFinite(context.organicCv))return {state:'no-cv',date};
   const interval=cvUncappedMessagesForDate(context.target.date,context.target);
@@ -13648,7 +13667,7 @@ function cvCapReconstruct(date=''){
     return {state:'interval-mismatch',date:context.target.date,fromDate:interval.fromDate,cvFromDate:messageFromDate};
   }
   const raw=interval.uncappedMessages,organic=context.organicCv,messageCv=raw*CV_PER_MESSAGE;
-  const historical=(messageCv>organic && organic>=0?cvCalibration().points:[])?.filter(point=>point.to<interval.date)||[];
+  const historical=(messageCv>organic && organic>=0?getCalibration():[])?.filter(point=>point.to<interval.date)||[];
   const ratioBefore=historical.length?historical.reduce((n,p)=>n+p.messageGrowth,0)/historical.reduce((n,p)=>n+p.estimatedUcu,0):null;
   const fromMap=new Map((cvExactDailyEntry(interval.fromDate)?.snapshot?.bots||[]).map(b=>[String(b.cid),b]));
   const afterMap=new Map((cvExactDailyEntry(interval.date)?.snapshot?.bots||[]).map(b=>[String(b.cid),b]));
@@ -13694,9 +13713,9 @@ function cvCapReconstruct(date=''){
       suggested={...bot,beforeCap,fraction:bot.count>0?beforeCap/bot.count:null};
     }
   }
-  const reason=reconciled?(excluded?'This scenario assigns the full gap to messages and assumes no UCU CV for this update.':'No extra correction with the saved cap tags. Earlier capped bots are already excluded.'):
+  const reason=reconciled?(excluded?'This scenario assigns the full gap to messages and assumes no UCU CV for this update.':'No extra correction. Earlier caps are already excluded.'):
     organic<0?'Negative CV is a correction.':!wholeMessages?'CV difference does not match a whole-message boundary.':candidates.some(bot=>!bot.manuallyDated&&!bot.certainAtLeast)?'Possible cap with historical UCU; confirm the character before assigning a boundary.':'Check cap bot and matching update dates.';
-  return {state:'ready',date:interval.date,fromDate:interval.fromDate,organic,raw,messageCv,ratio:null,
+  return {state:'ready',date:interval.date,fromDate:interval.fromDate,organic,raw,messageCv,ratio:null,provisional:interval.provisional,
     minExcluded:Math.ceil(excluded),bestExcluded:excluded,excluded,reconciled,needsBoundary,
     remaining,recalculatedMessageCv,remainingUcuCv,estimatedUcu,candidates,suggested,allocationKnown,reason};
 }
@@ -13823,10 +13842,7 @@ function cvDailyEstimate(date=''){
     const reason=!samePeriod?'different-periods':actualMessages.provisional?'incomplete-messages':
       range?.shortfall>0?'shortfall-even-with-cap':range?'cap-boundary':
       remainder < -1e-7?'shortfall':countedMessages===0&&context.organicCv>0?'unassigned':'';
-    const replay=window.pbCvReplayRow?.(context.target.date);
-    const sameReplay=!reason&&replay?.from===actualMessages.fromDate&&
-      Math.abs(replay.organic-context.organicCv)<1e-7&&Math.abs(replay.message-messageCv)<1e-7;
-    const ucuCv=reason?null:sameReplay?replay.ucu:Math.max(0,remainder);
+    const ucuCv=reason?null:Math.max(0,remainder);
     const unassignedCv=Number.isFinite(ucuCv)?Math.max(0,remainder-ucuCv):null;
     return {
       mode:reason==='cap-boundary'?'cap-range':reason?'unresolved-cap':'exact',reason,range,unassignedCv,
@@ -14310,7 +14326,7 @@ function renderCvDayEstimate(){
 }
 
 function renderCvDashboard(){
-  window.pbRefreshAutoCaps?.();
+  cvRefreshNativeCaps();
   renderCvDayEstimate();
   const current=cvCurrentEntry();
   const currentValue=current && Number.isFinite(Number(current.total)) ? Number(current.total) : NaN;
