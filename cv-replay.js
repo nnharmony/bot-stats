@@ -79,7 +79,7 @@ function buildReplayInputs(meta,daily,historical,getRecord,ledgerEntries,{openin
  for(const x of baseline)x.point=x.lo+quantile*(x.hi-x.lo);
  return {periods,byCid,baseline,name,eligibleMarks,openingTotal:Number(first.total),capAnchors:{[anchorCid]:anchorDate}};
 }
-function runChronologicalCv({ledger, series, baseline, capAnchors={}, reserveAmbiguous=true, point='low', capRules=null}) {
+function runChronologicalCv({ledger, series, baseline, capAnchors={}, reserveAmbiguous=true, point='low', capRules=null, includeFirstMeasurement=false}) {
  const eps=1e-8, scale=400, cap=500, cursors={}, previous={}, accounts={}, report=[];
  const seen=new Set(), seeds=new Map(baseline.map(a=>[a.cid,a]));
  const audit=capRules!==null;
@@ -111,7 +111,7 @@ function runChronologicalCv({ledger, series, baseline, capAnchors={}, reserveAmb
    if(!seen.has(cid)){
     seen.add(cid);current.first=obs.day;
     openings.push([cid,obs.lo,obs.hi]);
-    if(!audit){current.message=Math.min(cap-current.creation,choose(obs)/scale);continue;}
+    if(!audit&&!includeFirstMeasurement){current.message=Math.min(cap-current.creation,choose(obs)/scale);continue;}
    }
    const start=prev?choose(prev):0, end=choose(obs);
    const knownCap=rule?null:capAnchors[cid];
@@ -184,8 +184,8 @@ function runChronologicalCv({ledger, series, baseline, capAnchors={}, reserveAmb
 function replayCapOverview(result,names){
  return Object.values(result.accounts).map(a=>({
   cid:a.cid,name:names[a.cid]||a.cid,cap:a.cap,capSource:a.capSource,capDetail:a.capDetail,
-  cv:a.first?{message:a.message,ucu:a.ucu,partial:!!a.capPartial,through:a.cap||result.report.at(-1)?.to}:null,
-  state:a.cap?(a.capSource==='anchor'?'checkpoint':'calculated'):(a.pendingCap?'cap date unresolved':a.first?'not reached in replay':'no measurement')
+  cv:a.first?{total:a.creation+a.message+a.ucu,message:a.message,ucu:a.ucu,partial:!!a.capPartial,through:a.cap||result.report.at(-1)?.to}:null,
+  state:a.cap?(a.capSource==='anchor'?'checkpoint':'calculated'):(a.pendingCap?'CV gap at cap check':a.first?'not capped in test':'no measurements')
  })).sort((a,b)=>(a.cap||'9999').localeCompare(b.cap||'9999')||a.name.localeCompare(b.name));
 }
 function installCvReplay(document,source) {
@@ -194,7 +194,7 @@ function installCvReplay(document,source) {
  const panel=document.createElement('details'); panel.id='pbCvReplay';panel.className='cv-cap-recon';
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const format=new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2}), number=n=>Number.isFinite(n)?format.format(Math.abs(n)<0.00005?0:n):'—';
- panel.innerHTML='<summary>cv replay · without manual caps</summary><div class="cv-cap-recon-body"><div class="cv-cap-recon-toolbar"><strong>cap dates · all characters</strong><button class="copy-table-button" type="button" data-r-go>recalculate</button></div><p data-r-status class="cv-cap-recon-muted" aria-live="polite"></p><div data-r-overview></div><details><summary>daily cv breakdown</summary><div class="cv-cap-recon-toolbar"><label>cv date <select data-r-date aria-label="CV replay date"></select></label></div><p data-r-day-status class="cv-cap-recon-muted"></p><div data-r-result></div></details><details><summary>separate ledger adjustments</summary><p class="cv-cap-recon-muted">Marks apply to this replay only.</p><div data-r-marks></div></details><p><a href="?">back to regular tracker</a></p></div>';
+ panel.innerHTML='<summary>cv replay · without manual caps</summary><div class="cv-cap-recon-body"><div class="cv-cap-recon-toolbar"><strong>cap dates · all characters</strong><button class="copy-table-button" type="button" data-r-go>recalculate</button></div><p data-r-status class="cv-cap-recon-muted" aria-live="polite"></p><div data-r-overview></div><details><summary>daily cv breakdown</summary><div class="cv-cap-recon-toolbar"><label>cv date <select data-r-date aria-label="CV replay date"></select></label></div><p data-r-day-status class="cv-cap-recon-muted"></p><div data-r-result></div></details><details><summary>separate ledger adjustments</summary><p class="cv-cap-recon-muted">Marks apply to this replay only.</p><div data-r-marks></div></details><p><a href="./#cv">back to regular tracker</a></p></div>';
  // The original reconstruction uses live, manually set caps. Keep it out of the replay view.
  parent.before(panel);
  parent.style.display='none';
@@ -211,7 +211,7 @@ function installCvReplay(document,source) {
  function refresh(){
   try{
    input=buildReplayInputs(...source(),{marks});
-   result=runChronologicalCv({ledger:input.periods,series:input.byCid,baseline:input.baseline,capAnchors:input.capAnchors,point:'mid',reserveAmbiguous:false});
+   result=runChronologicalCv({ledger:input.periods,series:input.byCid,baseline:input.baseline,capAnchors:input.capAnchors,point:'mid',reserveAmbiguous:false,includeFirstMeasurement:true});
    const list=replayCapOverview(result,input.name), end=result.report.at(-1).to;
    get('status').textContent=list.filter(x=>x.cap).length+' / '+list.length+' caps · 2026-03-17 → '+end;
    const formatDate=x=>esc(x.split('-').reverse().join('-'));
@@ -227,7 +227,7 @@ function installCvReplay(document,source) {
      ['messages counted for cap',number(Math.round(d.included))],['messages above cap',number(Math.round(d.cut))],['message count at cap',number(Math.round(d.at))]
     ].map(([label,value])=>show(label,value)).join('')+'</div><p class="cv-cap-recon-muted">'+formatDate(d.from)+' → '+formatDate(d.date)+(rounded?' · estimated within the saved K/M ranges':'')+'</p>';
    };
-   get('overview').innerHTML='<div class="cv-cap-observed"><table><thead><tr><th>character</th><th>cap date in replay</th></tr></thead><tbody>'+list.map(row=>'<tr data-cap-cid="'+esc(row.cid)+'"><th scope="row"><button type="button" class="copy-table-button" aria-expanded="false" aria-controls="replay-cap-'+esc(row.cid)+'" data-r-bot>'+esc(row.name)+' ▾</button></th><td>'+(row.cap?'<strong>'+formatDate(row.cap)+'</strong><br><small>'+esc(row.state)+'</small>':esc(row.state))+'</td></tr><tr id="replay-cap-'+esc(row.cid)+'" hidden><td colspan="2">'+details(row)+'</td></tr>').join('')+'</tbody></table></div>';
+   get('overview').innerHTML='<div class="cv-cap-observed"><table><thead><tr><th>character</th><th>calculated cap</th><th>CV / 500</th></tr></thead><tbody>'+list.map(row=>'<tr data-cap-cid="'+esc(row.cid)+'"><th scope="row"><button type="button" class="copy-table-button" aria-expanded="false" aria-controls="replay-cap-'+esc(row.cid)+'" data-r-bot>'+esc(row.name)+' ▾</button></th><td>'+(row.cap?'<strong>'+formatDate(row.cap)+'</strong><br><small>'+esc(row.state)+'</small>':esc(row.state))+'</td><td>'+(row.cv?number(row.cv.total)+' / 500':'—')+'</td></tr><tr id="replay-cap-'+esc(row.cid)+'" hidden><td colspan="3">'+details(row)+'</td></tr>').join('')+'</tbody></table></div>';
    const old=get('date').value;get('date').innerHTML=[...result.report].reverse().map(x=>'<option>'+esc(x.to)+'</option>').join('');
    if(result.report.some(p=>p.to===old))get('date').value=old;
    get('marks').innerHTML=input.eligibleMarks.map(x=>'<label class="cv-cap-recon-mini"><input type="checkbox" data-mark="'+esc(x.key)+'" '+(x.selected?'checked ':'')+(x.locked?'disabled':'')+'> '+esc(x.date)+' · '+(x.delta>0?'+':'')+number(x.delta)+' cv</label>').join('')||'<p class="cv-cap-recon-muted">no unclassified ±30 updates</p>';
@@ -322,6 +322,8 @@ else if(typeof document!=='undefined'){
   if(new URLSearchParams(location.search).get('cv-replay')!=='1')return;
   const replay=installCvReplay(document,liveCvReplaySource);
   if(!replay)return;
+  document.querySelector('#cvView-caps .cv-caps-subtabs')?.setAttribute('hidden','');
+  document.getElementById('cvCapReplayLink')?.setAttribute('hidden','');
   dashboardShowView('cv',{scroll:false,remember:false});
   cvSelectHubTab('caps');
   cvSelectCapsTab('reconstruction');

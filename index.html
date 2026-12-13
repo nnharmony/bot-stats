@@ -2,7 +2,7 @@
 <html lang="nl">
 <head>
 <script src="timeline-recovery.js?v=5"></script>
-<script>window.pbEnsureCvReplay=function(){if(document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=11";document.head.appendChild(s);};document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
+<script>window.pbEnsureCvReplay=function(){if(document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=12";document.head.appendChild(s);};document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stats</title>
 <style>
@@ -8262,6 +8262,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 
 </section>
 <section class="cv-upgrade-view" id="cvView-caps" role="tabpanel" aria-labelledby="cvTab-caps" hidden>
+  <a id="cvCapReplayLink" class="copy-table-button" href="?cv-replay=1#cv">test historical caps</a>
   <div class="cv-upgrade-tabs cv-caps-subtabs" role="tablist" aria-label="cap views">
     <button type="button" id="cvCapsTab-character" role="tab" data-cv-caps-tab="character" aria-controls="cvCaps-character" aria-selected="true">character value</button>
     <button type="button" id="cvCapsTab-reconstruction" role="tab" data-cv-caps-tab="reconstruction" aria-controls="cvCaps-reconstruction" aria-selected="false" tabindex="-1">reconstruction</button>
@@ -13065,7 +13066,7 @@ function renderCvEstimator(){
     const barLabel=meta.cap
       ? (displayEstimate===null?'CV at cap not determined':'Calculated CV at cap: '+value)
       : 'Estimated progress toward 500 CV';
-    const capCvNote=capMismatch?' · CV split exceeds 500':replayCv?.partial?' · cap-day cutoff unknown':'';
+    const capCvNote=capMismatch?' · CV split exceeds 500':'';
     // The card shows the net ban effect; individual events stay in the ledger.
     const nonzeroCorrections=character.adjustments.filter(entry=>entry.value!==0);
     const netCorrection=nonzeroCorrections.reduce((sum,entry)=>sum+entry.value,0);
@@ -13076,7 +13077,7 @@ function renderCvEstimator(){
       ? ' · '+cvCapReconEsc(cvCapSigned(netCorrection)+' '+correctionLabel) : '';
     const messageLabel=messageCv===null
       ? (meta.cap?'message CV at saved cap not determined':'message CV not determined')
-      : number(messageCv)+(replayCv?.partial||!replayCv&&previous?' message CV before cap cutoff':meta.cap?' estimated message CV at cap':' message CV');
+      : number(messageCv)+(replayCv?.partial||!replayCv&&previous?' message CV before cap day':meta.cap?' estimated message CV at cap':' message CV');
     const ucuLabel=estimatedUcuCv===null?'— UCU CV':'≈ '+number(estimatedUcuCv)+' UCU CV';
     const ucuThrough=!meta.cap && estimatedUcuCv!==null && replay?.cv?.through<getLatestEntry()?.date
       ? ' title="UCU CV through '+cvCapReconEsc(replay.cv.through)+'"' : '';
@@ -13974,7 +13975,7 @@ function renderCvMessageDetails(){
   }
   const cv=value=>'+'+new Intl.NumberFormat('nl-NL',{maximumFractionDigits:4}).format(value);
   const note=result.observed?'<p class="cv-message-details-empty">Observed growth under the current cap dates. A cap-day row can include messages beyond the cap.</p>':'';
-  body.innerHTML=note+'<div class="cv-message-details-scroll"><table><thead><tr><th>bot</th><th>'+(result.observed?'observed messages':'eligible messages')+'</th><th>'+(result.observed?'cv before cap check':'Message CV')+'</th></tr></thead><tbody>'+result.rows.map(row=>'<tr><td>'+cvCapReconEsc(row.name)+(row.shared?'<small>Shared cap correction; individual contributions unknown.</small>':row.pendingCap?'<small>cap day · cutoff unknown</small>':'')+'</td><td>'+fmt.format(row.messages)+'</td><td>'+cv(row.messageCv)+'</td></tr>').join('')+'</tbody><tfoot><tr><th>total</th><td>'+fmt.format(result.totalMessages)+'</td><td>'+cv(result.totalCv)+'</td></tr></tfoot></table></div>'+(result.rows.length?'':'<p class="cv-message-details-empty">No bots contributed Message CV in this update.</p>');
+  body.innerHTML=note+'<div class="cv-message-details-scroll"><table><thead><tr><th>bot</th><th>'+(result.observed?'observed messages':'eligible messages')+'</th><th>'+(result.observed?'cv before cap check':'Message CV')+'</th></tr></thead><tbody>'+result.rows.map(row=>'<tr><td>'+cvCapReconEsc(row.name)+(row.shared?'<small>Shared cap correction; individual contributions unknown.</small>':row.pendingCap?'<small>cap day · before cutoff</small>':'')+'</td><td>'+fmt.format(row.messages)+'</td><td>'+cv(row.messageCv)+'</td></tr>').join('')+'</tbody><tfoot><tr><th>total</th><td>'+fmt.format(result.totalMessages)+'</td><td>'+cv(result.totalCv)+'</td></tr></tfoot></table></div>'+(result.rows.length?'':'<p class="cv-message-details-empty">No bots contributed Message CV in this update.</p>');
 }
 function cvMessageDetailsInit(){
   const link=document.getElementById('cvMessageDetailsLink');
