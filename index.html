@@ -2,7 +2,7 @@
 <html lang="nl">
 <head>
 <script src="timeline-recovery.js?v=5"></script>
-<script>window.pbEnsureCvReplay=function(){if(document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=10";document.head.appendChild(s);};document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
+<script>window.pbEnsureCvReplay=function(){if(document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=11";document.head.appendChild(s);};document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stats</title>
 <style>
@@ -12753,7 +12753,7 @@ function cvReadCapEvents(){
  cvCapEventList=rows;cvSavedCapDates=new Map();cvOverrideByCid=new Map();
  for(const event of rows){
   const cid=String(event.cid),date=String(event.date||'');
-  if(Array.isArray(event.tags)&&event.tags.includes('capped')&&date&&(!cvSavedCapDates.has(cid)||date<cvSavedCapDates.get(cid)))cvSavedCapDates.set(cid,date);
+  if(cvCapEventHasMarker(event)&&date&&(!cvSavedCapDates.has(cid)||date<cvSavedCapDates.get(cid)))cvSavedCapDates.set(cid,date);
   if(/^CV cap override: (manual|uncapped)\s*$/m.test(event.note||'')){
    const old=cvOverrideByCid.get(cid);
    if(!old||String(event.updatedAt||date)>String(old.updatedAt||old.date)||String(event.updatedAt||date)===String(old.updatedAt||old.date)&&date>old.date)cvOverrideByCid.set(cid,event);
@@ -12762,12 +12762,30 @@ function cvReadCapEvents(){
 }
 function cvSavedCapDate(cid){cvReadCapEvents();return cvSavedCapDates.get(String(cid))||'';}
 function cvManualCapOverride(cid){cvReadCapEvents();return cvOverrideByCid.get(String(cid))||null;}
+function cvReplayCapRules(){
+  const rules=Object.create(null);
+  for(const [cid] of state.meta){
+    if(!cvEligibleCharacter(cid))continue;
+    const manual=cvManualCapOverride(cid);
+    if(manual&&/^CV cap override: uncapped\s*$/m.test(manual.note)){rules[cid]={source:'manual'};continue;}
+    const date=manual?.date||cvSavedCapDate(cid);
+    // The old batch was a placeholder, not a reconstruction of individual cap dates.
+    if(!date||!manual&&date==='2026-08-01')continue;
+    const row=(eventsState.events||[]).find(e=>String(e.cid)===String(cid)&&e.date===date&&(e===manual||cvCapEventHasMarker(e)));
+    const note=String(row?.note||'').match(/^Cap messages: (\d+)[ \t]*$/m);
+    const messages=note?Number(note[1]):null;
+    rules[cid]={date,source:manual?'manual':'saved',messages:Number.isSafeInteger(messages)?messages:null};
+  }
+  return rules;
+}
 function cvCapResolution(cid){
   const manual=cvManualCapOverride(cid);
   if(manual)return /^CV cap override: uncapped\s*$/m.test(manual.note)?{date:'',source:'manual'}:{date:manual.date,source:'manual'};
+  const saved=cvSavedCapDate(cid);
+  if(saved&&saved!=='2026-08-01')return {date:saved,source:'saved'};
   const automatic=window.pbAutoCapForCid?.(cid);
   if(automatic?.cap)return {date:automatic.cap,source:'automatic',detail:automatic.capDetail};
-  return {date:cvSavedCapDate(cid),source:'saved'};
+  return {date:window.pbCvReplayRow?'':saved,source:'saved'};
 }
 function cvCappedDate(cid){return cvCapResolution(cid).date;}
 function cvIsCappedBy(cid,date){
@@ -13014,24 +13032,25 @@ function renderCvEstimator(){
     const character=cvCharacterValueForCid(cid,meta.cap||getLatestEntry()?.date||'');
     const beforeCap=meta.cap?cvCapBoundaryForCid(cid):null;
     const previous=meta.cap&&!beforeCap?cvLastStandBeforeCap(cid,meta.cap):null;
-    const messageCv=meta.cap?(beforeCap?beforeCap.messages*CV_PER_MESSAGE:previous?previous.messages*CV_PER_MESSAGE:null):fullMessageCv;
     const replay=window.pbAutoCapForCid?.(cid);
-    // Do not mix the chronological CV estimate with a hypothetical, different saved cap.
-    const modeledUcu=(meta.cap ? Boolean(beforeCap&&replay?.cap===meta.cap) : !replay?.cap)?replay?.cv?.ucu:null;
+    const matchingReplay=Boolean(replay?.cv&&(meta.cap?replay.cap===meta.cap:!replay.cap));
+    const replayCv=matchingReplay?replay.cv:null;
+    const messageCv=meta.cap?(replayCv?.message??(beforeCap?beforeCap.messages*CV_PER_MESSAGE:previous?previous.messages*CV_PER_MESSAGE:null)):fullMessageCv;
+    const modeledUcu=replayCv?.ucu??null;
     const estimatedUcuCv=Number.isFinite(modeledUcu)?modeledUcu:null;
     const estimate=messageCv!==null?character.characterCv+messageCv+(estimatedUcuCv??0):null;
     // Earning status is not evidence that 500 CV was allocated.
     const capMismatch=Boolean(meta.cap && estimate!==null && estimate>500.005);
     const displayEstimate=capMismatch?null:estimate;
     const value=meta.cap
-      ? (displayEstimate===null?'—':(estimatedUcuCv===null?'≥ ':'')+number(displayEstimate))+' / 500'
+      ? (displayEstimate===null?'—':(estimatedUcuCv===null?'≥ ':'≈ ')+number(displayEstimate))+' / 500'
       : estimate===null?'—':(estimatedUcuCv===null?'≥ ':'≈ ')+number(estimate)+' / 500';
     const width=Math.min(100,Math.max(0,(displayEstimate??0)/5));
     const colorClass=meta.cap?'cv-critical':estimate>=480?'cv-critical':estimate>=450?'cv-hot':estimate>=400?'cv-near':'';
     const barLabel=meta.cap
       ? (displayEstimate===null?'CV at cap not determined':'Calculated CV at cap: '+value)
       : 'Estimated progress toward 500 CV';
-    const capCvNote=capMismatch?' · CV split exceeds 500':'';
+    const capCvNote=capMismatch?' · CV split exceeds 500':replayCv?.partial?' · cap-day cutoff unknown':'';
     // The card shows the net ban effect; individual events stay in the ledger.
     const nonzeroCorrections=character.adjustments.filter(entry=>entry.value!==0);
     const netCorrection=nonzeroCorrections.reduce((sum,entry)=>sum+entry.value,0);
@@ -13042,7 +13061,7 @@ function renderCvEstimator(){
       ? ' · '+cvCapReconEsc(cvCapSigned(netCorrection)+' '+correctionLabel) : '';
     const messageLabel=messageCv===null
       ? (meta.cap?'message CV at saved cap not determined':'message CV not determined')
-      : number(messageCv)+(previous?' message CV before cap day':meta.cap?' estimated message CV at cap':' message CV');
+      : number(messageCv)+(replayCv?.partial||!replayCv&&previous?' message CV before cap cutoff':meta.cap?' estimated message CV at cap':' message CV');
     const ucuLabel=estimatedUcuCv===null?'— UCU CV':'≈ '+number(estimatedUcuCv)+' UCU CV';
     const ucuThrough=!meta.cap && estimatedUcuCv!==null && replay?.cv?.through<getLatestEntry()?.date
       ? ' title="UCU CV through '+cvCapReconEsc(replay.cv.through)+'"' : '';
@@ -13800,15 +13819,20 @@ function cvDailyEstimate(date=''){
     const reason=!samePeriod?'different-periods':actualMessages.provisional?'incomplete-messages':
       range?.shortfall>0?'shortfall-even-with-cap':range?'cap-boundary':
       remainder < -1e-7?'shortfall':countedMessages===0&&context.organicCv>0?'unassigned':'';
+    const replay=window.pbCvReplayRow?.(context.target.date);
+    const sameReplay=!reason&&replay?.from===actualMessages.fromDate&&
+      Math.abs(replay.organic-context.organicCv)<1e-7&&Math.abs(replay.message-messageCv)<1e-7;
+    const ucuCv=reason?null:sameReplay?replay.ucu:Math.max(0,remainder);
+    const unassignedCv=Number.isFinite(ucuCv)?Math.max(0,remainder-ucuCv):null;
     return {
-      mode:reason==='cap-boundary'?'cap-range':reason?'unresolved-cap':'exact',reason,range,
+      mode:reason==='cap-boundary'?'cap-range':reason?'unresolved-cap':'exact',reason,range,unassignedCv,
       date:context.target.date,fromDate:actualMessages.fromDate,cvFromDate:context.messageFromDate||context.baseline?.date||'',
       actualDelta:context.actualDelta,adjustments:context.adjustments,
       characterCv:context.characterCv,characterEvents:context.characterEvents,otherAdjustments:context.otherAdjustments,
       organicCv:context.organicCv,rawMessages:countedMessages,remainingCv:remainder,
       uncappedMessages:reason?null:countedMessages,bots:actualMessages.bots,
-      messageCv:reason?null:messageCv,ucuCv:reason?null:Math.max(0,remainder),
-      estimatedUcu:reason?null:Math.max(0,remainder)/CV_PER_UCU,ratio
+      messageCv:reason?null:messageCv,ucuCv,
+      estimatedUcu:ucuCv===null?null:ucuCv/CV_PER_UCU,ratio
     };
   }
 
@@ -14010,7 +14034,7 @@ function cvRenderMonthBreakdown(data){
   for(const date of new Set(range.filter(e=>e.type==='update').map(e=>e.date))){
     const d=cvDailyEstimate(date);
     if(d&&Number.isFinite(d.messageCv)&&Number.isFinite(d.ucuCv)){
-      message+=d.messageCv;ucu+=d.ucuCv;known++;hasEstimate ||= d.mode==='estimated';
+      message+=d.messageCv;ucu+=d.ucuCv;unassigned+=d.unassignedCv||0;known++;hasEstimate ||= d.mode==='estimated';
     }else{
       pending++;
       if(d?.reason==='unassigned')unassigned+=d.remainingCv;
@@ -14187,12 +14211,8 @@ function renderCvDayEstimate(){
     set('#cvDayUcuCv',estimate.ucuCv>0?`≈ ${cvCapSigned(estimate.ucuCv)}`:'0');
     set('#cvDayUcu',`${cvCapNumber(estimate.estimatedUcu)} estimated UCU`);
 
-    const warning='';
-
-    set('#cvDayFormula',estimate.actualDelta<0
-      ? `${cvCapNumber(estimate.messageCv)} + ${cvCapNumber(estimate.ucuCv)} = ${cvCapNumber(estimate.organicCv)} earned cv${adjustmentTerms?` · ${adjustmentTerms}`:''} · ${cvCapSigned(estimate.actualDelta)} net correction${warning}`
-      : `${cvCapNumber(estimate.messageCv)} + ${cvCapNumber(estimate.ucuCv)}${adjustmentTerms?` ${adjustmentTerms}`:''} = ${cvCapSigned(estimate.actualDelta)} cv${warning}`
-    );
+    const unassigned=estimate.unassignedCv>1e-7?' + '+cvObservedSigned(estimate.unassignedCv).replace(/^\+/,'')+' unassigned':'';
+    set('#cvDayFormula',`${cvCapNumber(estimate.messageCv)} + ${cvCapNumber(estimate.ucuCv)}${unassigned}${adjustmentTerms?` ${adjustmentTerms}`:''} = ${cvCapSigned(estimate.actualDelta)} cv`);
     return;
   }
 
