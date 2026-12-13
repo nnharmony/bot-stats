@@ -284,7 +284,7 @@ function liveCvReplaySource(){
   return restored?.mergeDate(date,legacy,backfillPreviousObservedField)||legacy;
  };
  const measured=cvSortedEntriesAsc();
- const annotations=cvSortedEntriesAsc(true).filter(cvMarkedCreationOnly).map(e=>({...e,total:null,creationOnly:true}));
+ const annotations=cvSortedEntriesAsc(true).filter(cvMarkedAdjustmentOnly).map(e=>({...e,total:null,creationOnly:true}));
  return [state.meta,state.daily,dateList,view,[...measured,...annotations]];
 }
 if(typeof module!=='undefined'&&module.exports)module.exports={messageRange,buildReplayInputs,runChronologicalCv,installCvReplay,replayCapOverview,installCharacterCapSuggestions};

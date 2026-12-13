@@ -2,7 +2,7 @@
 <html lang="nl">
 <head>
 <script src="timeline-recovery.js?v=5"></script>
-<script>window.pbEnsureCvReplay=function(){if(document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=9";document.head.appendChild(s);};document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
+<script>window.pbEnsureCvReplay=function(){if(document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=10";document.head.appendChild(s);};document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stats</title>
 <style>
@@ -12549,20 +12549,23 @@ const cvState={
 const cvHistoricalHqFormTotals=new Map([["2025-11-12|XQ5RC",[484,514]],["2025-11-15|XRdDd",[544]],["2025-11-15|XSNEh",[574]],["2025-11-18|XSahn",[604]],["2025-11-18|XS5br",[634]],["2025-11-18|XAFVe",[664]],["2025-11-20|XA5He",[694]],["2025-12-15|XUEfB",[239]],["2025-12-15|XUUmn",[269]],["2025-12-17|XVWHL",[299]],["2025-12-20|XKZNk",[329]],["2025-12-21|XKK4Q",[413]],["2025-12-23|XYqtB",[380]]]);
 const cvCreationTypes=new Set(['hq_new','new','compliant_new']);
 const cvCreationOnlyMarker='[creation only — no profile measurement]';
-function cvMarkedCreationOnly(entry){
-  return cvCreationTypes.has(entry.type)&&String(entry.note||'').split('\n')[0]===cvCreationOnlyMarker;
+const cvStandaloneAdjustmentMarker='[character adjustment only — no profile measurement]';
+function cvMarkedAdjustmentOnly(entry){
+  const marker=String(entry.note||'').split('\n')[0];
+  return (marker===cvCreationOnlyMarker&&cvCreationTypes.has(entry.type)) ||
+    (marker===cvStandaloneAdjustmentMarker&&CV_CHARACTER_ADJUSTMENT_TYPES.has(entry.type));
 }
 function cvVisibleEntryNote(entry){
-  return cvMarkedCreationOnly(entry)?String(entry.note||'').split('\n').slice(1).join('\n'):entry.note;
+  return cvMarkedAdjustmentOnly(entry)?String(entry.note||'').split('\n').slice(1).join('\n'):entry.note;
 }
-function cvCreationOnlyEntry(entry){
-  if(cvMarkedCreationOnly(entry))return true;
+function cvAdjustmentOnlyEntry(entry){
+  if(cvMarkedAdjustmentOnly(entry))return true;
   return (entry.type==='hq_new'||entry.type==='new') &&
     Number(entry.adjustment)===30 &&
     cvHistoricalHqFormTotals.get(entry.date+'|'+entry.botCid)?.includes(Number(entry.total))===true;
 }
 function cvSortedEntriesAsc(includeCreationOnly=false){
-  return cvState.entries.filter(entry=>includeCreationOnly||!cvCreationOnlyEntry(entry)).sort((a,b)=>
+  return cvState.entries.filter(entry=>includeCreationOnly||!cvAdjustmentOnlyEntry(entry)).sort((a,b)=>
     String(a.date||'').localeCompare(String(b.date||'')) ||
     String(a.createdAt||'').localeCompare(String(b.createdAt||''))
   );
@@ -12935,7 +12938,7 @@ function cvCharacterValueForCid(cid,throughDate=''){
   const id=String(cid||'');
   const creationCv=cvCreationBonusForCid(id,throughDate);
   const correctionTypes=new Set(['ban','shadow_ban','hard_ban','hard_ban_extra','unbanned']);
-  const adjustments=cvSortedEntriesAsc().filter(entry=>
+  const adjustments=cvSortedEntriesAsc(true).filter(entry=>
     String(entry.botCid||'')===id &&
     (!throughDate || String(entry.date||'')<=String(throughDate)) &&
     correctionTypes.has(String(entry.type||''))
@@ -13144,7 +13147,7 @@ function cvLedgerActiveRange(){
 function cvLedgerSelectedRows(asc,range){
   let last=null,running=null;
   return asc.map(entry=>{
-    if(cvCreationOnlyEntry(entry)){
+    if(cvAdjustmentOnlyEntry(entry)){
       const creationDelta=Number(entry.adjustment)||0;
       if(running!==null)running+=creationDelta;
       return {entry,delta:null,creationDelta,running};
@@ -13159,7 +13162,7 @@ function cvLedgerCopyText(rows){
   const cell=value=>String(value??'').replace(/[\t\r\n]+/g,' ').trim();
   return [
     ['date','cv','Δ','type','bot','adj.','note'],
-    ...rows.map(({entry,delta})=>[entry.date,cvCreationOnlyEntry(entry)?'':entry.total,delta,cvTypeLabel(entry.type),entry.botCid?cvBotName(entry.botCid):'',entry.adjustment||'',cvVisibleEntryNote(entry)])
+    ...rows.map(({entry,delta})=>[entry.date,cvAdjustmentOnlyEntry(entry)?'':entry.total,delta,cvTypeLabel(entry.type),entry.botCid?cvBotName(entry.botCid):'',entry.adjustment||'',cvVisibleEntryNote(entry)])
   ].map(row=>row.map(cell).join('\t')).join('\n');
 }
 function renderCvLedger(){
@@ -13479,7 +13482,7 @@ function cvDailyUpdateContext(date=''){
   const intervalEntries=entries
     .slice(baselineIndex+1,endpointIndex+1)
     .filter(entry=>entry.type!=='settlement');
-  const adjustmentOnly=cvSortedEntriesAsc(true).filter(entry=>cvMarkedCreationOnly(entry)&&
+  const adjustmentOnly=cvSortedEntriesAsc(true).filter(entry=>cvMarkedAdjustmentOnly(entry)&&
     entry.date>baseline.date&&entry.date<=endpoint.date);
   intervalEntries.push(...adjustmentOnly);
   const adjustments=intervalEntries
@@ -14334,20 +14337,24 @@ async function saveCvEntry(){
   let adjustment=cvState.editingId?Number(document.querySelector('#cvAdjustment').value||0):
     (cvCharacterStatusDelta(type,botCid,date)??Number(document.querySelector('#cvAdjustment').value||0));
   let note=document.querySelector('#cvNote').value.trim();
-  const creationOnly=Boolean(date&&cvCreationTypes.has(type)&&!totalText);
-  if(creationOnly){
+  const adjustmentOnly=Boolean(date&&CV_CHARACTER_ADJUSTMENT_TYPES.has(type)&&!totalText);
+  if(adjustmentOnly){
     if(!botCid){status.textContent='choose a character';status.className='error';return;}
-    const same=cvSortedEntriesAsc(true).find(e=>String(e.id)!==String(cvState.editingId||'')&&e.botCid===botCid&&
-      (type==='compliant_new'?e.type===type:e.type==='hq_new'||e.type==='new')&&Number(e.adjustment)===cvDefaultAdjustment(type));
-    if(same){status.textContent='creation CV already recorded on '+shortGraphDate(same.date);status.className='error';return;}
-    adjustment=cvDefaultAdjustment(type);
+    if(cvCreationTypes.has(type)){
+      const same=cvSortedEntriesAsc(true).find(e=>String(e.id)!==String(cvState.editingId||'')&&e.botCid===botCid&&
+        (type==='compliant_new'?e.type===type:e.type==='hq_new'||e.type==='new')&&Number(e.adjustment)===cvDefaultAdjustment(type));
+      if(same){status.textContent='creation CV already recorded on '+shortGraphDate(same.date);status.className='error';return;}
+      adjustment=cvDefaultAdjustment(type);
+    }else if(!adjustment){
+      status.textContent='no CV change for this character';status.className='error';return;
+    }
     // The existing sync service expects a number. Retain the prior total as
     // storage compatibility only; the marker excludes it from all readings.
     total=Number(cvSortedEntriesAsc().filter(e=>e.date<=date).at(-1)?.total??0);
-    note=cvCreationOnlyMarker+(note?'\n'+note:'');
+    note=(cvCreationTypes.has(type)?cvCreationOnlyMarker:cvStandaloneAdjustmentMarker)+(note?'\n'+note:'');
   }
 
-  if(!date || (!totalText&&!creationOnly) || !Number.isFinite(total)){
+  if(!date || (!totalText&&!adjustmentOnly) || !Number.isFinite(total)){
     status.textContent=date && date!==new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Amsterdam'})
       ? 'enter the measured profile CV for this date' : 'choose date and cv total';
     status.className='error';
@@ -14401,7 +14408,7 @@ function editCvEntry(id){
   cvState.editingId=entry.id;
 
   document.querySelector('#cvDate').value=entry.date || '';
-  document.querySelector('#cvTotal').value=cvCreationOnlyEntry(entry)?'':String(entry.total ?? '');
+  document.querySelector('#cvTotal').value=cvAdjustmentOnlyEntry(entry)?'':String(entry.total ?? '');
   delete document.querySelector('#cvTotal').dataset.cvAutofilled;
   const editableType=
     entry.type==='new'
