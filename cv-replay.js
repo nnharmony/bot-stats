@@ -61,7 +61,7 @@ function buildReplayInputs(meta,daily,historical,getRecord,ledgerEntries,{openin
   grouped.set(e.date,group);
  }
  let prevDate=opening;
- const periods=[...grouped].map(([to,row])=>{const from=prevDate;prevDate=to;return {...row,from,to};});
+ let periods=[...grouped].map(([to,row])=>{const from=prevDate;prevDate=to;return {...row,from,to};});
  if(!periods.length) throw Error('no CV periods after checkpoint');
  for(const entry of ledgerEntries.filter(e=>e.creationOnly&&e.date>opening)){
   const period=periods.find(p=>p.to>=entry.date);
@@ -77,7 +77,17 @@ function buildReplayInputs(meta,daily,historical,getRecord,ledgerEntries,{openin
  if(lower>messageRoom+1e-8)throw Error('checkpoint: message CV exceeds profile CV');
  const quantile=breadth?Math.max(0,Math.min(.5,(messageRoom-lower)/breadth)):0;
  for(const x of baseline)x.point=x.lo+quantile*(x.hi-x.lo);
- return {periods,byCid,baseline,name,eligibleMarks,openingTotal:Number(first.total),capAnchors:{[anchorCid]:anchorDate}};
+ const profileByDate=Object.fromEntries(periods.map(p=>[p.to,p.profileEnd]));
+ // The counters were frozen across these two updates. Retain the source
+ // ledger totals, but use one growth window through the first restart.
+ const j=periods.findIndex(p=>p.from==='2026-08-30'&&p.to==='2026-08-31');
+ if(j>=0&&periods[j+1]?.to==='2026-09-01'&&periods[j+2]?.to==='2026-09-02'){
+  const block=periods.slice(j,j+3), last=block[2];
+  periods=[...periods.slice(0,j),{...last,from:block[0].from,
+   adjustments:block.reduce((t,p)=>t+p.adjustments,0),organic:block.reduce((t,p)=>t+p.organic,0)},
+   ...periods.slice(j+3)];
+ }
+ return {periods,byCid,baseline,name,eligibleMarks,profileByDate,openingTotal:Number(first.total),capAnchors:{[anchorCid]:anchorDate}};
 }
 function runChronologicalCv({ledger, series, baseline, capAnchors={}, reserveAmbiguous=true, point='low'}) {
  const eps=1e-8, scale=400, cap=500, cursors={}, previous={}, accounts={}, report=[];
@@ -117,17 +127,20 @@ function runChronologicalCv({ledger, series, baseline, capAnchors={}, reserveAmb
   const organic=day.organic, capBudget=Math.max(0,organic);
   const modeled=p=>Math.min(p.room,p.amount);
   const modeledTotal=ps.reduce((s,p)=>s+modeled(p),0);
-  const budgetDisputed=modeledTotal>capBudget+eps;
+  const nonCap=ps.filter(p=>!p.capToday).reduce((s,p)=>s+modeled(p),0);
+  const capDemand=modeledTotal-nonCap;
+  const capFactor=capDemand>eps?Math.min(1,Math.max(0,capBudget-nonCap)/capDemand):0;
   for(const p of ps){
    const others=modeledTotal-modeled(p);
    p.remaining=Math.max(0,capBudget-others);
    // Cap date must use message CV only, never UCU.
-   p.msg=p.capToday?Math.min(p.amount,p.room,p.remaining):modeled(p);
+   p.msg=modeled(p)*(p.capToday?capFactor:1);
    // A cap is a hard limit; never artificially hold a character below it.
    // Leave at least one message worth of room if allocating UCU to an open bot.
    p.ucuRoom=p.capToday||p.msg<=0?0:Math.max(0,p.room-p.msg-1/scale);
   }
   const need=ps.reduce((s,p)=>s+p.msg,0), available=Math.max(0,organic-need);
+  const budgetDisputed=need>capBudget+eps||capFactor<1-eps&&capDemand>eps;
   const pool=k=>ps.reduce((s,p)=>s+Math.min(p.ucuRoom,p.msg*k),0);
   let k=0;
   if(!budgetDisputed&&available>eps&&(!reserveAmbiguous||bridged.length===0)){
@@ -151,7 +164,7 @@ function runChronologicalCv({ledger, series, baseline, capAnchors={}, reserveAmb
   }
   for(const [cid,date] of Object.entries(capAnchors))if(date===day.to&&!accounts[cid].cap){const c=accounts[cid];c.pendingCap=date;c.flags++;}
   const msg=allocations.reduce((s,p)=>s+p.msg,0),ucu=allocations.reduce((s,p)=>s+p.ucu,0);
-  report.push({from:day.from,to:day.to,profile:day.profileEnd,organic,adjustments:day.adjustments,observedMinScenario:modeledTotal,accountsAfter:Object.values(accounts).filter(a=>a.first).map(a=>[a.cid,a.creation,a.message,a.ucu,a.cap,a.flags]),potentials:ps,message:msg,ucu,unallocated:organic-msg-ucu,shortfall:Math.max(0,modeledTotal-organic),bridged,openings,allocations});
+  report.push({from:day.from,to:day.to,profile:day.profileEnd,organic,adjustments:day.adjustments,observedMinScenario:modeledTotal,accountsAfter:Object.values(accounts).filter(a=>a.first).map(a=>[a.cid,a.creation,a.message,a.ucu,a.cap,a.flags]),potentials:ps,message:msg,ucu,unallocated:organic-msg-ucu,shortfall:Math.max(0,msg-organic),bridged,openings,allocations});
  }
  return {report,accounts};
 }
@@ -162,6 +175,81 @@ function replayCapOverview(result,names){
   cv:a.first?{message:a.message,ucu:a.ucu,through:result.report.at(-1)?.to}:null,
   state:a.cap?(a.capSource==='anchor'?'checkpoint':'calculated'):(a.pendingCap?'cap date unresolved':a.first?'not reached in replay':'no measurement')
  })).sort((a,b)=>(a.cap||'9999').localeCompare(b.cap||'9999')||a.name.localeCompare(b.name));
+}
+// Build a single character's view from the shared replay. A raw observation
+// without a matching ledger update never allocates UCU or creates a new cap.
+function buildCharacterTimeline(input,result,cid){
+ const own=input.byCid[cid]||[], first=own[0]?.day;
+ if(!first)return [];
+ const opening=result.report[0]?.from;
+ const seed=input.baseline.find(b=>b.cid===cid);
+ const reports=new Map(result.report.map(p=>[p.to,p]));
+ const raw=new Map(own.map(p=>[p.day,p]));
+ const dates=[...new Set([...raw.keys(),...reports.keys(),...(seed&&opening?[opening]:[])])].sort();
+ const rows=[];
+ let point=null, balance=null;
+ for(const date of dates){
+  if(date<first)continue;
+  const observed=raw.get(date), p=reports.get(date), old=point;
+  if(observed)point=observed;
+  const account=p?.accountsAfter.find(a=>a[0]===cid);
+  const allocation=p?.allocations.find(a=>a.cid===cid);
+  const before=balance;
+  if(account)balance={creation:account[1],message:account[2],ucu:account[3],cap:account[4]};
+  else if(date===opening&&seed)balance={creation:seed.creationCv,message:seed.point/400,ucu:0,cap:null};
+  const actualGrowth=observed&&old?{lo:observed.lo-old.hi,hi:observed.hi-old.lo}:null;
+  rows.push({
+   date,observed:observed||null,stand:point,growth:actualGrowth,start:p?.from||null,
+   foundation:date===opening&&!!seed,profile:p?.profile??input.profileByDate?.[date]??(date===opening&&seed?input.openingTotal:null),
+   adjustment:p?.adjustments??null,unassigned:p?.unallocated??null,
+   balance:account||(date===opening&&seed)?balance:null,
+   addedMessage:account&&before?balance.message-before.message:account?allocation?.msg??balance.message:null,
+   addedUcu:account&&before?balance.ucu-before.ucu:account?allocation?.ucu??0:null,
+   counted:account?(allocation?.eligible??(before?0:balance.message*400)):null,
+   status:date<opening?'before CV checkpoint':date===opening&&seed?'CV checkpoint':
+    !account?'message measurement only':balance.cap===date?'cap reached':balance.cap?'already capped':''
+  });
+ }
+ return rows;
+}
+function renderCharacterTimeline(details,rows,document){
+ const fmt=new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2});
+ const n=x=>Number.isFinite(x)?fmt.format(x):'—';
+ const range=r=>r?(r.lo===r.hi?n(r.lo):n(r.lo)+' – '+n(r.hi)):'—';
+ const day=d=>d?d.split('-').reverse().join('-'):'—';
+ const hint=document.createElement('p');
+ hint.className='cv-cap-recon-muted';
+ hint.textContent='First measurement: '+day(rows[0]?.date)+'. * = last known stand. UCU is estimated. Before the CV checkpoint, message CV shows only the amount from the saved messages; no profile CV is filled in.';
+ details.append(hint);
+ if(!rows.length)return;
+ const wrap=document.createElement('div');wrap.className='cv-cap-observed';wrap.style.overflowX='auto';
+ const table=document.createElement('table');
+ table.setAttribute('aria-label','Character CV timeline');
+ const head=table.createTHead().insertRow();
+ for(const label of ['update','messages','growth','counted','HQ','+ message CV','+ UCU CV','message CV','UCU CV','CV total','profile CV','']) {
+  const cell=document.createElement('th');cell.scope='col';cell.textContent=label;head.append(cell);
+ }
+ const tbody=table.createTBody();wrap.append(table);
+ const older=document.createElement('button');older.type='button';older.className='copy-table-button';older.textContent='show older updates';
+ const sorted=[...rows].reverse();
+ let done=0;
+ const append=()=>{
+  for(const p of sorted.slice(done,done+40)){
+   const row=tbody.insertRow();
+   if(p.status==='cap reached')row.dataset.highlight='cap';
+   if(p.start)row.title='Ledger window '+day(p.start)+' → '+day(p.date)+(p.unassigned?' · profile remainder '+n(p.unassigned)+' CV':'');
+   const s=p.balance;
+   [
+    day(p.date),range(p.stand)+(p.stand&&!p.observed?' *':''),range(p.growth),n(p.counted),n(s?.creation),
+    n(p.addedMessage),n(p.addedUcu),
+    s?n(s.message):p.status==='before CV checkpoint'&&p.stand?range({lo:p.stand.lo/400,hi:p.stand.hi/400}):'—',
+    n(s?.ucu),n(s?s.creation+s.message+s.ucu:null),n(p.profile),p.status
+   ].forEach(x=>{row.insertCell().textContent=x;});
+  }
+  done+=40;older.hidden=done>=sorted.length;
+ };
+ older.addEventListener('click',append);
+ details.append(wrap,older);append();
 }
 function installCvReplay(document,source) {
  const parent=document.querySelector('#cvCapReconstructionPanel');
@@ -237,16 +325,29 @@ function installCharacterCapSuggestions(document,getRows){
    const lookup=getRows();if(!lookup)return;
    for(const row of box.querySelectorAll('[data-cv-cap-cid]')){
     const item=lookup.get(row.dataset.cvCapCid), detail=item?.capDetail;
-    const current=row.querySelector('[data-r-cap-inline]'), key=detail?JSON.stringify(detail):'';
-    if(current&&current.dataset.rCapInline===key)continue;
-    current?.remove();if(!detail)continue;
-    const section=document.createElement('details');section.dataset.rCapInline=key;
-    section.className='cv-bot-estimator-detail';
-    const title=document.createElement('summary');title.textContent=(item.capSource==='anchor'?'cap checkpoint · ':'calculated cap · ')+detail.date.split('-').reverse().join('-');
-    const line=document.createElement('div');line.textContent=number.format(Math.round(detail.at))+' messages at cap · '+number.format(Math.round(detail.included))+' counted · '+number.format(Math.round(detail.cut))+' above cap';
-    const bottom=document.createElement('div');bottom.textContent='profile '+number.format(detail.profile)+' CV · character '+number.format(detail.total)+' CV';
-    section.append(title,line,bottom);
-    row.querySelector('.cv-manual-cap-controls')?.before(section);
+    const current=row.querySelector('[data-r-cap-inline]'), key=item?.revision??'';
+    const section=row.querySelector('[data-r-character-timeline]');
+    const oldOpen=section?.open===true;
+    if((detail?current?.dataset.rCapInline===key:!current)&&(item?.getTimeline?section?.dataset.rCharacterTimeline===key:!section))continue;
+    current?.remove();section?.remove();
+    const anchor=row.querySelector('.cv-manual-cap-controls');
+    const insert=node=>anchor?anchor.before(node):row.append(node);
+    if(detail){
+     const capBox=document.createElement('details');capBox.dataset.rCapInline=key;capBox.className='cv-bot-estimator-detail';
+     const title=document.createElement('summary');title.textContent=(item.capSource==='anchor'?'cap checkpoint · ':'calculated cap · ')+detail.date.split('-').reverse().join('-');
+     const line=document.createElement('div');line.textContent=number.format(Math.round(detail.at))+' messages at cap · '+number.format(Math.round(detail.included))+' counted · '+number.format(Math.round(detail.cut))+' above cap';
+     const bottom=document.createElement('div');bottom.textContent='profile '+number.format(detail.profile)+' CV · character '+number.format(detail.total)+' CV';
+     capBox.append(title,line,bottom);insert(capBox);
+    }
+    if(item?.getTimeline){
+     const timeline=document.createElement('details');timeline.dataset.rCharacterTimeline=key;
+     timeline.className='cv-bot-estimator-detail';
+     const title=document.createElement('summary');title.textContent='CV timeline';timeline.append(title);
+     let rendered=false;
+     const show=()=>{if(rendered)return;rendered=true;renderCharacterTimeline(timeline,item.getTimeline(),document);};
+     timeline.addEventListener('toggle',()=>{if(timeline.open)show();});
+     insert(timeline);if(oldOpen){timeline.open=true;show();}
+    }
    }
   },35);
  };
@@ -256,7 +357,7 @@ function installCharacterCapSuggestions(document,getRows){
  refresh();
 }
 function initLiveAutoCaps(){
- let cached=null, refs=[], tried=null;
+ let cached=null, refs=[], tried=null, revision=0;
  const getRows=()=>{
   if(!cvState.loaded||!state.meta.size)return null;
   const stamp=typeof characterTimelineRecovery==='undefined'?0:(characterTimelineRecovery?.dates()?.length||0);
@@ -266,7 +367,8 @@ function initLiveAutoCaps(){
   try{
    const i=buildReplayInputs(...liveCvReplaySource());
    const result=runChronologicalCv({ledger:i.periods,series:i.byCid,baseline:i.baseline,capAnchors:i.capAnchors,point:'mid',reserveAmbiguous:false});
-   cached=new Map(replayCapOverview(result,i.name).map(row=>[row.cid,row]));
+   revision++;
+   cached=new Map(replayCapOverview(result,i.name).map(row=>[row.cid,{...row,revision:String(revision),getTimeline:()=>buildCharacterTimeline(i,result,row.cid)}]));
    refs=next; return cached;
   }catch{tried=next;return cached;}
  };
@@ -287,7 +389,7 @@ function liveCvReplaySource(){
  const annotations=cvSortedEntriesAsc(true).filter(cvMarkedAdjustmentOnly).map(e=>({...e,total:null,creationOnly:true}));
  return [state.meta,state.daily,dateList,view,[...measured,...annotations]];
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={messageRange,buildReplayInputs,runChronologicalCv,installCvReplay,replayCapOverview,installCharacterCapSuggestions};
+if(typeof module!=='undefined'&&module.exports)module.exports={messageRange,buildReplayInputs,runChronologicalCv,installCvReplay,replayCapOverview,installCharacterCapSuggestions,buildCharacterTimeline,renderCharacterTimeline};
 else if(typeof document!=='undefined'){
  const ready=()=>{
   initLiveAutoCaps();
@@ -309,3 +411,4 @@ else if(typeof document!=='undefined'){
 }
 
 })();
+
