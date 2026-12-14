@@ -2283,6 +2283,13 @@ h1{
 .cv-cap-at-glance b{color:#f3e5ee;font-size:16px}.cv-cap-at-glance small{color:#c6a9bc;font-size:11px}
 .cv-cap-timeline-note{color:#e6cfde;margin:6px 0}.cv-char-timeline-scroll{max-height:24rem;overflow:auto;overscroll-behavior:contain}
 .cv-char-timeline-scroll table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.cv-char-timeline-scroll .cv-cap-timeline-caption{caption-side:top;text-align:left;width:100%;box-sizing:border-box;padding:4px 6px 6px}
+.cv-cap-timeline-caption .cv-cap-actions{display:flex;align-items:center;gap:6px;min-width:0}
+.cv-cap-timeline-caption .cv-cap-actions label{margin-right:auto}
+.cv-cap-timeline-caption .cv-cap-actions button{min-height:32px;min-width:44px}
+.cv-cap-timeline-caption .cv-cap-actions button:disabled{opacity:.5}
+.cv-cap-timeline-caption [data-cv-cap-status]:empty,.cv-cap-timeline-caption [data-cv-timeline-note]:empty{display:none}
+@media(max-width:680px){.cv-char-timeline-scroll .cv-cap-timeline-caption{display:block}}
 .cv-char-timeline-scroll :is(th,td){padding:6px 5px;text-align:right}.cv-char-timeline-scroll th:first-child{text-align:left}
 .cv-char-timeline-scroll thead th{position:sticky;top:0;background:#271e2c;color:#eddde7;z-index:1}
 .cv-char-timeline-scroll tr.is-cap{background:rgba(222,141,196,.13)}
@@ -13470,17 +13477,28 @@ function renderCvEstimator(){
         <div class="cv-cap-track" role="img" aria-label="${barLabel}" title="${barLabel}">
           <div class="cv-cap-bar" style="width:${width}%;--cv-gradient-size:${width>0?10000/width:100}%"></div>
         </div>
-        ${account?.rows.length?'<details class="cv-bot-estimator-detail" data-cv-timeline="'+cvCapReconEsc(cid)+'"><summary>CV timeline</summary><div data-cv-timeline-content></div></details>':''}
-        <div class="cv-manual-cap-controls">
-          <label><input type="checkbox" data-cv-cap-toggle ${meta.cap?'checked':''}> capped</label>
-          <button type="button" data-cv-cap-edit ${meta.cap?'':'hidden'}>date</button>
-          <div class="cv-manual-cap-editor" hidden>
-            <input type="date" data-cv-cap-date aria-label="Cap date for ${cvCapReconEsc(meta.name)}" value="${cvCapReconEsc(meta.cap||cvManualCapDefaultDate())}">
-            <button type="button" data-cv-cap-save>save</button>
-            <button type="button" data-cv-cap-cancel>cancel</button>
-          </div>
-          <span data-cv-cap-status aria-live="polite"></span>
-        </div>
+        <details class="cv-bot-estimator-detail" data-cv-timeline="${cvCapReconEsc(cid)}">
+          <summary>CV timeline</summary>
+          <div class="cv-char-timeline-scroll"><table>
+            <caption class="cv-cap-timeline-caption">
+              <div class="cv-manual-cap-controls">
+                <div class="cv-cap-actions">
+                  <label><input type="checkbox" data-cv-cap-toggle ${meta.cap?'checked':''}> capped</label>
+                  <button type="button" data-cv-cap-edit aria-expanded="false">edit</button>
+                  <button type="button" data-cv-cap-save disabled>save</button>
+                </div>
+                <div class="cv-manual-cap-editor" hidden>
+                  <input type="date" data-cv-cap-date aria-label="Cap date for ${cvCapReconEsc(meta.name)}" value="${cvCapReconEsc(meta.cap||cvManualCapDefaultDate())}">
+                  <button type="button" data-cv-cap-cancel>cancel</button>
+                </div>
+                <span data-cv-cap-status aria-live="polite"></span>
+              </div>
+              <div data-cv-timeline-note></div>
+            </caption>
+            <thead><tr><th>date</th><th>total messages</th><th>eligible messages</th><th>message CV</th><th>UCU reserved</th><th>character CV</th><th>profile CV</th></tr></thead>
+            <tbody data-cv-timeline-content></tbody>
+          </table></div>
+        </details>
       </div>`;
   }).join('');
 }
@@ -13494,7 +13512,9 @@ function cvInstallTimelineView(){
     if(!cid||!el.open)return;
     const root=el.querySelector('[data-cv-timeline-content]');
     const account=cvTimelineModel?.accounts[cid];
-    if(!root||!account)return;
+    if(!root||root.dataset.ready)return;
+    if(!account?.rows.length){root.innerHTML='<tr><th colspan="7">No CV timeline entries yet</th></tr>';return;}
+    root.dataset.ready='1';
     const fmt4=new Intl.NumberFormat('nl-NL',{maximumFractionDigits:4});
     const number=x=>Number.isFinite(x)?fmt4.format(x):'—';
     const cap=account.capDetail;
@@ -13503,11 +13523,11 @@ function cvInstallTimelineView(){
       (account.ucuReservation.missing>.005?' · '+number(account.ucuReservation.missing)+' CV unfilled':''):'')+'</p>':'';
     const detail=r=>Math.abs(r.reassigned||0)>=.01?'<small> ('+(r.reassigned>0?'+':'')+number(r.reassigned)+' reassigned)</small>':'';
     const field=(label,value)=>'<td data-label="'+label+'">'+value+'</td>';
-    root.innerHTML=details+'<div class="cv-char-timeline-scroll"><table><thead><tr><th>date</th><th>total messages</th><th>eligible messages</th><th>message CV</th><th>UCU reserved</th><th>character CV</th><th>profile CV</th></tr></thead><tbody>'+
-      account.rows.map(r=>'<tr'+(r.cap?' class="is-cap"':'')+'><th scope="row">'+cvCapReconEsc(r.date)+(r.cap?' · cap':r.baseline?' · baseline':r.creation?' · new':'')+'</th>'+
+    el.querySelector('[data-cv-timeline-note]').innerHTML=details;
+    root.innerHTML=account.rows.map(r=>'<tr'+(r.cap?' class="is-cap"':'')+'><th scope="row">'+cvCapReconEsc(r.date)+(r.cap?' · cap':r.baseline?' · baseline':r.creation?' · new':'')+'</th>'+
         field('Total messages',number(r.observed))+field('Eligible messages',number(r.eligible))+field('Message CV',number(r.message))+
         field('UCU reserved',r.reservationCv>0?number(r.reservationCv):'—')+field('Character CV',number(r.total))+field('Profile CV',number(cvTimelineModel?.byDate.get(r.date)?.profileEnd))+
-        '</tr>').join('')+'</tbody></table></div>';
+        '</tr>').join('');
   },true);
 }
 function cvManualCapDefaultDate(){
@@ -13570,17 +13590,32 @@ async function cvSetCapOverride(cid,enabled,enteredDate){
 function cvInitManualCaps(){
   const box=document.getElementById('cvBotEstimatorRows');if(!box || box.dataset.manualCapsReady)return;
   box.dataset.manualCapsReady='1';
+  const setEditor=(row,open)=>{
+    const toggle=row.querySelector('[data-cv-cap-toggle]'),date=row.querySelector('[data-cv-cap-date]');
+    row.querySelector('.cv-manual-cap-editor').hidden=!open;
+    row.querySelector('[data-cv-cap-edit]').setAttribute('aria-expanded',String(open));
+    date.disabled=!toggle.checked;
+    row.querySelector('[data-cv-cap-save]').disabled=!open||
+      (toggle.checked===toggle.defaultChecked&&(!toggle.checked||date.value===date.defaultValue));
+  };
   box.addEventListener('change',event=>{
-    if(!event.target.matches('[data-cv-cap-toggle]'))return;
-    const row=event.target.closest('[data-cv-cap-cid]');
-    row.querySelector('.cv-manual-cap-editor').hidden=false;
-    row.querySelector('[data-cv-cap-date]').disabled=!event.target.checked;
+    if(!event.target.matches('[data-cv-cap-toggle],[data-cv-cap-date]'))return;
+    setEditor(event.target.closest('[data-cv-cap-cid]'),true);
   });
   box.addEventListener('click',async event=>{
     const row=event.target.closest('[data-cv-cap-cid]');if(!row)return;
-    if(event.target.closest('[data-cv-cap-cancel]')){renderCvEstimator();return;}
-    if(event.target.closest('[data-cv-cap-edit]')){row.querySelector('.cv-manual-cap-editor').hidden=false;return;}
-    const button=event.target.closest('[data-cv-cap-save]');if(!button || box.dataset.savingCap)return;
+    if(event.target.closest('[data-cv-cap-cancel]')){
+      const toggle=row.querySelector('[data-cv-cap-toggle]'),date=row.querySelector('[data-cv-cap-date]');
+      toggle.checked=toggle.defaultChecked;date.value=date.defaultValue;
+      setEditor(row,false);return;
+    }
+    if(event.target.closest('[data-cv-cap-edit]')){
+      setEditor(row,true);
+      if(row.querySelector('[data-cv-cap-toggle]').checked)row.querySelector('[data-cv-cap-date]').focus();
+      else row.querySelector('[data-cv-cap-toggle]').focus();
+      return;
+    }
+    const button=event.target.closest('[data-cv-cap-save]');if(!button||button.disabled||box.dataset.savingCap)return;
     const cid=row.dataset.cvCapCid,enabled=row.querySelector('[data-cv-cap-toggle]').checked,date=row.querySelector('[data-cv-cap-date]').value;
     const status=row.querySelector('[data-cv-cap-status]');
     status.textContent='saving…';box.dataset.savingCap='1';
@@ -13599,6 +13634,10 @@ function cvInitManualCaps(){
     }finally{
       delete box.dataset.savingCap;
       box.querySelectorAll('input,button').forEach(el=>{el.disabled=false;});
+      for(const el of box.querySelectorAll('[data-cv-cap-cid]')){
+        setEditor(el,!el.querySelector('.cv-manual-cap-editor').hidden);
+        if(el.dataset.cvCapCid===cid)el.querySelector('[data-cv-timeline]').open=true;
+      }
     }
   });
 }
