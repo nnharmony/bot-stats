@@ -8600,8 +8600,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
           <label for="cvCapReconDate">cv update date</label>
           <select id="cvCapReconDate" aria-label="select historical cv date"></select>
         </div>
-        <p class="cv-caps-explainer">Compares recorded CV with message CV for the selected update. Shows bots that could earn CV on that update, including bots that capped that day.</p>
-        <div class="cv-cap-recon-mini" id="cvCapReconstructionShort">cv + messages</div>
+        <h3 class="cv-cap-recon-heading" id="cvCapReconstructionShort">creator value across all</h3>
         <div id="cvCapReconResult" aria-live="polite">select a cv update to inspect cap estimates.</div>
       </div>
     </div>
@@ -14244,11 +14243,11 @@ function renderCvCapReconstruction(){
   const old=select.value;
   select.innerHTML=dates.map(date=>`<option value="${cvCapReconEsc(date)}">${shortGraphDate(date)}</option>`).join('');
   select.value=dates.includes(old)?old:(dates[0]||'');
+  const heading=document.querySelector('#cvCapReconstructionShort');
+  if(heading)heading.textContent='creator value across all'+(select.value?' • update '+select.value.split('-').reverse().join('/'):'');
   if(!dates.length){box.textContent='Add a cv update first.';return;}
   const book=cvTimelineModel?.byDate.get(select.value);
   if(book){
-    const status=document.querySelector('#cvCapReconstructionShort');
-    if(status)status.textContent=book.unsupported||book.unassigned<-1e-7?'CV difference unresolved':'calculated from ledger';
     const f=cvObservedSigned,n=x=>Number.isFinite(x)?fmt.format(x):'—';
     const net=book.profileEnd-book.profileStart;
     const short=book.unassigned<-1e-7||book.unsupported;
@@ -14256,13 +14255,15 @@ function renderCvCapReconstruction(){
     const residual=book.unsupported?book.shortfall:book.unassigned;
     const rows=[...book.alloc].filter(([,r])=>!r.postCap&&(r.raw>0||r.cap)).sort((a,b)=>(b[1].raw||0)-(a[1].raw||0));
     const head='<div class="cv-cap-recon-score">'+[
-      ['measured profile CV',n(book.profileEnd)],['net change',f(net)],['ledger adjustments',f(book.adjustments)],
-      ['growth CV',f(book.organic)], [short?'observed message CV':'message CV',short?f(book.rawCv):messageCv], [short?'CV awaiting allocation':'to UCU pool',short?f(Math.max(0,book.organic)):ucuCv]
+      ['profile total',n(book.profileEnd)],['new update',f(net)],['new value',f(book.organic)],
+      ['adjustments',f(book.adjustments)],['message value',messageCv],['ucu value',ucuCv]
     ].map(([label,v])=>'<div><small>'+label+'</small><strong>'+v+'</strong></div>').join('')+'</div>';
     const adjustments=book.events.length?'<p class="cv-cap-recon-muted">'+book.events.map(e=>cvCapReconEsc(window.pbEffectiveCvLedger.TYPES[e.type]?.[0]||e.type)+' '+f(e.amount)+(e.cid?' · '+cvCapReconEsc(cvBotName(e.cid)):e.name?' · '+cvCapReconEsc(e.name):'')).join(' / ')+'</p>':'';
     const candidates=short&&book.capEvidence?.length
       ? '<p class="cv-cap-recon-muted">Possible caps: '+book.capEvidence.map(cid=>cvCapReconEsc(cvBotName(cid))).join(', ')+'</p>' : '';
-    const gap=Math.abs(residual)>1e-7?'<p class="cv-cap-recon-muted">'+(book.unsupported||residual<0?'CV shortfall: ':'unassigned CV: ')+f(Math.abs(residual)).replace(/^\+/,'')+'</p>':'';
+    const gap=Math.abs(residual)>1e-7||short?'<p class="cv-cap-recon-muted">'+
+      (short?'observed message CV: '+f(book.rawCv)+' · ':'')+
+      (book.unsupported||residual<0?'CV shortfall: ':'unassigned CV: ')+f(Math.abs(residual)).replace(/^\+/,'')+'</p>':'';
     const table='<div class="cv-cap-observed"><small>'+shortGraphDate(book.from)+' → '+shortGraphDate(book.to)+'</small>'+
       (rows.length?'<table><thead><tr><th>bot</th><th>message growth</th><th>counted</th><th>messages at cap</th></tr></thead><tbody>'+
         rows.map(([cid,row])=>{const cap=cvTimelineModel.accounts[cid]?.capDetail;return '<tr><th scope="row">'+cvCapReconEsc(cvBotName(cid))+'</th><td>'+n(row.raw)+'</td><td>'+n(short&&!row.postCap?null:row.eligible)+'</td><td>'+n(row.cap?cap?.at:null)+'</td></tr>'}).join('')+'</tbody></table>':'')+'</div>';
@@ -14274,14 +14275,10 @@ function renderCvCapReconstruction(){
   const interval=cvUncappedMessagesForDate(select.value);
   const observed=cvCapObservedTable(interval);
   const r=cvCapReconstruct(select.value);
-  const status=document.querySelector('#cvCapReconstructionShort');
   if(r.state!=='ready'){
     box.innerHTML=`<p class="cv-cap-recon-muted">${r.state==='no-snapshot'?'The matching message snapshot is not available yet.':r.state==='interval-mismatch'?'The cv comparison spans a different period from the daily message snapshot; reconstruct this cap only after matching the same date interval.':'A previous cv update is needed for comparison.'}</p>`+observed;
-    if(status) status.textContent='awaiting data';
     return;
   }
-  if(status) status.textContent=r.needsBoundary?'difference unresolved':r.reconciled?(r.excluded?`${fmt.format(r.excluded)} messages to reconcile`:'no additional exclusion'):
-    r.minExcluded?`≥ ${fmt.format(r.minExcluded)} to check`:'no cap excess';
   const n=v=>fmt.format(Math.round(v));
   const gap=r.messageCv-r.organic;
   const main=`<div class="cv-cap-recon-score">
@@ -14871,7 +14868,7 @@ function renderCvDayEstimate(){
     set('#cvDayMessageCv',cvCapSigned(estimate.messageCv));
     set('#cvDayMessages',`${fmt.format(estimate.uncappedMessages)} eligible messages`);
     set('#cvDayUcuCv',estimate.ucuCv>0?`≈ ${cvCapSigned(estimate.ucuCv)}`:'0');
-    set('#cvDayUcu',estimate.timelineBook?'to shared pool':`${cvCapNumber(estimate.estimatedUcu)} estimated UCU`);
+    set('#cvDayUcu',estimate.timelineBook?'across all':`${cvCapNumber(estimate.estimatedUcu)} UCU across all`);
 
     const unassigned=estimate.unassignedCv>1e-7?' + '+cvObservedSigned(estimate.unassignedCv).replace(/^\+/,'')+' unassigned':'';
     set('#cvDayFormula',`${cvCapNumber(estimate.messageCv)} + ${cvCapNumber(estimate.ucuCv)}${unassigned}${adjustmentTerms?` ${adjustmentTerms}`:''} = ${cvCapSigned(estimate.actualDelta)} cv`);
@@ -23374,6 +23371,7 @@ body.dashboard-shell #cvPanel .cv-cap-recon-mini{font-weight:500;color:#be9fb7;f
 body.dashboard-shell #cvPanel .cv-cap-recon-body{padding:14px 15px 16px;border-top:1px solid #544458}
 body.dashboard-shell #cvPanel .cv-cap-recon-toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;color:#c6b0c3;font-size:11px}
 body.dashboard-shell #cvPanel #cvCapReconDate{width:auto;min-width:125px;max-width:60%;background:#32283a;border:1px solid #735c78;color:#eadbeb;border-radius:11px;padding:9px;font-size:12px}
+body.dashboard-shell #cvPanel .cv-cap-recon-heading{font-size:clamp(11px,3.8vw,15px);line-height:1.35;margin:10px 0;color:#ead8e7}
 body.dashboard-shell #cvPanel .cv-cap-recon-score{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 body.dashboard-shell #cvPanel .cv-cap-recon-score>div{background:#1d1927;border:1px solid #51425d;border-radius:12px;padding:9px 7px;min-width:0}
 body.dashboard-shell #cvPanel .cv-cap-recon-score small{display:block;color:#c4abc4;font-size:10px;min-height:29px;line-height:1.35}
