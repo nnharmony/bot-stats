@@ -92,45 +92,21 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
   const eps=1e-7, per=1/400, max=500;
   const ids=Object.keys(series), accounts={}, cursor={}, last={}, history=[], byDate=new Map();
   const base=new Map(baseline.map(x=>[x.cid,x])), first=ledger[0]?.from;
-  const value=c=>c.creation+c.message+c.ucu;
-  const grow=c=>c.message+c.ucu;
+  const value=c=>c.creation+c.message;
   for(const cid of ids){
     const inputs=series[cid], seed=base.get(cid);
     let i=0;
     while(i<inputs.length&&inputs[i].day<=first)i++;
     const obs=inputs[i-1]||null;
     cursor[cid]=i;last[cid]=obs;
-    accounts[cid]={cid,creation:seed?.creationCv??0,message:seed?(seed.point??seed.lo)*per:0,ucu:0,cap:null,first:obs?.day??null,rows:[]};
+    accounts[cid]={cid,creation:seed?.creationCv??0,message:seed?(seed.point??seed.lo)*per:0,ucu:0,cap:null,first:obs?(inputs[0]?.day??obs.day):null,rows:[]};
     if(obs&&seed)accounts[cid].rows.push({date:first,observed:obs.lo,eligible:null,message:accounts[cid].message,ucu:0,creation:seed.creationCv,baseline:true});
   }
-  function funding(target, date, samePeriod=false){
-    // Only earlier periods when this character earned messages. Donors have
-    // both earned in that same period and not closed their own cap yet.
-    const all=[];
-    for(const period of history){
-      if(period.to>=date)break;
-      const own=period.alloc.get(target.cid);
-      if(!own||!(own.eligible>0))continue;
-      for(const [cid,row] of period.alloc){
-        if(cid===target.cid||(!samePeriod&&accounts[cid].cap)||row.postCap||row.cap||!(row.ucu>eps))continue;
-        all.push({own,row,account:accounts[cid],available:row.ucu});
-      }
-    }
-    return all;
-  }
-  function subtractOldUcu(p, amount, available){
-    if(!(amount>eps)||!(available>eps))return 0;
-    const move=Math.min(amount,available);let moved=0;
-    for(const donor of p.funds){
-      const take=Math.min(donor.row.ucu,move*donor.available/available);
-      donor.row.ucu-=take; donor.row.reassigned=(donor.row.reassigned||0)-take;
-      donor.own.ucu+=take; donor.own.reassigned=(donor.own.reassigned||0)+take;
-      donor.account.ucu-=take; p.c.ucu+=take;moved+=take;
-    }
-    return moved;
-  }
+  let totalEarned=0;
   for(const day of ledger){
+    totalEarned+=Math.max(0,day.organic);
     const candidates=[], alloc=new Map();
+    let matchingSnapshot=false;
     let inferredCreation=0;
     for(const cid of ids){
       const c=accounts[cid],prev=last[cid], data=series[cid], manual=capRules[cid];
@@ -142,8 +118,8 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
         if(!declaredDate||obs.day<=declaredDate)safe=obs;
       }
       last[cid]=obs;
-      const newly=!c.first&&obs;
-      if(newly)c.first=obs.day;
+      matchingSnapshot ||= obs?.day===day.to;
+      if(!c.first&&obs)c.first=data[0].day;
       const hq=creationEvents[cid];
       // The NEW marker sets one opening amount. A linked ledger HQ entry
       // already belongs to adjustments and must not be charged twice.
@@ -156,6 +132,7 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
         }
       }
       if(!c.first)continue;
+      if(c.earnedBefore==null)c.earnedBefore=base.has(cid)?-Infinity:totalEarned-Math.max(0,day.organic);
       const row={date:day.to,observed:obs?.lo??null,eligible:0,message:0,ucu:0,creation:opening,postCap:!!c.cap};
       c.rows.push(row);alloc.set(cid,row);
       const anchor=!!declaredDate&&day.from<declaredDate&&declaredDate<=day.to;
@@ -164,81 +141,55 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
       row.raw=raw;
       if(c.cap)continue;
       const explicitDate=anchor?declaredDate:'';
-      const maximum=Math.max(0,max-value(c)), baseMessages=Math.min(raw,Math.floor((maximum+eps)/per));
+      
       if(prev&&obs!==prev&&prev.day<day.from&&raw>0)row.bridged=true;
-      const exact=prev?.day===day.from&&obs?.day===day.to&&prev.lo===prev.hi&&obs.lo===obs.hi;
-      if(raw||anchor)candidates.push({cid,c,row,start,end,raw,maximum,baseMessages,at:baseMessages,anchor,explicitDate,manual,detected,exact,close:anchor||(!declaredDate&&!manual&&raw*per>=maximum-eps&&raw>0)});
+      const exact=obs?.day===day.to&&obs.lo===obs.hi&&
+        ((prev?.day===day.from&&prev.lo===prev.hi)||(!prev&&hq?.date===day.to));
+      if(raw||anchor)candidates.push({cid,c,row,start,end,raw,lo:prev?.day===day.from||(!prev&&hq?.date===day.to)?Math.max(0,end-(prev?.hi??0)):0,hi:Math.max(0,(anchor?safe?.hi:obs?.hi??start)-start),sameWindow:!!obs&&obs.day===day.to&&(prev?.day===day.from||(!prev&&hq?.date===day.to)),at:raw,anchor,explicitDate,manual,detected,exact,close:anchor});
     }
     const organic=day.organic-inferredCreation, budget=Math.max(0,organic);
     const rawCv=candidates.reduce((n,p)=>n+p.raw*per,0);
-    const minCv=candidates.reduce((n,p)=>n+p.at*per,0);
-    let needed=Math.max(0,minCv-budget);
-    const funded=p=>{p.funds=funding(p.c,day.to,p.anchor&&!!(p.detected||p.manual));return p.funds.reduce((n,x)=>n+x.available,0)};
-    // Use the budget only for observed excess, with historical UCU funding
-    // required for an inferred early cap. A tie is left visible, not assigned.
-    if(needed>eps){
-      const optional=[];
-      for(const p of candidates){
-        if((p.manual||p.detected||p.row.bridged)&&!p.anchor||p.at*per+eps<needed)continue;
-        const after=p.at*per-needed;
-        const shortage=Math.max(0,p.maximum-after);
-        if(p.anchor||funded(p)+eps>=shortage)optional.push(p);
+    const dayCertain=Date.parse(day.to)-Date.parse(day.from)===86400000&&
+      !day.unresolvedAdjustments&&!inferredCreation;
+    const dayExact=dayCertain&&candidates.every(p=>p.exact);
+    const lower=candidates.reduce((n,p)=>n+p.lo*per,0);
+    const upper=candidates.reduce((n,p)=>n+p.hi*per,0);
+    const needed=rawCv-budget;
+    const anchors=candidates.filter(p=>p.anchor);
+    const possible=lower>budget+eps&&dayCertain&&organic>0?
+      candidates.filter(p=>!p.manual&&!p.anchor&&!capAnchors[p.cid]&&!p.detected&&p.sameWindow&&lower-p.hi*per<=budget+eps&&totalEarned-p.c.earnedBefore+p.c.creation>=max-eps):[];
+    const chosen=anchors.length===1&&needed>eps&&anchors[0].raw*per+eps>=needed
+      ? anchors[0] : !anchors.length&&possible.length===1 ? possible[0] : null;
+    if(chosen){
+      chosen.at=Math.max(0,chosen.raw-Math.ceil((needed-eps)/per));chosen.close=true;
+      if(!dayExact){
+        const lo=chosen.start+Math.max(0,Math.floor((budget-upper+chosen.hi*per+eps)/per));
+        const hi=(chosen.end-chosen.lo)+Math.max(0,Math.floor((budget-lower+chosen.lo*per+eps)/per));
+        chosen.cutoffRange={lo,hi};
       }
-      const declared=optional.filter(p=>p.anchor);
-      const possible=declared.length?declared:optional;
-      if(possible.length===1){const p=possible[0];p.at=Math.max(0,p.at-Math.ceil((needed-eps)/per));p.close=true;}
     }
     const demand=candidates.reduce((n,p)=>n+p.at*per,0);
-    const unsupported=!!day.unresolvedAdjustments||organic<0||demand>budget+0.5+eps;
-    // Infer only from complete, consecutive, exact observations. An existing
-    // anchor, adjustment or cutoff is not evidence for a new cap.
-    const short=demand-organic;
-    const precise=short>eps&&organic>=0&&!day.adjustments&&!day.unresolvedAdjustments&&
-      !inferredCreation&&!day.events?.length&&Date.parse(day.to)-Date.parse(day.from)===86400000&&
-      candidates.every(p=>p.exact&&!p.anchor&&!p.close&&p.at===p.raw);
-    const capEvidence=precise?candidates.filter(p=>!p.manual&&!capAnchors[p.cid]&&!p.detected&&p.raw*per+eps>=short)
-      .map(p=>p.cid):[];
+    const unsupported=!!day.unresolvedAdjustments||organic<0||demand>budget+eps;
+    const capEvidence=!anchors.length&&!chosen?possible.map(p=>p.cid):[];
     if(!unsupported){
       for(const p of candidates){
         const {c,row}=p;
         row.eligible=p.at; row.message=p.at*per; c.message+=row.message;
       }
       for(const p of candidates.filter(x=>x.close)){
-        const available=funded(p);
-        const borrowed=subtractOldUcu(p,Math.max(0,max-value(p.c)),available);
-        if(p.anchor||value(p.c)>=max-per-eps){
-          p.c.cap=p.explicitDate||day.to;
-          p.c.capSource=p.manual?'manual':p.detected&&p.anchor?'repeated-gap':p.anchor?'checkpoint':'reconciled';
-          p.c.capDetail={date:p.c.cap,from:day.from,start:p.start,end:p.end,included:p.at,cut:p.raw-p.at,at:p.start+p.at,msg:p.row.message,ucu:0,borrowed,evidence:p.detected?.confirm||null,total:value(p.c),gap:Math.max(0,max-value(p.c))};
-          p.row.cap=true;p.row.borrowed=borrowed;
-        }
-      }
-      let pool=Math.max(0,budget-demand);
-      let active=candidates.filter(p=>!p.c.cap&&!p.close&&p.at>0);
-      while(pool>eps&&active.length){
-        const weight=active.reduce((a,p)=>a+p.at,0);
-        const before=pool;let next=[];
-        for(const p of active){
-          const room=Math.max(0,max-value(p.c)-per);
-          const take=Math.min(room,before*p.at/weight);
-          p.row.ucu+=take;p.c.ucu+=take;pool-=take;
-          if(room-take>eps)next.push(p);
-        }
-        if(before-pool<eps)break;active=next;
+        p.c.cap=p.explicitDate||day.to;
+        p.c.capSource=p.manual?'manual':p.detected&&p.anchor?'repeated-gap':p.anchor?'checkpoint':'reconciled';
+        p.c.capDetail={date:p.c.cap,from:day.from,start:p.start,end:p.end,included:p.at,cut:p.raw-p.at,at:p.cutoffRange?null:p.start+p.at,cutoffRange:p.cutoffRange,msg:p.row.message,ucu:0,evidence:p.detected?.confirm||null,total:value(p.c),gap:Math.max(0,max-value(p.c))};
+        p.row.cap=true;
       }
     }else{
       // Do not attribute more CV than actually arrived, or erase the profile
       // update. Preserve the observed contribution and the unresolved gap.
       for(const p of candidates){p.row.message=null;p.row.eligible=null;if(p.anchor){p.c.cap=p.explicitDate;p.c.capSource=p.manual?'manual':'checkpoint';p.row.cap=true;}}
     }
-    // A lifetime observation beyond the message-only ceiling proves a later
-    // earning limit in this model, NOT the exact cap-day cutoff or assigned CV.
-    for(const p of candidates)if(!p.manual&&!p.c.cap&&p.end*per>=max-eps){
-      p.c.cap=day.to;p.c.capSource='limit';p.row.cap=true;
-    }
     const m=[...alloc.values()].reduce((n,r)=>n+(r.message||0),0);
     const u=[...alloc.values()].reduce((n,r)=>n+r.ucu,0);
-    const period={...day,organic,inferredCreation,rawCv,message:m,ucu:u,unassigned:organic-m-u,shortfall:Math.max(0,demand-organic),alloc,unsupported,capEvidence};
+    const period={...day,organic,inferredCreation,rawCv,message:m,ucu:u,unassigned:organic-m-u,shortfall:Math.max(0,demand-organic),alloc,unsupported,capEvidence,matchingSnapshot,lower,upper,dayExact};
     history.push(period);byDate.set(day.to,period);
   }
   for(const c of Object.values(accounts)){
@@ -251,26 +202,24 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
         total:c.total,gap:Math.max(0,max-c.total)};
     }
   }
-  // Old rows were amended in place; update the totals shown for all periods.
-  for(const p of history){
-    p.ucu=[...p.alloc.values()].reduce((n,r)=>n+r.ucu,0);
-    p.unassigned=p.organic-p.message-p.ucu;
-  }
   return {accounts,history,byDate};
 }
 function pbBuildCvTimeline(input){
   const detected=Object.create(null), attempted=new Set();
   let model=pbReplayCvLedger(input);
   // A repeated exact surplus can identify one character even when its
-  // credited CV is below 500. Validate that scenario by replaying the complete
-  // timeline with the cutoff, and transfer only UCU that exists.
+  // credited CV is below 500. Check the deduction against both exact updates.
   for(let pass=0;pass<8;pass++){
     let accepted=false;
     for(const [i,early] of model.history.entries()){
       if(!early.capEvidence.length)continue;
-      for(const later of model.history.slice(i+1,i+4)){
-        if(Date.parse(later.to)-Date.parse(early.to)>3*86400000)break;
-        const intersection=early.capEvidence.filter(cid=>later.capEvidence.includes(cid)&&!detected[cid]);
+      let common=early.capEvidence.filter(cid=>!detected[cid]);
+      for(const later of model.history.slice(i+1,i+6)){
+        if(Date.parse(later.to)-Date.parse(early.to)>5*86400000)break;
+        if(!later.capEvidence.length)continue;
+        const intersection=common.filter(cid=>later.capEvidence.includes(cid));
+        if(!intersection.length)continue;
+        common=intersection;
         if(intersection.length!==1)continue;
         const cid=intersection[0], key=cid+'|'+early.to+'|'+later.to;
         if(attempted.has(key))continue;
@@ -312,7 +261,7 @@ function pbBookSharedUcu(model){
       reservations.push(booking);
     }
     const cv=period.organic-period.message;
-    const deposit=!period.unsupported&&cv>eps?cv:0;
+    const deposit=period.matchingSnapshot&&!period.unsupported&&cv>eps?cv:0;
     deposited+=deposit;
     if(deposit>eps)lots.push({date:period.to,initial:deposit,free:deposit});
     // A transfer within the pool is not an earned CV increase or decrease.
@@ -13208,34 +13157,7 @@ function cvRefreshNativeCaps(){
   // Ren's established checkpoint is not a legacy saved cap tag.
   // Never invent a cutoff for the missing day.
   cvNativeCapRows=new Map(state.meta.has('YVLJv')?[['YVLJv',{cap:'2026-03-30'}]]:[]);
-  const cvDates=new Set(cvSortedEntriesAsc().filter(e=>e.type==='update'&&e.date).map(e=>e.date));
-  const days=[...new Set([...cvDates,...cvHistoricalMessageDays.keys()])].sort();
-  let calibration=null;
-  for(const date of days){
-    // Give the daily ledger first claim on the actual cutoff. The messages-only
-    // ceiling is an upper bound on when growth stopped earning, not a cutoff.
-    if(cvDates.has(date)){
-      const row=cvCapReconstruct(date,()=>calibration??=cvCalibration().points);
-      const bot=row?.suggested;
-      if(row?.reconciled&&row.allocationKnown&&!row.provisional&&bot&&!cvSmallDisplayDifference(row.organic,row.messageCv)&&
-         !cvManualCapOverride(bot.cid)&&!cvNativeCapRows.has(String(bot.cid))){
-        const at=bot.capAtMessages;
-        if(Number.isSafeInteger(at)&&at>=bot.start&&at<=bot.end&&
-           cvCharacterValueForCid(bot.cid,date).characterCv+at*CV_PER_MESSAGE<=500+1e-7){
-          cvNativeCapRows.set(String(bot.cid),{cap:date,capDetail:{at,eligible:bot.beforeCap,excluded:bot.excluded}});
-          calibration=null;
-        }
-      }
-    }
-    for(const bot of cvHistoricalMessageDays.get(date)?.snapshot?.bots||[]){
-      const cid=String(bot.cid);
-      // Rounded K/M observations are stored as the low end of the range.
-      if(bot.stale||bot.messagesCarried||bot.messagesInferred||bot.messages*CV_PER_MESSAGE<500-1e-7||
-         !Number.isFinite(bot.messages)||cvNativeCapRows.has(cid)||!cvEligibleCharacter(cid)||cvManualCapOverride(cid))continue;
-      cvNativeCapRows.set(cid,{cap:date,source:'limit',capDetail:{observed:bot.messages}});
-      calibration=null;
-    }
-  }
+  // The approximate Update view is not a source of automatic caps.
   cvNativeCapRefs=refs;
 }
 function cvCappedDate(cid){return cvCapResolution(cid).date;}
@@ -13528,12 +13450,14 @@ function renderCvEstimator(){
     const ucuLabel=pooled?(booking?number(booking.amount)+' UCU CV reserved'+
       (booking.missing>.005?' · '+number(booking.missing)+' CV unfilled':''):'') :
       estimatedUcuCv===null?'— UCU CV':'≈ '+number(estimatedUcuCv)+' UCU CV';
-    const cutoff=account?.capDetail?.at??beforeCap?.messages;
+    const cutRange=account?.capDetail?.cutoffRange;
+    const cutoff=account?.capDetail?.at??(!account?.capDetail?beforeCap?.messages:null);
     const capAge=meta.cap?cvAgeAtCap(cid,meta.cap):'';
     const ageLabel=capAge?' · '+cvCapReconEsc(capAge):'';
     const atGlance=!meta.cap?'':Number.isSafeInteger(cutoff)
       ? '<div class="cv-cap-at-glance"><b>'+fmt.format(cutoff)+'</b> messages at cap <small>· '+cvCapReconEsc(shortGraphDate(meta.cap))+ageLabel+'</small></div>'
-      : '<div class="cv-cap-at-glance">Messages at cap: — <small>· capped by '+cvCapReconEsc(shortGraphDate(meta.cap))+ageLabel+'</small></div>';
+      : cutRange?'<div class="cv-cap-at-glance"><b>'+fmt.format(cutRange.lo)+'–'+fmt.format(cutRange.hi)+'</b> messages at cap <small>· '+cvCapReconEsc(shortGraphDate(meta.cap))+ageLabel+'</small></div>'
+      : '<div class="cv-cap-at-glance">Cap recorded <small>· '+cvCapReconEsc(shortGraphDate(meta.cap))+ageLabel+'</small></div>';
     return `
       <div class="cv-bot-estimator-row ${colorClass}" data-cv-cap-cid="${cvCapReconEsc(cid)}">
         <div class="cv-bot-estimator-top">
@@ -14158,7 +14082,11 @@ function cvUncappedMessagesForDate(date,targetEntry=null){
 
 /* Message-priority cap accounting uses the recorded CV and matching snapshots.
    It does not create or modify Events or estimate a UCU share above the cap. */
-function cvCapReconstruct(date='', getCalibration=()=>cvCalibration().points){
+function excludedWithinGrowth(raw,organic,count){
+  const gap=raw-organic/CV_PER_MESSAGE;
+  return organic>=0&&gap>1e-7&&count>=gap-1e-7;
+}
+function cvCapReconstruct(date=''){
   const context=cvDailyUpdateContext(date);
   if(!context || !Number.isFinite(context.organicCv))return {state:'no-cv',date};
   const interval=cvUncappedMessagesForDate(context.target.date,context.target);
@@ -14168,8 +14096,6 @@ function cvCapReconstruct(date='', getCalibration=()=>cvCalibration().points){
     return {state:'interval-mismatch',date:context.target.date,fromDate:interval.fromDate,cvFromDate:messageFromDate};
   }
   const raw=interval.uncappedMessages,organic=context.organicCv,messageCv=raw*CV_PER_MESSAGE;
-  const historical=(messageCv>organic && organic>=0?getCalibration():[])?.filter(point=>point.to<interval.date)||[];
-  const ratioBefore=historical.length?historical.reduce((n,p)=>n+p.messageGrowth,0)/historical.reduce((n,p)=>n+p.estimatedUcu,0):null;
   const fromMap=new Map((cvExactDailyEntry(interval.fromDate)?.snapshot?.bots||[]).map(b=>[String(b.cid),b]));
   const afterMap=new Map((cvExactDailyEntry(interval.date)?.snapshot?.bots||[]).map(b=>[String(b.cid),b]));
   let candidates=[];
@@ -14180,12 +14106,9 @@ function cvCapReconstruct(date='', getCalibration=()=>cvCalibration().points){
     const start=cvComparableStartMessages(cid,fromMap.get(cid),interval.fromDate,interval.date);
     if(start===null)continue;
     const count=Math.max(0,after.messages-start),manuallyDated=capDate===interval.date;
-    const baseCv=cvCharacterValueForCid(cid,interval.date).characterCv+after.messages*CV_PER_MESSAGE;
-    const certainAtLeast=baseCv>=500;
-    const possibleWithUcu=Number.isFinite(ratioBefore)&&ratioBefore>0&&baseCv+after.messages*CV_PER_UCU/ratioBefore>=500;
-    if(!count || (!manuallyDated && !certainAtLeast && !possibleWithUcu))continue;
+    if(!count||!excludedWithinGrowth(raw,organic,count))continue;
     candidates.push({cid,name:state.meta.get(cid)?.name||cid,count,start,end:after.messages,
-      manuallyDated,certainAtLeast,possibleWithUcu,startCv:null,endCv:null,theoreticalExcess:0,capAtMessages:null,excluded:null});
+      manuallyDated,startCv:null,endCv:null,theoreticalExcess:0,capAtMessages:null,excluded:null});
   }
   // User rule: messages fill the recorded organic CV first. When they exceed
   // that value, UCU contributes zero and only the excess messages are excluded.
@@ -14193,7 +14116,7 @@ function cvCapReconstruct(date='', getCalibration=()=>cvCalibration().points){
   const excess=organic>=0?Math.max(0,raw-organic/CV_PER_MESSAGE):0;
   const excluded=Math.abs(excess-Math.round(excess))<1e-7?Math.round(excess):excess;
   if(excluded>0 && candidates.some(bot=>bot.manuallyDated))candidates=candidates.filter(bot=>bot.manuallyDated);
-  const proven=candidates.filter(bot=>bot.manuallyDated||bot.certainAtLeast);
+  const proven=!interval.provisional&&candidates.length===1?candidates:[];
   const available=proven.reduce((sum,bot)=>sum+bot.count,0);
   const wholeMessages=Number.isInteger(excluded);
   const reconciled=organic>=0 && wholeMessages && (excluded===0 || available>=excluded);
@@ -14214,8 +14137,8 @@ function cvCapReconstruct(date='', getCalibration=()=>cvCalibration().points){
       suggested={...bot,beforeCap,fraction:bot.count>0?beforeCap/bot.count:null};
     }
   }
-  const reason=reconciled?(excluded?'This scenario assigns the full gap to messages and assumes no UCU CV for this update.':'No extra correction. Earlier caps are already excluded.'):
-    organic<0?'Negative CV is a correction.':!wholeMessages?'CV difference does not match a whole-message boundary.':candidates.some(bot=>!bot.manuallyDated&&!bot.certainAtLeast)?'Possible cap with historical UCU; confirm the character before assigning a boundary.':'Check cap bot and matching update dates.';
+  const reason=reconciled?(excluded?'Recorded CV sets the message cutoff.':'Earlier caps are already excluded.'):
+    organic<0?'Negative CV is a correction.':interval.provisional?'Waiting for matching message counts.':'The CV gap does not identify a single character.';
   return {state:'ready',date:interval.date,fromDate:interval.fromDate,organic,raw,messageCv,ratio:null,provisional:interval.provisional,
     minExcluded:Math.ceil(excluded),bestExcluded:excluded,excluded,reconciled,needsBoundary,
     remaining,recalculatedMessageCv,remainingUcuCv,estimatedUcu,candidates,suggested,allocationKnown,reason};
@@ -14268,14 +14191,16 @@ function renderCvCapReconstruction(){
     const rows=[...book.alloc].filter(([,r])=>r.raw>0||r.cap).sort((a,b)=>(b[1].raw||0)-(a[1].raw||0));
     const head='<div class="cv-cap-recon-score">'+[
       ['measured profile CV',n(book.profileEnd)],['net change',f(net)],['ledger adjustments',f(book.adjustments)],
-      ['growth CV',f(book.organic)],['message CV',messageCv],['to UCU pool',ucuCv]
+      ['growth CV',f(book.organic)], [short?'observed message CV':'message CV',short?f(book.rawCv):messageCv], [short?'CV awaiting allocation':'to UCU pool',short?f(Math.max(0,book.organic)):ucuCv]
     ].map(([label,v])=>'<div><small>'+label+'</small><strong>'+v+'</strong></div>').join('')+'</div>';
     const adjustments=book.events.length?'<p class="cv-cap-recon-muted">'+book.events.map(e=>cvCapReconEsc(window.pbEffectiveCvLedger.TYPES[e.type]?.[0]||e.type)+' '+f(e.amount)+(e.cid?' · '+cvCapReconEsc(cvBotName(e.cid)):e.name?' · '+cvCapReconEsc(e.name):'')).join(' / ')+'</p>':'';
+    const candidates=short&&book.capEvidence?.length
+      ? '<p class="cv-cap-recon-muted">Possible caps: '+book.capEvidence.map(cid=>cvCapReconEsc(cvBotName(cid))).join(', ')+'</p>' : '';
     const gap=Math.abs(residual)>1e-7?'<p class="cv-cap-recon-muted">'+(book.unsupported||residual<0?'CV shortfall: ':'unassigned CV: ')+f(Math.abs(residual)).replace(/^\+/,'')+'</p>':'';
     const table='<div class="cv-cap-observed"><small>'+shortGraphDate(book.from)+' → '+shortGraphDate(book.to)+'</small>'+
       (rows.length?'<table><thead><tr><th>bot</th><th>message growth</th><th>counted</th><th>messages at cap</th></tr></thead><tbody>'+
-        rows.map(([cid,row])=>{const cap=cvTimelineModel.accounts[cid]?.capDetail;return '<tr><th scope="row">'+cvCapReconEsc(cvBotName(cid))+'</th><td>'+n(row.raw)+'</td><td>'+n(short&&!row.postCap?null:row.eligible)+'</td><td>'+n(row.cap?cap?.at:null)+'</td></tr>'}).join('')+'</tbody></table>':'')+'</div>';
-    box.innerHTML=head+adjustments+gap+table;
+        rows.map(([cid,row])=>{const cap=cvTimelineModel.accounts[cid]?.capDetail;return '<tr><th scope="row">'+cvCapReconEsc(cvBotName(cid))+'</th><td>'+n(row.raw)+'</td><td>'+n(short&&!row.postCap?null:row.eligible)+'</td><td>'+(row.cap&&cap?.cutoffRange?n(cap.cutoffRange.lo)+'–'+n(cap.cutoffRange.hi):n(row.cap?cap?.at:null))+'</td></tr>'}).join('')+'</tbody></table>':'')+'</div>';
+    box.innerHTML=head+adjustments+gap+candidates+table;
     return;
   }
   const interval=cvUncappedMessagesForDate(select.value);
@@ -14306,7 +14231,7 @@ function renderCvCapReconstruction(){
   </p>`:'';
   const candidates=r.candidates.length?`<div class="cv-cap-recon-candidates">
     <small>cap records</small>
-    ${r.candidates.map(c=>`<div><span>${cvCapReconEsc(c.name)}</span><span>${Number.isFinite(c.capAtMessages)?`${n(c.excluded)} excluded`:c.possibleWithUcu&&!c.certainAtLeast&&!c.manuallyDated?'possible · estimated ucu':'cap messages needed'}</span></div>`).join('')}
+    ${r.candidates.map(c=>`<div><span>${cvCapReconEsc(c.name)}</span><span>${Number.isFinite(c.capAtMessages)?`${n(c.excluded)} excluded`:'cap messages needed'}</span></div>`).join('')}
   </div>`:'';
   const explanation=r.needsBoundary?'CV difference unresolved. The observed message counts are unchanged.':r.reason;
   const why=explanation?'<p class="cv-cap-recon-muted">'+cvCapReconEsc(explanation)+'</p>':'';
