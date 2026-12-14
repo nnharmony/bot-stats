@@ -14117,6 +14117,27 @@ function renderCvCapReconstruction(){
   select.innerHTML=dates.map(date=>`<option value="${cvCapReconEsc(date)}">${shortGraphDate(date)}</option>`).join('');
   select.value=dates.includes(old)?old:(dates[0]||'');
   if(!dates.length){box.textContent='Add a cv update first.';return;}
+  const book=cvTimelineModel?.byDate.get(select.value);
+  if(book){
+    const status=document.querySelector('#cvCapReconstructionShort');
+    if(status)status.textContent=book.unsupported?'CV difference unresolved':'calculated from ledger';
+    const f=cvObservedSigned,n=x=>Number.isFinite(x)?fmt.format(x):'—';
+    const net=book.profileEnd-book.profileStart;
+    const messageCv=book.unsupported?'—':f(book.message), ucuCv=book.unsupported?'—':f(book.ucu);
+    const residual=book.unsupported?book.shortfall:book.unassigned;
+    const rows=[...book.alloc].filter(([,r])=>r.raw>0||r.cap).sort((a,b)=>(b[1].raw||0)-(a[1].raw||0));
+    const head='<div class="cv-cap-recon-score">'+[
+      ['measured profile CV',n(book.profileEnd)],['net change',f(net)],['ledger adjustments',f(book.adjustments)],
+      ['growth CV',f(book.organic)],['message CV',messageCv],['UCU CV',ucuCv]
+    ].map(([label,v])=>'<div><small>'+label+'</small><strong>'+v+'</strong></div>').join('')+'</div>';
+    const adjustments=book.events.length?'<p class="cv-cap-recon-muted">'+book.events.map(e=>cvCapReconEsc(window.pbEffectiveCvLedger.TYPES[e.type]?.[0]||e.type)+' '+f(e.amount)+(e.cid?' · '+cvCapReconEsc(cvBotName(e.cid)):e.name?' · '+cvCapReconEsc(e.name):'')).join(' / ')+'</p>':'';
+    const gap=Math.abs(residual)>1e-7?'<p class="cv-cap-recon-muted">'+(book.unsupported||residual<0?'CV shortfall: ':'unassigned CV: ')+n(Math.abs(residual))+'</p>':'';
+    const table='<div class="cv-cap-observed"><small>'+shortGraphDate(book.from)+' → '+shortGraphDate(book.to)+'</small>'+
+      (rows.length?'<table><thead><tr><th>bot</th><th>message growth</th><th>counted</th><th>messages at cap</th></tr></thead><tbody>'+
+        rows.map(([cid,row])=>{const cap=cvTimelineModel.accounts[cid]?.capDetail;return '<tr><th scope="row">'+cvCapReconEsc(cvBotName(cid))+'</th><td>'+n(row.raw)+'</td><td>'+n(row.eligible)+'</td><td>'+n(row.cap?cap?.at:null)+'</td></tr>'}).join('')+'</tbody></table>':'')+'</div>';
+    box.innerHTML=head+adjustments+gap+table;
+    return;
+  }
   const interval=cvUncappedMessagesForDate(select.value);
   const observed=cvCapObservedTable(interval);
   const r=cvCapReconstruct(select.value);
