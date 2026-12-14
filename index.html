@@ -103,7 +103,7 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
     accounts[cid]={cid,creation:seed?.creationCv??0,message:seed?(seed.point??seed.lo)*per:0,ucu:0,cap:null,first:obs?.day??null,rows:[]};
     if(obs&&seed)accounts[cid].rows.push({date:first,observed:obs.lo,eligible:null,message:accounts[cid].message,ucu:0,creation:seed.creationCv,baseline:true});
   }
-  function funding(target, date){
+  function funding(target, date, samePeriod=false){
     // Only earlier periods when this character earned messages. Donors have
     // both earned in that same period and not closed their own cap yet.
     const all=[];
@@ -112,7 +112,7 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
       const own=period.alloc.get(target.cid);
       if(!own||!(own.eligible>0))continue;
       for(const [cid,row] of period.alloc){
-        if(cid===target.cid||accounts[cid].cap||!(row.ucu>eps))continue;
+        if(cid===target.cid||(!samePeriod&&accounts[cid].cap)||row.postCap||row.cap||!(row.ucu>eps))continue;
         all.push({own,row,account:accounts[cid],available:row.ucu});
       }
     }
@@ -163,23 +163,23 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
       const raw=Math.max(0,end-start);
       row.raw=raw;
       if(c.cap)continue;
-      const explicitDate=declaredDate;
+      const explicitDate=anchor?declaredDate:'';
       const maximum=Math.max(0,max-value(c)), baseMessages=Math.min(raw,Math.floor((maximum+eps)/per));
       if(prev&&obs!==prev&&prev.day<day.from&&raw>0)row.bridged=true;
       const exact=prev?.day===day.from&&obs?.day===day.to&&prev.lo===prev.hi&&obs.lo===obs.hi;
-      if(raw||anchor)candidates.push({cid,c,row,start,end,raw,maximum,baseMessages,at:baseMessages,anchor,explicitDate,manual,detected,exact,close:anchor||(!manual&&raw*per>=maximum-eps&&raw>0)});
+      if(raw||anchor)candidates.push({cid,c,row,start,end,raw,maximum,baseMessages,at:baseMessages,anchor,explicitDate,manual,detected,exact,close:anchor||(!declaredDate&&!manual&&raw*per>=maximum-eps&&raw>0)});
     }
     const organic=day.organic-inferredCreation, budget=Math.max(0,organic);
     const rawCv=candidates.reduce((n,p)=>n+p.raw*per,0);
     const minCv=candidates.reduce((n,p)=>n+p.at*per,0);
     let needed=Math.max(0,minCv-budget);
-    const funded=p=>{p.funds=funding(p.c,day.to);return p.funds.reduce((n,x)=>n+x.available,0)};
+    const funded=p=>{p.funds=funding(p.c,day.to,p.anchor&&!!(p.detected||p.manual));return p.funds.reduce((n,x)=>n+x.available,0)};
     // Use the budget only for observed excess, with historical UCU funding
     // required for an inferred early cap. A tie is left visible, not assigned.
     if(needed>eps){
       const optional=[];
       for(const p of candidates){
-        if((p.manual||p.row.bridged)&&!p.anchor||p.at*per+eps<needed)continue;
+        if((p.manual||p.detected||p.row.bridged)&&!p.anchor||p.at*per+eps<needed)continue;
         const after=p.at*per-needed;
         const shortage=Math.max(0,p.maximum-after);
         if(p.anchor||funded(p)+eps>=shortage)optional.push(p);
@@ -208,7 +208,7 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
         const borrowed=subtractOldUcu(p,Math.max(0,max-value(p.c)),available);
         if(p.anchor||value(p.c)>=max-per-eps){
           p.c.cap=p.explicitDate||day.to;
-          p.c.capSource=p.manual?'manual':p.detected?'repeated-gap':p.anchor?'checkpoint':'reconciled';
+          p.c.capSource=p.manual?'manual':p.detected&&p.anchor?'repeated-gap':p.anchor?'checkpoint':'reconciled';
           p.c.capDetail={date:p.c.cap,from:day.from,start:p.start,end:p.end,included:p.at,cut:p.raw-p.at,at:p.start+p.at,msg:p.row.message,ucu:0,borrowed,evidence:p.detected?.confirm||null,total:value(p.c),gap:Math.max(0,max-value(p.c))};
           p.row.cap=true;p.row.borrowed=borrowed;
         }
@@ -245,6 +245,11 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
     let m=0,u=0,creation=0;
     for(const row of c.rows){m+=row.message||0;u+=row.ucu;creation+=row.creation;row.total=creation+m+u;}
     c.total=value(c);
+    if(c.capDetail){
+      const amountAtDecision=c.capDetail.total;
+      c.capDetail={...c.capDetail,adjustedAfterCap:Math.max(0,amountAtDecision-c.total),
+        total:c.total,gap:Math.max(0,max-c.total)};
+    }
   }
   // Old rows were amended in place; update the totals shown for all periods.
   for(const p of history){
@@ -13422,7 +13427,8 @@ function renderCvEstimator(){
     const barLabel=meta.cap
       ? (limitOnly?'Capped; CV split not reconciled':displayEstimate===null?'CV at cap not determined':'Calculated CV at cap: '+value)
       : 'Estimated progress toward 500 CV';
-    const capCvNote=unresolvedCap?' · cap not reconciled':capMismatch?' · CV split exceeds 500':'';
+    const capCvNote=unresolvedCap?' · cap not reconciled':capMismatch?' · CV split exceeds 500':
+      account?.capDetail?.adjustedAfterCap>.01?' · earlier UCU reallocated':'';
     // The card shows the net ban effect; individual events stay in the ledger.
     const nonzeroCorrections=character.adjustments.filter(entry=>entry.value!==0);
     const netCorrection=nonzeroCorrections.reduce((sum,entry)=>sum+entry.value,0);
@@ -13480,7 +13486,8 @@ function cvInstallTimelineView(){
     const fmt4=new Intl.NumberFormat('nl-NL',{maximumFractionDigits:4});
     const number=x=>Number.isFinite(x)?fmt4.format(x):'—';
     const cap=account.capDetail;
-    const details=cap?'<p class="cv-cap-timeline-note">Cap day: '+number(cap.included)+' messages counted · '+number(cap.cut)+' after cap'+(cap.borrowed>=.01?' · '+number(cap.borrowed)+' earlier UCU CV reassigned':'')+(cap.evidence?' · '+number(cap.total)+' / 500 CV assigned':'')+'</p>':'';
+    const details=cap?'<p class="cv-cap-timeline-note">Cap day: '+number(cap.included)+' messages counted · '+number(cap.cut)+' after cap'+(cap.borrowed>=.01?' · '+number(cap.borrowed)+' earlier UCU CV reassigned':'')+(cap.evidence?' · rechecked '+shortGraphDate(cap.evidence):'')+
+      (cap.evidence||cap.adjustedAfterCap>.01?' · '+number(cap.total)+' / 500 CV assigned':'')+'</p>':'';
     const detail=r=>Math.abs(r.reassigned||0)>=.01?'<small> ('+(r.reassigned>0?'+':'')+number(r.reassigned)+' reassigned)</small>':'';
     const field=(label,value)=>'<td data-label="'+label+'">'+value+'</td>';
     root.innerHTML=details+'<div class="cv-char-timeline-scroll"><table><thead><tr><th>date</th><th>total messages</th><th>eligible messages</th><th>message CV</th><th>UCU CV</th><th>character CV</th><th>profile CV</th></tr></thead><tbody>'+
