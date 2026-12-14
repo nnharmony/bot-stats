@@ -174,7 +174,7 @@ function pbBuildCvTimeline({ledger, series, baseline=[], capAnchors={}, capRules
     const funded=p=>{p.funds=funding(p.c,day.to);return p.funds.reduce((n,x)=>n+x.available,0)};
     // Use the budget only for observed excess, with historical UCU funding
     // required for an inferred early cap. A tie is left visible, not assigned.
-    if(needed>0.5-eps||candidates.some(p=>p.anchor)&&needed>=per-eps){
+    if(needed>eps){
       const optional=[];
       for(const p of candidates){
         if((p.manual||p.row.bridged)&&!p.anchor||p.at*per+eps<needed)continue;
@@ -13394,9 +13394,11 @@ function renderCvEstimator(){
       : number(messageCv)+(previous?' message CV before cap day':meta.cap?' estimated message CV at cap':unresolvedCap?' message CV before cap check':' message CV');
     const ucuLabel=estimatedUcuCv===null?'— UCU CV':'≈ '+number(estimatedUcuCv)+' UCU CV';
     const cutoff=account?.capDetail?.at??beforeCap?.messages;
+    const capAge=meta.cap?cvAgeAtCap(cid,meta.cap):'';
+    const ageLabel=capAge?' · '+cvCapReconEsc(capAge):'';
     const atGlance=!meta.cap?'':Number.isSafeInteger(cutoff)
-      ? '<div class="cv-cap-at-glance"><b>'+fmt.format(cutoff)+'</b> messages at cap <small>· '+cvCapReconEsc(shortGraphDate(meta.cap))+'</small></div>'
-      : '<div class="cv-cap-at-glance">Messages at cap: — <small>· capped by '+cvCapReconEsc(shortGraphDate(meta.cap))+'</small></div>';
+      ? '<div class="cv-cap-at-glance"><b>'+fmt.format(cutoff)+'</b> messages at cap <small>· '+cvCapReconEsc(shortGraphDate(meta.cap))+ageLabel+'</small></div>'
+      : '<div class="cv-cap-at-glance">Messages at cap: — <small>· capped by '+cvCapReconEsc(shortGraphDate(meta.cap))+ageLabel+'</small></div>';
     return `
       <div class="cv-bot-estimator-row ${colorClass}" data-cv-cap-cid="${cvCapReconEsc(cid)}">
         <div class="cv-bot-estimator-top">
@@ -14120,10 +14122,11 @@ function renderCvCapReconstruction(){
   const book=cvTimelineModel?.byDate.get(select.value);
   if(book){
     const status=document.querySelector('#cvCapReconstructionShort');
-    if(status)status.textContent=book.unsupported?'CV difference unresolved':'calculated from ledger';
+    if(status)status.textContent=book.unsupported||book.unassigned<-1e-7?'CV difference unresolved':'calculated from ledger';
     const f=cvObservedSigned,n=x=>Number.isFinite(x)?fmt.format(x):'—';
     const net=book.profileEnd-book.profileStart;
-    const messageCv=book.unsupported?'—':f(book.message), ucuCv=book.unsupported?'—':f(book.ucu);
+    const short=book.unassigned<-1e-7||book.unsupported;
+    const messageCv=short?'—':f(book.message), ucuCv=short?'—':f(book.ucu);
     const residual=book.unsupported?book.shortfall:book.unassigned;
     const rows=[...book.alloc].filter(([,r])=>r.raw>0||r.cap).sort((a,b)=>(b[1].raw||0)-(a[1].raw||0));
     const head='<div class="cv-cap-recon-score">'+[
@@ -14131,10 +14134,10 @@ function renderCvCapReconstruction(){
       ['growth CV',f(book.organic)],['message CV',messageCv],['UCU CV',ucuCv]
     ].map(([label,v])=>'<div><small>'+label+'</small><strong>'+v+'</strong></div>').join('')+'</div>';
     const adjustments=book.events.length?'<p class="cv-cap-recon-muted">'+book.events.map(e=>cvCapReconEsc(window.pbEffectiveCvLedger.TYPES[e.type]?.[0]||e.type)+' '+f(e.amount)+(e.cid?' · '+cvCapReconEsc(cvBotName(e.cid)):e.name?' · '+cvCapReconEsc(e.name):'')).join(' / ')+'</p>':'';
-    const gap=Math.abs(residual)>1e-7?'<p class="cv-cap-recon-muted">'+(book.unsupported||residual<0?'CV shortfall: ':'unassigned CV: ')+n(Math.abs(residual))+'</p>':'';
+    const gap=Math.abs(residual)>1e-7?'<p class="cv-cap-recon-muted">'+(book.unsupported||residual<0?'CV shortfall: ':'unassigned CV: ')+f(Math.abs(residual)).replace(/^\+/,'')+'</p>':'';
     const table='<div class="cv-cap-observed"><small>'+shortGraphDate(book.from)+' → '+shortGraphDate(book.to)+'</small>'+
       (rows.length?'<table><thead><tr><th>bot</th><th>message growth</th><th>counted</th><th>messages at cap</th></tr></thead><tbody>'+
-        rows.map(([cid,row])=>{const cap=cvTimelineModel.accounts[cid]?.capDetail;return '<tr><th scope="row">'+cvCapReconEsc(cvBotName(cid))+'</th><td>'+n(row.raw)+'</td><td>'+n(row.eligible)+'</td><td>'+n(row.cap?cap?.at:null)+'</td></tr>'}).join('')+'</tbody></table>':'')+'</div>';
+        rows.map(([cid,row])=>{const cap=cvTimelineModel.accounts[cid]?.capDetail;return '<tr><th scope="row">'+cvCapReconEsc(cvBotName(cid))+'</th><td>'+n(row.raw)+'</td><td>'+n(short&&!row.postCap?null:row.eligible)+'</td><td>'+n(row.cap?cap?.at:null)+'</td></tr>'}).join('')+'</tbody></table>':'')+'</div>';
     box.innerHTML=head+adjustments+gap+table;
     return;
   }
@@ -14147,8 +14150,7 @@ function renderCvCapReconstruction(){
     if(status) status.textContent='awaiting data';
     return;
   }
-  const smallDifference=!r.reconciled && cvSmallDisplayDifference(r.organic,r.messageCv);
-  if(status) status.textContent=smallDifference?'within rounding range':r.needsBoundary?'difference unresolved':r.reconciled?(r.excluded?`${fmt.format(r.excluded)} messages to reconcile`:'no additional exclusion'):
+  if(status) status.textContent=r.needsBoundary?'difference unresolved':r.reconciled?(r.excluded?`${fmt.format(r.excluded)} messages to reconcile`:'no additional exclusion'):
     r.minExcluded?`≥ ${fmt.format(r.minExcluded)} to check`:'no cap excess';
   const n=v=>fmt.format(Math.round(v));
   const gap=r.messageCv-r.organic;
@@ -14169,11 +14171,7 @@ function renderCvCapReconstruction(){
     <small>cap records</small>
     ${r.candidates.map(c=>`<div><span>${cvCapReconEsc(c.name)}</span><span>${Number.isFinite(c.capAtMessages)?`${n(c.excluded)} excluded`:c.possibleWithUcu&&!c.certainAtLeast&&!c.manuallyDated?'possible · estimated ucu':'cap messages needed'}</span></div>`).join('')}
   </div>`:'';
-  const explanation=smallDifference
-    ? 'This could be rounding. The difference does not identify a cap.'
-    : r.needsBoundary
-      ? 'CV difference unresolved. The observed message counts are unchanged.'
-      : r.reason;
+  const explanation=r.needsBoundary?'CV difference unresolved. The observed message counts are unchanged.':r.reason;
   const why=explanation?'<p class="cv-cap-recon-muted">'+cvCapReconEsc(explanation)+'</p>':'';
   box.innerHTML=main+observed+result+info+candidates+why;
 }
@@ -14432,12 +14430,21 @@ function cvRenderCharacterEvents(estimate){
     cvUpgradeRow(node,name+' · '+cvTypeLabel(event.type),cvPresent(event.adjustment,true)+' cv');
   }
 }
+function cvAgeAtCap(cid,date){
+  const creation=backfillEffectiveCreationDate(cid);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(creation||'')||!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return '';
+  const days=(Date.parse(date+'T00:00:00Z')-Date.parse(creation+'T00:00:00Z'))/86400000;
+  return Number.isInteger(days)&&days>=0?fmt.format(days)+(days===1?' day old':' days old'):'';
+}
 function cvRenderReached(){
   const node=document.getElementById('cvReachedRows');if(!node)return;
-  const rows=[...state.meta].map(([cid,meta])=>({name:meta?.name||cid,...cvCapResolution(cid)}))
+  const rows=[...state.meta].map(([cid,meta])=>({cid,name:meta?.name||cid,...cvCapResolution(cid)}))
     .filter(x=>x.date).sort((a,b)=>b.date.localeCompare(a.date)||a.name.localeCompare(b.name));
   cvSetText('cvReachedCount',String(rows.length));node.replaceChildren();
-  for(const row of rows)cvUpgradeRow(node,row.name,(row.source==='limit'?'by ':'')+row.date);
+  for(const row of rows){
+    const age=cvAgeAtCap(row.cid,row.date),limit=row.source==='limit';
+    cvUpgradeRow(node,row.name,(limit?'by ':'')+row.date+(age?' · '+age:''));
+  }
   if(!rows.length)cvUpgradeRow(node,'no characters marked capped','—');
 }
 function cvRenderMonthBreakdown(data){
@@ -14687,8 +14694,10 @@ function renderCvDayEstimate(){
 
   if(estimate.mode==='unresolved-cap'){
     const observedCv=Number.isFinite(estimate.rawMessages)?estimate.rawMessages*CV_PER_MESSAGE:null;
-    const smallDifference=estimate.reason==='shortfall'&&cvSmallDisplayDifference(estimate.organicCv,observedCv);
-    set('#cvDayDate',estimate.reason==='shortfall'&&smallDifference?'within rounding range':'cv check');
+    const excessCv=Number.isFinite(observedCv)?Math.max(0,observedCv-estimate.organicCv):0;
+    const excessMessages=Math.ceil(excessCv/CV_PER_MESSAGE-1e-8);
+    const short=estimate.reason==='shortfall'&&excessMessages>0;
+    set('#cvDayDate',short?'cap check':'cv check');
     set('#cvDayMessageCv',cvObservedSigned(observedCv));
     set('#cvDayMessages',Number.isFinite(estimate.rawMessages)?`${fmt.format(estimate.rawMessages)} messages used for comparison`:'message snapshot not available');
     set('#cvDayUcuCv','—');
@@ -14698,12 +14707,14 @@ function renderCvDayEstimate(){
     const balance=estimate.reason==='shortfall-even-with-cap'
       ? `${cvObservedSigned(estimate.range.shortfall)} CV shortfall even before counting cap-day messages.`
       : Number.isFinite(rest)
-      ? rest < -1e-7 ? `${cvObservedSigned(-rest)} CV difference · message estimate above recorded growth.`
+      ? rest < -1e-7 ? short
+        ? `${fmt.format(excessMessages)} more messages than recorded CV covers · ${cvObservedSigned(-rest)} CV shortfall.`
+        : `${cvObservedSigned(-rest)} CV difference · message estimate above recorded growth.`
         : rest>1e-7 ? `${cvObservedSigned(rest)} CV not assigned.` : 'No difference at the current message estimate.'
       : 'CV and message updates cover different dates; not compared.';
     const detail=estimate.reason==='cap-boundary'?' Cap-day cutoff is unknown.'
       : estimate.reason==='incomplete-messages'?' Some message stands are incomplete.'
-      : smallDifference&&Number.isFinite(rest)?' Within whole-CV rounding.':'';
+      : '';
     set('#cvDayFormula',`${recorded}. ${balance}${detail}`);
     return;
   }
