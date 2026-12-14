@@ -8648,6 +8648,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
     </div>
     <div id="cvUcuOpen" role="tabpanel" aria-labelledby="cvUcuTabOpen">
       <div id="cvSharedUcuRows" class="cv-cap-recon-body"></div>
+      <p class="cv-caps-explainer cv-ucu-rate">1 CV = 20 UCU. Counts are estimates.</p>
       <details class="cv-cap-recon" id="cvUcuTimeline" open>
         <summary>UCU timeline</summary>
         <div class="cv-cap-recon-body">
@@ -8674,6 +8675,9 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
     <style>
     #cvCaps-capped .cv-ucu-scroll{max-height:24rem;overflow:auto;overscroll-behavior:contain}
     #cvCaps-capped .cv-upgrade-row strong{text-align:right}
+    #cvCaps-capped .cv-ucu-amount{display:grid;gap:3px;flex-shrink:0;max-width:62%}
+    #cvCaps-capped .cv-ucu-amount small{font-size:.76em;font-weight:500;line-height:1.35;color:#c8b7c8}
+    #cvCaps-capped .cv-ucu-rate{margin:0 12px 10px}
     #cvCaps-capped .cv-cap-recon-toolbar select{max-width:100%;min-width:0;color:inherit;background:#32283a;border:1px solid #735c78;border-radius:10px;padding:8px;font-size:12px}
     </style>
   </div>
@@ -14569,6 +14573,15 @@ function cvAgeAtCap(cid,date){
   const days=(Date.parse(date+'T00:00:00Z')-Date.parse(creation+'T00:00:00Z'))/86400000;
   return Number.isInteger(days)&&days>=0?fmt.format(days)+(days===1?' day old':' days old'):'';
 }
+function cvUcuAmountRow(holder,title,cv,detail=''){
+  const row=document.createElement('div');row.className='cv-upgrade-row';
+  const name=document.createElement('span');name.textContent=title;
+  const amount=document.createElement('strong');amount.className='cv-ucu-amount';
+  const count=document.createElement('span');const n=Math.round(Math.max(0,cv)/CV_PER_UCU);
+  count.textContent=(cv>0?'≈ ':'')+fmt.format(n)+' UCU';
+  const value=document.createElement('small');value.textContent=cvCapNumber(cv)+' CV'+detail;
+  amount.append(count,value);row.append(name,amount);holder.append(row);
+}
 function cvRenderUcuTimeline(){
   const period=document.getElementById('cvUcuPeriod'),bot=document.getElementById('cvUcuAgeBot');
   const box=document.getElementById('cvUcuTimelineRows');
@@ -14599,7 +14612,7 @@ function cvRenderUcuTimeline(){
     group.cv+=p.ucuPoolDeposit||0;buckets.set(key,group);
   }
   for(const [,group] of [...buckets].sort((a,b)=>b[0].localeCompare(a[0])))
-    cvUpgradeRow(box,group.label,cvCapNumber(group.cv)+' CV');
+    cvUcuAmountRow(box,group.label,group.cv);
   if(!buckets.size)cvUpgradeRow(box,'no matching UCU history','—');
 }
 function cvRenderSharedUcu(){
@@ -14613,12 +14626,12 @@ function cvRenderSharedUcu(){
     cvUpgradeRow(booked,'no UCU reservations yet','—');
     return cvRenderUcuTimeline();
   }
-  cvUpgradeRow(rows,'uncapped UCU value (estimate)',cvCapNumber(pool.free)+' CV');
-  cvUpgradeRow(rows,'capped UCU value',cvCapNumber(pool.reserved)+' CV');
-  cvUpgradeRow(rows,'total estimated UCU',cvCapNumber(pool.deposited)+' CV');
+  cvUcuAmountRow(rows,'uncapped UCU',pool.free);
+  cvUcuAmountRow(rows,'capped UCU',pool.reserved);
+  cvUcuAmountRow(rows,'total estimated UCU',pool.deposited);
   for(const book of pool.reservations.slice().reverse())
-    cvUpgradeRow(booked,cvBotName(book.cid)+' · '+shortGraphDate(book.date),
-      cvCapNumber(book.amount)+' / '+cvCapNumber(book.required)+' CV'+(book.missing>.005?' · '+cvCapNumber(book.missing)+' unfilled':''));
+    cvUcuAmountRow(booked,cvBotName(book.cid)+' · '+shortGraphDate(book.date),book.amount,
+      ' / '+cvCapNumber(book.required)+' CV needed'+(book.missing>.005?' · '+cvCapNumber(book.missing)+' CV unfilled':''));
   if(!pool.reservations.length)cvUpgradeRow(booked,'no UCU reservations yet','—');
   const selected=bot.value;
   const accounts=Object.values(cvTimelineModel.accounts).filter(a=>a.first&&!a.cap)
