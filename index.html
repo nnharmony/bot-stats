@@ -13454,10 +13454,10 @@ function renderCvEstimator(){
       ? ' · '+cvCapReconEsc(cvCapSigned(netCorrection)+' '+correctionLabel) : '';
     const messageLabel=messageCv===null
       ? (meta.cap?'message CV at cap not determined':'message CV not determined')
-      : number(messageCv)+(account?.capDetail?' message CV through cap day':!account?.first&&previous?' message CV before cap day':meta.cap?' message CV at cap':unresolvedCap?' message CV before cap check':' message CV');
+      : number(messageCv)+(account?.capDetail?' message CV':!account?.first&&previous?' message CV before cap day':meta.cap?' message CV at cap':unresolvedCap?' message CV before cap check':' message CV');
     const pooled=Boolean(cvTimelineModel?.ucuPool);
     const booking=account?.ucuReservation;
-    const ucuLabel=pooled?(booking?number(booking.amount)+' UCU CV reserved'+
+    const ucuLabel=pooled?(booking?number(booking.amount)+' UCU CV'+
       (booking.missing>.005?' · '+number(booking.missing)+' CV unfilled':''):'') :
       estimatedUcuCv===null?'— UCU CV':'≈ '+number(estimatedUcuCv)+' UCU CV';
     const cutoff=account?.capDetail?.at??(!account?.capDetail?beforeCap?.messages:null);
@@ -13495,7 +13495,7 @@ function renderCvEstimator(){
               </div>
               <div data-cv-timeline-note></div>
             </caption>
-            <thead><tr><th>date</th><th>total messages</th><th>eligible messages</th><th>message CV</th><th>UCU reserved</th><th>character CV</th><th>profile CV</th></tr></thead>
+            <thead><tr><th>date</th><th>total messages</th><th>eligible messages</th><th>message CV</th><th>UCU CV</th><th>character CV</th><th>profile CV</th></tr></thead>
             <tbody data-cv-timeline-content></tbody>
           </table></div>
         </details>
@@ -13519,14 +13519,14 @@ function cvInstallTimelineView(){
     const number=x=>Number.isFinite(x)?fmt4.format(x):'—';
     const cap=account.capDetail;
     const details=cap?'<p class="cv-cap-timeline-note">Cap day: '+number(cap.included)+' messages counted · '+number(cap.cut)+' after cap'+(cap.borrowed>=.01?' · '+number(cap.borrowed)+' earlier UCU CV reassigned':'')+(cap.evidence?' · rechecked '+shortGraphDate(cap.evidence):'')+
-      (account.ucuReservation?' · '+number(account.ucuReservation.amount)+' UCU CV reserved'+
+      (account.ucuReservation?' · '+number(account.ucuReservation.amount)+' UCU CV'+
       (account.ucuReservation.missing>.005?' · '+number(account.ucuReservation.missing)+' CV unfilled':''):'')+'</p>':'';
     const detail=r=>Math.abs(r.reassigned||0)>=.01?'<small> ('+(r.reassigned>0?'+':'')+number(r.reassigned)+' reassigned)</small>':'';
     const field=(label,value)=>'<td data-label="'+label+'">'+value+'</td>';
     el.querySelector('[data-cv-timeline-note]').innerHTML=details;
     root.innerHTML=account.rows.map(r=>'<tr'+(r.cap?' class="is-cap"':'')+'><th scope="row">'+cvCapReconEsc(r.date)+(r.cap?' · cap':r.baseline?' · baseline':r.creation?' · new':'')+'</th>'+
         field('Total messages',number(r.observed))+field('Eligible messages',number(r.eligible))+field('Message CV',number(r.message))+
-        field('UCU reserved',r.reservationCv>0?number(r.reservationCv):'—')+field('Character CV',number(r.total))+field('Profile CV',number(cvTimelineModel?.byDate.get(r.date)?.profileEnd))+
+        field('UCU CV',r.reservationCv>0?number(r.reservationCv):'—')+field('Character CV',number(r.total))+field('Profile CV',number(cvTimelineModel?.byDate.get(r.date)?.profileEnd))+
         '</tr>').join('');
   },true);
 }
@@ -14556,7 +14556,7 @@ function cvRenderUcuTimeline(){
   const age=period.value==='age',model=cvTimelineModel,pool=model?.ucuPool;
   bot.hidden=!age;
   box.replaceChildren();
-  cvSetText('cvUcuTimelineNote',age?'Profile UCU from first appearance, grouped by the selected character’s age. Not assigned to that character.':'Estimated profile UCU before cap reservations.');
+  cvSetText('cvUcuTimelineNote',age?'Profile UCU from first appearance, grouped by the selected character’s age. Not assigned to that character.':'Estimated profile UCU before allocation to caps.');
   if(!pool)return cvUpgradeRow(box,'no UCU history yet','—');
   const first=age?model.accounts[bot.value]?.first:null;
   if(age&&!first)return cvUpgradeRow(box,'no uncapped characters','—');
@@ -14590,7 +14590,7 @@ function cvRenderSharedUcu(){
   if(!pool){
     bot.replaceChildren();
     cvUpgradeRow(rows,'no UCU breakdown yet','—');
-    cvUpgradeRow(booked,'no UCU reservations yet','—');
+    cvUpgradeRow(booked,'no UCU allocated yet','—');
     return cvRenderUcuTimeline();
   }
   cvUcuAmountRow(rows,'uncapped UCU',pool.free);
@@ -14599,7 +14599,7 @@ function cvRenderSharedUcu(){
   for(const book of pool.reservations.slice().reverse())
     cvUcuAmountRow(booked,cvBotName(book.cid)+' · '+shortGraphDate(book.date),book.amount,
       ' / '+cvCapNumber(book.required)+' CV needed'+(book.missing>.005?' · '+cvCapNumber(book.missing)+' CV unfilled':''));
-  if(!pool.reservations.length)cvUpgradeRow(booked,'no UCU reservations yet','—');
+  if(!pool.reservations.length)cvUpgradeRow(booked,'no UCU allocated yet','—');
   const selected=bot.value;
   const accounts=Object.values(cvTimelineModel.accounts).filter(a=>a.first&&!a.cap)
     .sort((a,b)=>cvBotName(a.cid).localeCompare(cvBotName(b.cid)));
