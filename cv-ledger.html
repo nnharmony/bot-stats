@@ -182,7 +182,7 @@ function render(){
  const t=$('typeFilter').value,c=$('charFilter').value;
  $('typeFilter').innerHTML=N([['','all'],...Object.entries(TYPES).map(([k,v])=>[k,v[0]])]);$('typeFilter').value=t;
  $('charFilter').innerHTML=opts();if([...$('charFilter').options].some(o=>o.value===c))$('charFilter').value=c;
- $('source').textContent='Ledger edits are saved separately from the CV calculation.';
+ $('source').textContent='Saved ledger entries feed the cap calculation. Measured totals stay separate from calculated values.';
  $('add').disabled=!adminReady;
  $('copy-ledger').disabled=!adminReady;
  $('download').hidden=data.source!=='live';
