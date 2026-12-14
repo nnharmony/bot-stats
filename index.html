@@ -158,8 +158,15 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
     const anchors=candidates.filter(p=>p.anchor);
     const possible=lower>budget+eps&&dayCertain&&organic>0?
       candidates.filter(p=>!p.manual&&!p.anchor&&!capAnchors[p.cid]&&!p.detected&&p.sameWindow&&lower-p.hi*per<=budget+eps&&totalEarned-p.c.earnedBefore+p.c.creation>=max-eps):[];
+    // From the first disputed December update, use prior counted messages
+    // to choose between candidates that can absorb the observed excess.
+    const ranked=possible.slice().sort((a,b)=>b.c.message-a.c.message);
+    const comparison=ranked.map(p=>({cid:p.cid,message:p.c.message}));
+    const rankedCandidate=ranked.length===1||
+      (day.to>='2026-12-01'&&ranked.length>1&&ranked[0].c.message>ranked[1].c.message+eps)
+      ? ranked[0] : null;
     const chosen=anchors.length===1&&needed>eps&&anchors[0].raw*per+eps>=needed
-      ? anchors[0] : !anchors.length&&possible.length===1 ? possible[0] : null;
+      ? anchors[0] : !anchors.length ? rankedCandidate : null;
     if(chosen){
       chosen.at=Math.max(0,chosen.raw-Math.ceil((needed-eps)/per));chosen.close=true;
       if(!dayExact){
@@ -189,7 +196,8 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
     }
     const m=[...alloc.values()].reduce((n,r)=>n+(r.message||0),0);
     const u=[...alloc.values()].reduce((n,r)=>n+r.ucu,0);
-    const period={...day,organic,inferredCreation,rawCv,message:m,ucu:u,unassigned:organic-m-u,shortfall:Math.max(0,demand-organic),alloc,unsupported,capEvidence,matchingSnapshot,lower,upper,dayExact};
+    const period={...day,organic,inferredCreation,rawCv,message:m,ucu:u,unassigned:organic-m-u,shortfall:Math.max(0,demand-organic),alloc,unsupported,capEvidence,matchingSnapshot,lower,upper,dayExact,
+      capRanking:chosen&&chosen===rankedCandidate&&comparison.length>1&&!unsupported?comparison:null};
     history.push(period);byDate.set(day.to,period);
   }
   for(const c of Object.values(accounts)){
@@ -14200,7 +14208,9 @@ function renderCvCapReconstruction(){
     const table='<div class="cv-cap-observed"><small>'+shortGraphDate(book.from)+' → '+shortGraphDate(book.to)+'</small>'+
       (rows.length?'<table><thead><tr><th>bot</th><th>message growth</th><th>counted</th><th>messages at cap</th></tr></thead><tbody>'+
         rows.map(([cid,row])=>{const cap=cvTimelineModel.accounts[cid]?.capDetail;return '<tr><th scope="row">'+cvCapReconEsc(cvBotName(cid))+'</th><td>'+n(row.raw)+'</td><td>'+n(short&&!row.postCap?null:row.eligible)+'</td><td>'+(row.cap&&cap?.cutoffRange?n(cap.cutoffRange.lo)+'–'+n(cap.cutoffRange.hi):n(row.cap?cap?.at:null))+'</td></tr>'}).join('')+'</tbody></table>':'')+'</div>';
-    box.innerHTML=head+adjustments+gap+candidates+table;
+    const ranking=book.capRanking?.length>1?'<p class="cv-cap-recon-muted">Cap selected by prior message CV: '+
+      book.capRanking.slice(0,4).map(p=>cvCapReconEsc(cvBotName(p.cid))+' '+cvCapNumber(p.message)).join(' · ')+'</p>':'';
+    box.innerHTML=head+adjustments+gap+candidates+ranking+table;
     return;
   }
   const interval=cvUncappedMessagesForDate(select.value);
