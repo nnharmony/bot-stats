@@ -88,7 +88,7 @@ function buildReplayInputs(meta,daily,historical,getRecord,ledgerEntries,{openin
 }
 
 
-function pbBuildCvTimeline({ledger, series, baseline=[], capAnchors={}, capRules={}, creationEvents={} }){
+function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules={}, creationEvents={}, detectedCaps={} }){
   const eps=1e-7, per=1/400, max=500;
   const ids=Object.keys(series), accounts={}, cursor={}, last={}, history=[], byDate=new Map();
   const base=new Map(baseline.map(x=>[x.cid,x])), first=ledger[0]?.from;
@@ -134,7 +134,8 @@ function pbBuildCvTimeline({ledger, series, baseline=[], capAnchors={}, capRules
     let inferredCreation=0;
     for(const cid of ids){
       const c=accounts[cid],prev=last[cid], data=series[cid], manual=capRules[cid];
-      const declaredDate=manual?.date||(!manual?capAnchors[cid]:'');
+      const detected=!manual?detectedCaps[cid]:null;
+      const declaredDate=manual?.date||(!manual?(capAnchors[cid]||detected?.date):'');
       let obs=prev, safe=prev;
       while(cursor[cid]<data.length&&data[cursor[cid]].day<=day.to){
         obs=data[cursor[cid]++];
@@ -165,7 +166,8 @@ function pbBuildCvTimeline({ledger, series, baseline=[], capAnchors={}, capRules
       const explicitDate=declaredDate;
       const maximum=Math.max(0,max-value(c)), baseMessages=Math.min(raw,Math.floor((maximum+eps)/per));
       if(prev&&obs!==prev&&prev.day<day.from&&raw>0)row.bridged=true;
-      if(raw||anchor)candidates.push({cid,c,row,start,end,raw,maximum,baseMessages,at:baseMessages,anchor,explicitDate,manual,close:anchor||(!manual&&raw*per>=maximum-eps&&raw>0)});
+      const exact=prev?.day===day.from&&obs?.day===day.to&&prev.lo===prev.hi&&obs.lo===obs.hi;
+      if(raw||anchor)candidates.push({cid,c,row,start,end,raw,maximum,baseMessages,at:baseMessages,anchor,explicitDate,manual,detected,exact,close:anchor||(!manual&&raw*per>=maximum-eps&&raw>0)});
     }
     const organic=day.organic-inferredCreation, budget=Math.max(0,organic);
     const rawCv=candidates.reduce((n,p)=>n+p.raw*per,0);
@@ -188,6 +190,14 @@ function pbBuildCvTimeline({ledger, series, baseline=[], capAnchors={}, capRules
     }
     const demand=candidates.reduce((n,p)=>n+p.at*per,0);
     const unsupported=!!day.unresolvedAdjustments||organic<0||demand>budget+0.5+eps;
+    // Infer only from complete, consecutive, exact observations. An existing
+    // anchor, adjustment or cutoff is not evidence for a new cap.
+    const short=demand-organic;
+    const precise=short>eps&&organic>=0&&!day.adjustments&&!day.unresolvedAdjustments&&
+      !inferredCreation&&!day.events?.length&&Date.parse(day.to)-Date.parse(day.from)===86400000&&
+      candidates.every(p=>p.exact&&!p.anchor&&!p.close&&p.at===p.raw);
+    const capEvidence=precise?candidates.filter(p=>!p.manual&&!capAnchors[p.cid]&&!p.detected&&p.raw*per+eps>=short)
+      .map(p=>p.cid):[];
     if(!unsupported){
       for(const p of candidates){
         const {c,row}=p;
@@ -198,8 +208,8 @@ function pbBuildCvTimeline({ledger, series, baseline=[], capAnchors={}, capRules
         const borrowed=subtractOldUcu(p,Math.max(0,max-value(p.c)),available);
         if(p.anchor||value(p.c)>=max-per-eps){
           p.c.cap=p.explicitDate||day.to;
-          p.c.capSource=p.manual?'manual':p.anchor?'checkpoint':'reconciled';
-          p.c.capDetail={date:p.c.cap,from:day.from,start:p.start,end:p.end,included:p.at,cut:p.raw-p.at,at:p.start+p.at,msg:p.row.message,ucu:0,borrowed,total:value(p.c),gap:Math.max(0,max-value(p.c))};
+          p.c.capSource=p.manual?'manual':p.detected?'repeated-gap':p.anchor?'checkpoint':'reconciled';
+          p.c.capDetail={date:p.c.cap,from:day.from,start:p.start,end:p.end,included:p.at,cut:p.raw-p.at,at:p.start+p.at,msg:p.row.message,ucu:0,borrowed,evidence:p.detected?.confirm||null,total:value(p.c),gap:Math.max(0,max-value(p.c))};
           p.row.cap=true;p.row.borrowed=borrowed;
         }
       }
@@ -228,7 +238,7 @@ function pbBuildCvTimeline({ledger, series, baseline=[], capAnchors={}, capRules
     }
     const m=[...alloc.values()].reduce((n,r)=>n+(r.message||0),0);
     const u=[...alloc.values()].reduce((n,r)=>n+r.ucu,0);
-    const period={...day,organic,inferredCreation,rawCv,message:m,ucu:u,unassigned:organic-m-u,shortfall:Math.max(0,demand-organic),alloc,unsupported};
+    const period={...day,organic,inferredCreation,rawCv,message:m,ucu:u,unassigned:organic-m-u,shortfall:Math.max(0,demand-organic),alloc,unsupported,capEvidence};
     history.push(period);byDate.set(day.to,period);
   }
   for(const c of Object.values(accounts)){
@@ -242,6 +252,38 @@ function pbBuildCvTimeline({ledger, series, baseline=[], capAnchors={}, capRules
     p.unassigned=p.organic-p.message-p.ucu;
   }
   return {accounts,history,byDate};
+}
+function pbBuildCvTimeline(input){
+  const detected=Object.create(null), attempted=new Set();
+  let model=pbReplayCvLedger(input);
+  // A repeated exact surplus can identify one character even when its
+  // credited CV is below 500. Validate that scenario by replaying the complete
+  // timeline with the cutoff, and transfer only UCU that exists.
+  for(let pass=0;pass<8;pass++){
+    let accepted=false;
+    for(const [i,early] of model.history.entries()){
+      if(!early.capEvidence.length)continue;
+      for(const later of model.history.slice(i+1,i+4)){
+        if(Date.parse(later.to)-Date.parse(early.to)>3*86400000)break;
+        const intersection=early.capEvidence.filter(cid=>later.capEvidence.includes(cid)&&!detected[cid]);
+        if(intersection.length!==1)continue;
+        const cid=intersection[0], key=cid+'|'+early.to+'|'+later.to;
+        if(attempted.has(key))continue;
+        attempted.add(key);
+        const confirm={date:early.to,confirm:later.to};
+        const trial=pbReplayCvLedger({...input,detectedCaps:{...detected,[cid]:confirm}});
+        const actual=trial.accounts[cid];
+        const interval=trial.history.slice(i,trial.history.findIndex(p=>p.to===later.to)+1);
+        if(actual.cap!==early.to||actual.capSource!=='repeated-gap'||!(actual.capDetail?.cut>0)||
+           interval.some(p=>p.unsupported||p.unassigned< -1e-7)||
+           Object.entries(model.accounts).some(([id,a])=>a.cap&&a.cap<early.to&&trial.accounts[id].cap!==a.cap))continue;
+        detected[cid]=confirm;model=trial;accepted=true;break;
+      }
+      if(accepted)break;
+    }
+    if(!accepted)break;
+  }
+  return model;
 }
 window.pbBuildCvTimeline=pbBuildCvTimeline;window.pbCvTimelineInputs=buildReplayInputs;
 })();
@@ -13438,7 +13480,7 @@ function cvInstallTimelineView(){
     const fmt4=new Intl.NumberFormat('nl-NL',{maximumFractionDigits:4});
     const number=x=>Number.isFinite(x)?fmt4.format(x):'—';
     const cap=account.capDetail;
-    const details=cap?'<p class="cv-cap-timeline-note">Cap day: '+number(cap.included)+' messages counted · '+number(cap.cut)+' after cap'+(cap.borrowed>=.01?' · '+number(cap.borrowed)+' earlier UCU CV reassigned':'')+'</p>':'';
+    const details=cap?'<p class="cv-cap-timeline-note">Cap day: '+number(cap.included)+' messages counted · '+number(cap.cut)+' after cap'+(cap.borrowed>=.01?' · '+number(cap.borrowed)+' earlier UCU CV reassigned':'')+(cap.evidence?' · '+number(cap.total)+' / 500 CV assigned':'')+'</p>':'';
     const detail=r=>Math.abs(r.reassigned||0)>=.01?'<small> ('+(r.reassigned>0?'+':'')+number(r.reassigned)+' reassigned)</small>':'';
     const field=(label,value)=>'<td data-label="'+label+'">'+value+'</td>';
     root.innerHTML=details+'<div class="cv-char-timeline-scroll"><table><thead><tr><th>date</th><th>total messages</th><th>eligible messages</th><th>message CV</th><th>UCU CV</th><th>character CV</th><th>profile CV</th></tr></thead><tbody>'+
