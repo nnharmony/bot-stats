@@ -290,6 +290,54 @@ function pbBuildCvTimeline(input){
   }
   return model;
 }
+function pbBookSharedUcu(model){
+  const eps=1e-7, lots=[], reservations=[];
+  // The detector is finished. These bookings cannot feed back into it.
+  const detected=Object.values(model.accounts).filter(a=>a.cap&&a.capDetail)
+    .sort((a,b)=>a.cap.localeCompare(b.cap)||(a.first||'').localeCompare(b.first||'')||a.cid.localeCompare(b.cid));
+  let next=0, deposited=0, reserved=0;
+  for(const period of model.history){
+    while(next<detected.length&&detected[next].cap<=period.to){
+      const a=detected[next++], required=Math.max(0,500-a.creation-a.message);
+      let missing=required, amount=0;
+      const used=[];
+      for(const lot of lots){
+        if(!a.first||lot.date<a.first||lot.date>=a.cap||lot.free<=eps||missing<=eps)continue;
+        const cv=Math.min(missing,lot.free);
+        lot.free-=cv;missing-=cv;amount+=cv;used.push({date:lot.date,cv});
+      }
+      reserved+=amount;
+      const booking={cid:a.cid,date:a.cap,required,amount,missing:Math.max(0,missing),used};
+      a.ucuReservation=booking;
+      reservations.push(booking);
+    }
+    const cv=period.organic-period.message;
+    const deposit=!period.unsupported&&cv>eps?cv:0;
+    deposited+=deposit;
+    if(deposit>eps)lots.push({date:period.to,initial:deposit,free:deposit});
+    // A transfer within the pool is not an earned CV increase or decrease.
+    period.ucu=deposit;period.unassigned=cv-deposit;
+    period.ucuPoolDeposit=deposit;
+  }
+  for(const a of Object.values(model.accounts)){
+    const book=a.ucuReservation;
+    a.ucu=book?.amount||0;
+    a.total=a.creation+a.message+a.ucu;
+    let base=0,booked=false;
+    for(const row of a.rows){
+      base+=row.creation+(row.message||0);
+      row.reassigned=0;row.ucu=0;row.borrowed=0;
+      row.reservationCv=0;
+      if(book&&!booked&&row.date>=book.date){row.reservationCv=book.amount;booked=true;}
+      row.total=base+(booked?a.ucu:0);
+    }
+    if(a.capDetail)a.capDetail={...a.capDetail,borrowed:0,adjustedAfterCap:0,
+      total:a.total,gap:Math.max(0,500-a.total)};
+  }
+  model.ucuPool={deposited,reserved,free:lots.reduce((sum,lot)=>sum+lot.free,0),lots,reservations};
+  return model;
+}
+window.pbBookSharedUcu=pbBookSharedUcu;
 window.pbBuildCvTimeline=pbBuildCvTimeline;window.pbCvTimelineInputs=buildReplayInputs;
 })();
 </script>
@@ -8572,6 +8620,10 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
     <button type="button" id="cvCapsTab-reconstruction" role="tab" data-cv-caps-tab="reconstruction" aria-controls="cvCaps-reconstruction" aria-selected="false" tabindex="-1">reconstruction</button>
     <button type="button" id="cvCapsTab-capped" role="tab" data-cv-caps-tab="capped" aria-controls="cvCaps-capped" aria-selected="false" tabindex="-1">capped</button>
   </div>
+  <details class="cv-cap-recon" id="cvSharedUcu" hidden>
+    <summary>shared UCU pool <span id="cvSharedUcuFree"></span></summary>
+    <div class="cv-cap-recon-body" id="cvSharedUcuRows"></div>
+  </details>
   <div id="cvCaps-character" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-character">
     <div class="cv-bot-estimator"><div id="cvBotEstimatorRows" class="cv-bot-estimator-rows"></div></div>
   </div>
@@ -13116,6 +13168,7 @@ function cvRefreshNativeCaps(){
     const ledger=window.pbEffectiveCvLedger.replay(snapshot,meta);
     const input=window.pbCvTimelineInputs(meta,state.daily,dates,record,[],{adminBook:ledger});
     const model=window.pbBuildCvTimeline({ledger:input.periods,series:input.byCid,baseline:input.baseline,capAnchors:input.capAnchors,creationEvents:ledger.creationEvents,capRules:cvReplayCapRules(ledger.capRules)});
+    window.pbBookSharedUcu(model);
     cvEffectiveReplay=ledger;
     cvNativeCapRows=new Map(Object.values(model.accounts).filter(a=>a.cap)
       .map(a=>[a.cid,{cap:a.cap,capDetail:a.capDetail,source:a.capSource==='limit'?'limit':'automatic'}]));
@@ -13440,7 +13493,11 @@ function renderCvEstimator(){
     const messageLabel=messageCv===null
       ? (meta.cap?'message CV at cap not determined':'message CV not determined')
       : number(messageCv)+(previous?' message CV before cap day':meta.cap?' estimated message CV at cap':unresolvedCap?' message CV before cap check':' message CV');
-    const ucuLabel=estimatedUcuCv===null?'— UCU CV':'≈ '+number(estimatedUcuCv)+' UCU CV';
+    const pooled=Boolean(cvTimelineModel?.ucuPool);
+    const booking=account?.ucuReservation;
+    const ucuLabel=pooled?(booking?number(booking.amount)+' UCU CV reserved'+
+      (booking.missing>.005?' · '+number(booking.missing)+' CV unfilled':''):'') :
+      estimatedUcuCv===null?'— UCU CV':'≈ '+number(estimatedUcuCv)+' UCU CV';
     const cutoff=account?.capDetail?.at??beforeCap?.messages;
     const capAge=meta.cap?cvAgeAtCap(cid,meta.cap):'';
     const ageLabel=capAge?' · '+cvCapReconEsc(capAge):'';
@@ -13454,7 +13511,7 @@ function renderCvEstimator(){
           <span class="cv-bot-estimator-value">${value}</span>
         </div>
         ${atGlance}
-        <div class="cv-bot-estimator-detail"><b>${totalLine}</b><br>${number(character.creationCv)} creation CV${corrections} · ${limitOnly&& !account?.first?'CV at cap not reconciled':messageLabel+' · <span>'+ucuLabel+'</span>'+capCvNote}</div>
+        <div class="cv-bot-estimator-detail"><b>${totalLine}</b><br>${number(character.creationCv)} creation CV${corrections} · ${limitOnly&& !account?.first?'CV at cap not reconciled':messageLabel+(ucuLabel?' · <span>'+ucuLabel+'</span>':'')+capCvNote}</div>
         <div class="cv-cap-track" role="img" aria-label="${barLabel}" title="${barLabel}">
           <div class="cv-cap-bar" style="width:${width}%;--cv-gradient-size:${width>0?10000/width:100}%"></div>
         </div>
@@ -13487,13 +13544,14 @@ function cvInstallTimelineView(){
     const number=x=>Number.isFinite(x)?fmt4.format(x):'—';
     const cap=account.capDetail;
     const details=cap?'<p class="cv-cap-timeline-note">Cap day: '+number(cap.included)+' messages counted · '+number(cap.cut)+' after cap'+(cap.borrowed>=.01?' · '+number(cap.borrowed)+' earlier UCU CV reassigned':'')+(cap.evidence?' · rechecked '+shortGraphDate(cap.evidence):'')+
-      (cap.evidence||cap.adjustedAfterCap>.01?' · '+number(cap.total)+' / 500 CV assigned':'')+'</p>':'';
+      (account.ucuReservation?' · '+number(account.ucuReservation.amount)+' UCU CV reserved'+
+      (account.ucuReservation.missing>.005?' · '+number(account.ucuReservation.missing)+' CV unfilled':''):'')+'</p>':'';
     const detail=r=>Math.abs(r.reassigned||0)>=.01?'<small> ('+(r.reassigned>0?'+':'')+number(r.reassigned)+' reassigned)</small>':'';
     const field=(label,value)=>'<td data-label="'+label+'">'+value+'</td>';
-    root.innerHTML=details+'<div class="cv-char-timeline-scroll"><table><thead><tr><th>date</th><th>total messages</th><th>eligible messages</th><th>message CV</th><th>UCU CV</th><th>character CV</th><th>profile CV</th></tr></thead><tbody>'+
+    root.innerHTML=details+'<div class="cv-char-timeline-scroll"><table><thead><tr><th>date</th><th>total messages</th><th>eligible messages</th><th>message CV</th><th>UCU reserved</th><th>character CV</th><th>profile CV</th></tr></thead><tbody>'+
       account.rows.map(r=>'<tr'+(r.cap?' class="is-cap"':'')+'><th scope="row">'+cvCapReconEsc(r.date)+(r.cap?' · cap':r.baseline?' · baseline':r.creation?' · new':'')+'</th>'+
         field('Total messages',number(r.observed))+field('Eligible messages',number(r.eligible))+field('Message CV',number(r.message))+
-        field('UCU CV',number(r.ucu)+detail(r))+field('Character CV',number(r.total))+field('Profile CV',number(cvTimelineModel?.byDate.get(r.date)?.profileEnd))+
+        field('UCU reserved',r.reservationCv>0?number(r.reservationCv):'—')+field('Character CV',number(r.total))+field('Profile CV',number(cvTimelineModel?.byDate.get(r.date)?.profileEnd))+
         '</tr>').join('')+'</tbody></table></div>';
   },true);
 }
@@ -14180,7 +14238,7 @@ function renderCvCapReconstruction(){
     const rows=[...book.alloc].filter(([,r])=>r.raw>0||r.cap).sort((a,b)=>(b[1].raw||0)-(a[1].raw||0));
     const head='<div class="cv-cap-recon-score">'+[
       ['measured profile CV',n(book.profileEnd)],['net change',f(net)],['ledger adjustments',f(book.adjustments)],
-      ['growth CV',f(book.organic)],['message CV',messageCv],['UCU CV',ucuCv]
+      ['growth CV',f(book.organic)],['message CV',messageCv],['to UCU pool',ucuCv]
     ].map(([label,v])=>'<div><small>'+label+'</small><strong>'+v+'</strong></div>').join('')+'</div>';
     const adjustments=book.events.length?'<p class="cv-cap-recon-muted">'+book.events.map(e=>cvCapReconEsc(window.pbEffectiveCvLedger.TYPES[e.type]?.[0]||e.type)+' '+f(e.amount)+(e.cid?' · '+cvCapReconEsc(cvBotName(e.cid)):e.name?' · '+cvCapReconEsc(e.name):'')).join(' / ')+'</p>':'';
     const gap=Math.abs(residual)>1e-7?'<p class="cv-cap-recon-muted">'+(book.unsupported||residual<0?'CV shortfall: ':'unassigned CV: ')+f(Math.abs(residual)).replace(/^\+/,'')+'</p>':'';
@@ -14485,6 +14543,21 @@ function cvAgeAtCap(cid,date){
   const days=(Date.parse(date+'T00:00:00Z')-Date.parse(creation+'T00:00:00Z'))/86400000;
   return Number.isInteger(days)&&days>=0?fmt.format(days)+(days===1?' day old':' days old'):'';
 }
+function cvRenderSharedUcu(){
+  const target=document.getElementById('cvSharedUcu'),rows=document.getElementById('cvSharedUcuRows');
+  if(!target||!rows)return;
+  const pool=cvTimelineModel?.ucuPool;
+  target.hidden=!pool;
+  if(!pool)return;
+  cvSetText('cvSharedUcuFree','· '+cvCapNumber(pool.free)+' CV free');
+  rows.replaceChildren();
+  cvUpgradeRow(rows,'estimated UCU CV since 17 March',cvCapNumber(pool.deposited));
+  cvUpgradeRow(rows,'reserved for caps',cvCapNumber(pool.reserved));
+  cvUpgradeRow(rows,'free in pool',cvCapNumber(pool.free));
+  for(const book of pool.reservations.slice().reverse())
+    cvUpgradeRow(rows,cvBotName(book.cid)+' · '+shortGraphDate(book.date),
+      cvCapNumber(book.amount)+' / '+cvCapNumber(book.required)+' reserved'+(book.missing>.005?' · '+cvCapNumber(book.missing)+' unfilled':''));
+}
 function cvRenderReached(){
   const node=document.getElementById('cvReachedRows');if(!node)return;
   const rows=[...state.meta].map(([cid,meta])=>({cid,name:meta?.name||cid,...cvCapResolution(cid)}))
@@ -14722,7 +14795,7 @@ function renderCvDayEstimate(){
     set('#cvDayMessageCv',cvCapSigned(estimate.messageCv));
     set('#cvDayMessages',`${fmt.format(estimate.uncappedMessages)} eligible messages`);
     set('#cvDayUcuCv',estimate.ucuCv>0?`≈ ${cvCapSigned(estimate.ucuCv)}`:'0');
-    set('#cvDayUcu',`${cvCapNumber(estimate.estimatedUcu)} estimated UCU`);
+    set('#cvDayUcu',estimate.timelineBook?'to shared pool':`${cvCapNumber(estimate.estimatedUcu)} estimated UCU`);
 
     const unassigned=estimate.unassignedCv>1e-7?' + '+cvObservedSigned(estimate.unassignedCv).replace(/^\+/,'')+' unassigned':'';
     set('#cvDayFormula',`${cvCapNumber(estimate.messageCv)} + ${cvCapNumber(estimate.ucuCv)}${unassigned}${adjustmentTerms?` ${adjustmentTerms}`:''} = ${cvCapSigned(estimate.actualDelta)} cv`);
@@ -14798,6 +14871,7 @@ function renderCvDashboard(){
     ledgerStatus.hidden=!ledgerStatus.textContent;
   }
   cvInstallTimelineView();
+  cvRenderSharedUcu();
   renderCvDayEstimate();
   const current=cvCurrentEntry();
   const currentValue=current && Number.isFinite(Number(current.total)) ? Number(current.total) : NaN;
