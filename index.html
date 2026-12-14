@@ -8618,12 +8618,8 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
   <div class="cv-upgrade-tabs cv-caps-subtabs" role="tablist" aria-label="cap views">
     <button type="button" id="cvCapsTab-character" role="tab" data-cv-caps-tab="character" aria-controls="cvCaps-character" aria-selected="true">character value</button>
     <button type="button" id="cvCapsTab-reconstruction" role="tab" data-cv-caps-tab="reconstruction" aria-controls="cvCaps-reconstruction" aria-selected="false" tabindex="-1">reconstruction</button>
-    <button type="button" id="cvCapsTab-capped" role="tab" data-cv-caps-tab="capped" aria-controls="cvCaps-capped" aria-selected="false" tabindex="-1">capped</button>
+    <button type="button" id="cvCapsTab-capped" role="tab" data-cv-caps-tab="capped" aria-controls="cvCaps-capped" aria-selected="false" tabindex="-1">ucu</button>
   </div>
-  <details class="cv-cap-recon" id="cvSharedUcu" hidden>
-    <summary>shared UCU pool <span id="cvSharedUcuFree"></span></summary>
-    <div class="cv-cap-recon-body" id="cvSharedUcuRows"></div>
-  </details>
   <div id="cvCaps-character" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-character">
     <div class="cv-bot-estimator"><div id="cvBotEstimatorRows" class="cv-bot-estimator-rows"></div></div>
   </div>
@@ -8646,10 +8642,40 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
     </details>
   </div>
   <div id="cvCaps-capped" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-capped" hidden>
-    <div class="cv-reached">
-      <div class="cv-caps-explainer"><span id="cvReachedCount"></span> characters marked capped</div>
-      <div id="cvReachedRows"></div>
+    <div class="cv-upgrade-tabs" role="tablist" aria-label="UCU views">
+      <button type="button" id="cvUcuTabOpen" role="tab" data-ucu-view="open" aria-controls="cvUcuOpen" aria-selected="true">uncapped</button>
+      <button type="button" id="cvUcuTabClosed" role="tab" data-ucu-view="closed" aria-controls="cvUcuClosed" aria-selected="false" tabindex="-1">capped</button>
     </div>
+    <div id="cvUcuOpen" role="tabpanel" aria-labelledby="cvUcuTabOpen">
+      <div id="cvSharedUcuRows" class="cv-cap-recon-body"></div>
+      <details class="cv-cap-recon" id="cvUcuTimeline" open>
+        <summary>UCU timeline</summary>
+        <div class="cv-cap-recon-body">
+          <div class="cv-cap-recon-toolbar">
+            <label for="cvUcuPeriod">group by</label>
+            <select id="cvUcuPeriod"><option value="day">day</option><option value="week">week</option><option value="month" selected>month</option><option value="age">character age</option></select>
+            <select id="cvUcuAgeBot" aria-label="select uncapped character" hidden></select>
+          </div>
+          <p id="cvUcuTimelineNote" class="cv-caps-explainer"></p>
+          <div id="cvUcuTimelineRows" class="cv-ucu-scroll" role="region" aria-label="UCU timeline values" tabindex="0"></div>
+        </div>
+      </details>
+    </div>
+    <div id="cvUcuClosed" role="tabpanel" aria-labelledby="cvUcuTabClosed" hidden>
+      <div class="cv-reached">
+        <div class="cv-caps-explainer">capped character UCU value</div>
+        <div id="cvUcuReservationRows"></div>
+      </div>
+      <details class="cv-cap-recon">
+        <summary>cap dates <span id="cvReachedCount"></span></summary>
+        <div id="cvReachedRows" class="cv-cap-recon-body"></div>
+      </details>
+    </div>
+    <style>
+    #cvCaps-capped .cv-ucu-scroll{max-height:24rem;overflow:auto;overscroll-behavior:contain}
+    #cvCaps-capped .cv-upgrade-row strong{text-align:right}
+    #cvCaps-capped .cv-cap-recon-toolbar select{max-width:100%;min-width:0;color:inherit;background:#32283a;border:1px solid #735c78;border-radius:10px;padding:8px;font-size:12px}
+    </style>
   </div>
 </section>
 <section class="cv-upgrade-view" id="cvView-ledger" role="tabpanel" aria-labelledby="cvTab-ledger" hidden>
@@ -14543,20 +14569,63 @@ function cvAgeAtCap(cid,date){
   const days=(Date.parse(date+'T00:00:00Z')-Date.parse(creation+'T00:00:00Z'))/86400000;
   return Number.isInteger(days)&&days>=0?fmt.format(days)+(days===1?' day old':' days old'):'';
 }
+function cvRenderUcuTimeline(){
+  const period=document.getElementById('cvUcuPeriod'),bot=document.getElementById('cvUcuAgeBot');
+  const box=document.getElementById('cvUcuTimelineRows');
+  if(!period||!bot||!box)return;
+  const age=period.value==='age',model=cvTimelineModel,pool=model?.ucuPool;
+  bot.hidden=!age;
+  box.replaceChildren();
+  cvSetText('cvUcuTimelineNote',age?'Profile UCU from first appearance, grouped by the selected character’s age. Not assigned to that character.':'Estimated profile UCU before cap reservations.');
+  if(!pool)return cvUpgradeRow(box,'no UCU history yet','—');
+  const first=age?model.accounts[bot.value]?.first:null;
+  if(age&&!first)return cvUpgradeRow(box,'no uncapped characters','—');
+  const buckets=new Map(),num=86400000;
+  for(const p of model.history){
+    if(p.unsupported||first&&p.to<first)continue;
+    let key=p.to,label=shortGraphDate(p.to);
+    if(age){
+      const days=(Date.parse(p.to)-Date.parse(first))/num;
+      key=String(days).padStart(6,'0');label='day '+days+' · '+label;
+    }else if(period.value==='week'){
+      const d=new Date(p.to+'T00:00:00Z');
+      d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);
+      key=d.toISOString().slice(0,10);label='week of '+shortGraphDate(key);
+    }else if(period.value==='month'){
+      key=p.to.slice(0,7);
+      label=new Intl.DateTimeFormat('en',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(key+'-01T00:00:00Z'));
+    }
+    const group=buckets.get(key)||{label,cv:0};
+    group.cv+=p.ucuPoolDeposit||0;buckets.set(key,group);
+  }
+  for(const [,group] of [...buckets].sort((a,b)=>b[0].localeCompare(a[0])))
+    cvUpgradeRow(box,group.label,cvCapNumber(group.cv)+' CV');
+  if(!buckets.size)cvUpgradeRow(box,'no matching UCU history','—');
+}
 function cvRenderSharedUcu(){
-  const target=document.getElementById('cvSharedUcu'),rows=document.getElementById('cvSharedUcuRows');
-  if(!target||!rows)return;
-  const pool=cvTimelineModel?.ucuPool;
-  target.hidden=!pool;
-  if(!pool)return;
-  cvSetText('cvSharedUcuFree','· '+cvCapNumber(pool.free)+' CV free');
-  rows.replaceChildren();
-  cvUpgradeRow(rows,'estimated UCU CV since 17 March',cvCapNumber(pool.deposited));
-  cvUpgradeRow(rows,'reserved for caps',cvCapNumber(pool.reserved));
-  cvUpgradeRow(rows,'free in pool',cvCapNumber(pool.free));
+  const rows=document.getElementById('cvSharedUcuRows'),booked=document.getElementById('cvUcuReservationRows');
+  if(!rows||!booked)return;
+  const pool=cvTimelineModel?.ucuPool, bot=document.getElementById('cvUcuAgeBot');
+  rows.replaceChildren();booked.replaceChildren();
+  if(!pool){
+    bot.replaceChildren();
+    cvUpgradeRow(rows,'no UCU breakdown yet','—');
+    cvUpgradeRow(booked,'no UCU reservations yet','—');
+    return cvRenderUcuTimeline();
+  }
+  cvUpgradeRow(rows,'uncapped UCU value (estimate)',cvCapNumber(pool.free)+' CV');
+  cvUpgradeRow(rows,'capped UCU value',cvCapNumber(pool.reserved)+' CV');
+  cvUpgradeRow(rows,'total estimated UCU',cvCapNumber(pool.deposited)+' CV');
   for(const book of pool.reservations.slice().reverse())
-    cvUpgradeRow(rows,cvBotName(book.cid)+' · '+shortGraphDate(book.date),
-      cvCapNumber(book.amount)+' / '+cvCapNumber(book.required)+' reserved'+(book.missing>.005?' · '+cvCapNumber(book.missing)+' unfilled':''));
+    cvUpgradeRow(booked,cvBotName(book.cid)+' · '+shortGraphDate(book.date),
+      cvCapNumber(book.amount)+' / '+cvCapNumber(book.required)+' CV'+(book.missing>.005?' · '+cvCapNumber(book.missing)+' unfilled':''));
+  if(!pool.reservations.length)cvUpgradeRow(booked,'no UCU reservations yet','—');
+  const selected=bot.value;
+  const accounts=Object.values(cvTimelineModel.accounts).filter(a=>a.first&&!a.cap)
+    .sort((a,b)=>cvBotName(a.cid).localeCompare(cvBotName(b.cid)));
+  bot.replaceChildren(...accounts.map(a=>new Option(cvBotName(a.cid),a.cid)));
+  if(accounts.some(a=>a.cid===selected))bot.value=selected;
+  if(!document.getElementById('cvCaps-capped').hidden)cvRenderUcuTimeline();
 }
 function cvRenderReached(){
   const node=document.getElementById('cvReachedRows');if(!node)return;
@@ -14662,6 +14731,7 @@ function cvSelectCapsTab(tab,focus=false){
     if(yes&&focus)button.focus();
   }
   if(tab==='reconstruction')window.pbOpenCvReplay?.();
+  if(tab==='capped')cvRenderUcuTimeline();
 }
 function cvCharacterStatusDelta(type,cid,date){
   const desired={hq_new:30,shadow_ban:10,unbanned:30,hard_ban:0};
@@ -25694,6 +25764,24 @@ body.dashboard-shell .pb-row-tools button,body.dashboard-shell .pb-bot-tools but
     document.getElementById('cvMonthBreakdown').hidden=!e.target.open;
     if(e.target.open){const data=pbCvMonthData(pbCvMonthKey);if(data)cvRenderMonthBreakdown(data);}
   });
+  const ucuTabs=[...document.querySelectorAll('[data-ucu-view]')];
+  const chooseUcu=(selected,focus=false)=>{
+    for(const button of ucuTabs){
+      const active=button===selected;
+      button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;
+      document.getElementById(button.getAttribute('aria-controls')).hidden=!active;
+    }
+    if(focus)selected.focus();
+  };
+  for(const button of ucuTabs){
+    button.addEventListener('click',()=>chooseUcu(button));
+    button.addEventListener('keydown',e=>{
+      const next=e.key==='Home'?ucuTabs[0]:e.key==='End'?ucuTabs.at(-1):['ArrowLeft','ArrowRight'].includes(e.key)?ucuTabs.find(x=>x!==button):null;
+      if(next){e.preventDefault();chooseUcu(next,true);}
+    });
+  }
+  document.getElementById('cvUcuPeriod')?.addEventListener('change',cvRenderUcuTimeline);
+  document.getElementById('cvUcuAgeBot')?.addEventListener('change',cvRenderUcuTimeline);
   const capsTabs=[...document.querySelectorAll('[data-cv-caps-tab]')];
   for(const [i,button] of capsTabs.entries()){
     button.addEventListener('click',()=>cvSelectCapsTab(button.dataset.cvCapsTab));
