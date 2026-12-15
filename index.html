@@ -8445,8 +8445,17 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 
 <section class="cv-panel" id="cvPanel" aria-label="creator value">
   <div class="cv-content">
-<div class="cv-upgrade-tabs" role="tablist" aria-label="creator value views"><button type="button" id="cvTab-overview" role="tab" aria-controls="cvView-overview" aria-selected="true" tabindex="0" data-cv-tab="overview">overview</button><button type="button" id="cvTab-update" role="tab" aria-controls="cvView-update" aria-selected="false" tabindex="-1" data-cv-tab="update">update</button><button type="button" id="cvTab-caps" role="tab" aria-controls="cvView-caps" aria-selected="false" tabindex="-1" data-cv-tab="caps">caps</button><button type="button" id="cvTab-ledger" role="tab" aria-controls="cvView-ledger" aria-selected="false" tabindex="-1" data-cv-tab="ledger">ledger</button></div>
-<section class="cv-upgrade-view" id="cvView-update" role="tabpanel" aria-labelledby="cvTab-update" hidden>    <section class="cv-day-estimate" id="cvDayEstimate">
+<div class="cv-upgrade-tabs cv-main-tabs" role="tablist" aria-label="creator value views"><button type="button" id="cvTab-overview" role="tab" aria-controls="cvView-overview" aria-selected="true" tabindex="0" data-cv-tab="overview">overview</button><button type="button" id="cvTab-caps" role="tab" aria-controls="cvView-caps" aria-selected="false" tabindex="-1" data-cv-tab="caps">caps</button><button type="button" id="cvTab-ledger" role="tab" aria-controls="cvView-ledger" aria-selected="false" tabindex="-1" data-cv-tab="ledger">ledger</button></div>
+<section class="cv-upgrade-view" id="cvView-overview" role="tabpanel" aria-labelledby="cvTab-overview">
+  <section id="cvOverviewLatest" class="cv-cap-recon-body" aria-labelledby="cvOverviewLatestHeading" hidden>
+    <h3 class="cv-cap-recon-heading" id="cvOverviewLatestHeading">creator value across all</h3>
+    <div id="cvOverviewLatestValues"></div>
+  </section>
+  <div class="cv-upgrade-tabs cv-overview-tabs" role="tablist" aria-label="creator value overview views">
+    <button type="button" id="cvTab-update" role="tab" aria-controls="cvView-update" aria-selected="true" tabindex="0" data-cv-overview-tab="update">update</button>
+    <button type="button" id="cvOverviewTab-reconstruction" role="tab" aria-controls="cvCaps-reconstruction" aria-selected="false" tabindex="-1" data-cv-overview-tab="reconstruction">reconstruction</button>
+  </div>
+<section class="cv-upgrade-view" id="cvView-update" role="tabpanel" aria-labelledby="cvTab-update">    <section class="cv-day-estimate" id="cvDayEstimate">
       <div class="cv-day-head">
         <div class="cv-day-title-row"><span>creator value update</span><button id="cvDayHistoryButton" class="cv-day-date-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="cvHistoryWheel">select date</button><small id="cvDayDate">—</small></div>
         <div class="cv-day-change"><strong id="cvDayTotal">—</strong><small id="cvDayChangeKind"></small></div>
@@ -8538,7 +8547,22 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 
 </details>
 </section>
-<section class="cv-upgrade-view" id="cvView-overview" role="tabpanel" aria-labelledby="cvTab-overview"><div id="cvPrimaryLevelSlot" class="pb-home-hero-stack"></div><div class="cv-hero" hidden aria-hidden="true">
+  <div id="cvCaps-reconstruction" class="cv-caps-view" role="tabpanel" aria-labelledby="cvOverviewTab-reconstruction" hidden>
+    <small id="cvCapLedgerStatus" role="status" hidden></small>
+    <div id="cvReplayMount"></div>
+    <script>if(new URLSearchParams(location.search).get("cv-replay")!=="1")document.getElementById("cvReplayMount").remove();</script>
+        <div class="cv-cap-recon" id="cvCapReconstructionPanel">
+      <div class="cv-cap-recon-body">
+        <div class="cv-cap-recon-toolbar">
+          <label for="cvCapReconDate">cv update date</label>
+          <select id="cvCapReconDate" aria-label="select historical cv date"></select>
+        </div>
+        <h3 class="cv-cap-recon-heading" id="cvCapReconstructionShort">creator value across all</h3>
+        <div id="cvCapReconResult" aria-live="polite">select a cv update to inspect cap estimates.</div>
+      </div>
+    </div>
+  </div>
+<div id="cvPrimaryLevelSlot" class="pb-home-hero-stack"></div><div class="cv-hero" hidden aria-hidden="true">
       <div id="cvHubBadge" class="cv-hub-level-badge" aria-hidden="true"><img id="cvHubBadgeImage" alt="" hidden><span id="cvHubBadgeFallback">Lv—</span></div>
       <div>
         <div class="cv-kicker">current creator value</div>
@@ -8572,11 +8596,11 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
       add a settlement entry from the 1st to calculate the next settlement.
     </div>
 
+
 </section>
 <section class="cv-upgrade-view" id="cvView-caps" role="tabpanel" aria-labelledby="cvTab-caps" hidden>
   <div class="cv-upgrade-tabs cv-caps-subtabs" role="tablist" aria-label="cap views">
     <button type="button" id="cvCapsTab-character" role="tab" data-cv-caps-tab="character" aria-controls="cvCaps-character" aria-selected="true">character value</button>
-    <button type="button" id="cvCapsTab-reconstruction" role="tab" data-cv-caps-tab="reconstruction" aria-controls="cvCaps-reconstruction" aria-selected="false" tabindex="-1">reconstruction</button>
     <button type="button" id="cvCapsTab-capped" role="tab" data-cv-caps-tab="capped" aria-controls="cvCaps-capped" aria-selected="false" tabindex="-1">ucu</button>
   </div>
   <div id="cvCaps-character" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-character">
@@ -8588,23 +8612,6 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
       <div class="cv-bot-estimator"><div id="cvBotEstimatorRows" class="cv-bot-estimator-rows"></div></div>
       <p class="cv-caps-explainer" id="cvCharacterEmpty" hidden></p>
     </div>
-  </div>
-  <div id="cvCaps-reconstruction" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-reconstruction" hidden>
-    <small id="cvCapLedgerStatus" role="status" hidden></small>
-    <div id="cvReplayMount"></div>
-    <script>if(new URLSearchParams(location.search).get("cv-replay")!=="1")document.getElementById("cvReplayMount").remove();</script>
-    <details class="cv-cap-recon" open><summary>daily CV check</summary>
-    <div class="cv-cap-recon" id="cvCapReconstructionPanel">
-      <div class="cv-cap-recon-body">
-        <div class="cv-cap-recon-toolbar">
-          <label for="cvCapReconDate">cv update date</label>
-          <select id="cvCapReconDate" aria-label="select historical cv date"></select>
-        </div>
-        <h3 class="cv-cap-recon-heading" id="cvCapReconstructionShort">creator value across all</h3>
-        <div id="cvCapReconResult" aria-live="polite">select a cv update to inspect cap estimates.</div>
-      </div>
-    </div>
-    </details>
   </div>
   <div id="cvCaps-capped" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-capped" hidden>
     <div class="cv-upgrade-tabs cv-half-tabs" role="tablist" aria-label="UCU views">
@@ -14233,6 +14240,16 @@ function cvCapObservedTable(interval){
       `<tr><th scope="row">${cvCapReconEsc(row.name)}${row.stale?' <small>stale</small>':''}</th><td>${count(row.start)}</td><td>${count(row.current)}</td><td>+${count(row.messages)}</td></tr>`).join('')}</tbody></table>`:''}
   </div>`;
 }
+function cvDailyOverviewTiles(book){
+  const f=cvObservedSigned,n=x=>Number.isFinite(x)?fmt.format(x):'—';
+  const net=book.profileEnd-book.profileStart;
+  const short=book.unassigned<-1e-7||book.unsupported;
+  const messageCv=short?'—':f(book.message), ucuCv=short?'—':f(book.ucu);
+  return '<div class="cv-cap-recon-score">'+[
+    ['profile total',n(book.profileEnd)],['new update',f(net)],['new value',f(book.organic)],
+    ['adjustments',f(book.adjustments)],['message value',messageCv],['ucu value',ucuCv]
+  ].map(([label,v])=>'<div><small>'+label+'</small><strong>'+v+'</strong></div>').join('')+'</div>';
+}
 function renderCvCapReconstruction(){
   const select=document.querySelector('#cvCapReconDate');
   const box=document.querySelector('#cvCapReconResult');
@@ -14243,21 +14260,25 @@ function renderCvCapReconstruction(){
   const old=select.value;
   select.innerHTML=dates.map(date=>`<option value="${cvCapReconEsc(date)}">${shortGraphDate(date)}</option>`).join('');
   select.value=dates.includes(old)?old:(dates[0]||'');
+  const latestDate=dates[0];
+  const latestBook=cvTimelineModel?.byDate.get(latestDate);
+  const title=date=>'creator value across all'+(date?' • update '+date.split('-').reverse().join('/'):'');
+  const overview=document.getElementById('cvOverviewLatest');
+  if(overview){
+    overview.hidden=!latestBook;
+    document.getElementById('cvOverviewLatestHeading').textContent=title(latestDate);
+    document.getElementById('cvOverviewLatestValues').innerHTML=latestBook?cvDailyOverviewTiles(latestBook):'';
+  }
   const heading=document.querySelector('#cvCapReconstructionShort');
-  if(heading)heading.textContent='creator value across all'+(select.value?' • update '+select.value.split('-').reverse().join('/'):'');
+  if(heading){heading.textContent=title(select.value);heading.hidden=Boolean(latestBook&&select.value===latestDate);}
   if(!dates.length){box.textContent='Add a cv update first.';return;}
   const book=cvTimelineModel?.byDate.get(select.value);
   if(book){
     const f=cvObservedSigned,n=x=>Number.isFinite(x)?fmt.format(x):'—';
-    const net=book.profileEnd-book.profileStart;
     const short=book.unassigned<-1e-7||book.unsupported;
-    const messageCv=short?'—':f(book.message), ucuCv=short?'—':f(book.ucu);
     const residual=book.unsupported?book.shortfall:book.unassigned;
     const rows=[...book.alloc].filter(([,r])=>!r.postCap&&(r.raw>0||r.cap)).sort((a,b)=>(b[1].raw||0)-(a[1].raw||0));
-    const head='<div class="cv-cap-recon-score">'+[
-      ['profile total',n(book.profileEnd)],['new update',f(net)],['new value',f(book.organic)],
-      ['adjustments',f(book.adjustments)],['message value',messageCv],['ucu value',ucuCv]
-    ].map(([label,v])=>'<div><small>'+label+'</small><strong>'+v+'</strong></div>').join('')+'</div>';
+    const head=select.value===latestDate?'':cvDailyOverviewTiles(book);
     const adjustments=book.events.length?'<p class="cv-cap-recon-muted">'+book.events.map(e=>cvCapReconEsc(window.pbEffectiveCvLedger.TYPES[e.type]?.[0]||e.type)+' '+f(e.amount)+(e.cid?' · '+cvCapReconEsc(cvBotName(e.cid)):e.name?' · '+cvCapReconEsc(e.name):'')).join(' / ')+'</p>':'';
     const candidates=short&&book.capEvidence?.length
       ? '<p class="cv-cap-recon-muted">Possible caps: '+book.capEvidence.map(cid=>cvCapReconEsc(cvBotName(cid))).join(', ')+'</p>' : '';
@@ -14700,13 +14721,27 @@ function cvLedgerEditorShow(show,scroll=false){
   document.getElementById('cvLedgerAdd')?.setAttribute('aria-expanded',String(show));
   if(show&&scroll)editor.scrollIntoView({behavior:'smooth',block:'start'});
 }
-function cvSelectHubTab(tab,focus=false){
+function cvSelectOverviewTab(tab,focus=false){
+  const buttons=[...document.querySelectorAll('[data-cv-overview-tab]')];
+  if(!buttons.some(button=>button.dataset.cvOverviewTab===tab))return;
   const editor=document.getElementById('cvEntryEditor');
   const updateMount=document.getElementById('cvUpdateEditorMount');
   if(editor&&updateMount&&tab==='update'){
     if(editor.previousElementSibling!==updateMount)updateMount.after(editor);
     editor.hidden=false;editor.open=true;
   }
+  for(const button of buttons){
+    const yes=button.dataset.cvOverviewTab===tab;
+    button.setAttribute('aria-selected',String(yes));button.tabIndex=yes?0:-1;
+    document.getElementById(button.getAttribute('aria-controls')).hidden=!yes;
+    if(yes&&focus)button.focus();
+  }
+  if(tab==='reconstruction')window.pbOpenCvReplay?.();
+}
+function cvSelectHubTab(tab,focus=false){
+  const editor=document.getElementById('cvEntryEditor');
+  const subview=tab==='update'||tab==='reconstruction'?tab:null;
+  if(subview)tab='overview';
   if(editor&&tab==='ledger')cvLedgerEditorShow(Boolean(cvState.editingId||editor.parentNode?.id==='cvLedgerEditorMount'&&!editor.hidden));
   for(const button of document.querySelectorAll('[data-cv-tab]')){
     const yes=button.dataset.cvTab===tab;
@@ -14715,8 +14750,11 @@ function cvSelectHubTab(tab,focus=false){
     if(yes&&focus)button.focus();
   }
   window.pbSyncSharedDates?.();
-  if((tab==='caps'||tab==='update')&&eventsState.unlocked)cvReloadEffectiveLedger().catch(console.warn);
-  if(tab==='caps'&&!document.getElementById('cvCaps-reconstruction')?.hidden)window.pbOpenCvReplay?.();
+  if(tab==='overview'){
+    const active=document.querySelector('[data-cv-overview-tab][aria-selected="true"]');
+    cvSelectOverviewTab(subview||active?.dataset.cvOverviewTab||'update',Boolean(subview&&focus));
+  }
+  if((tab==='caps'||tab==='overview')&&eventsState.unlocked)cvReloadEffectiveLedger().catch(console.warn);
   if(tab==='ledger'){
     renderCvLedger();
     const frame=document.getElementById('cvAdminLedger');
@@ -14726,6 +14764,7 @@ function cvSelectHubTab(tab,focus=false){
 }
 function cvSelectCapsTab(tab,focus=false){
   const buttons=[...document.querySelectorAll('[data-cv-caps-tab]')];
+  if(tab==='reconstruction'){cvSelectHubTab('reconstruction',focus);return;}
   if(!buttons.some(button=>button.dataset.cvCapsTab===tab))return;
   for(const button of buttons){
     const yes=button.dataset.cvCapsTab===tab;
@@ -14733,7 +14772,6 @@ function cvSelectCapsTab(tab,focus=false){
     document.getElementById(button.getAttribute('aria-controls')).hidden=!yes;
     if(yes&&focus)button.focus();
   }
-  if(tab==='reconstruction')window.pbOpenCvReplay?.();
   if(tab==='capped')cvRenderUcuTimeline();
 }
 function cvCharacterStatusDelta(type,cid,date){
@@ -25665,7 +25703,11 @@ body.dashboard-shell .buzzing-source-lists #pbBotsView #pbAllBots.pb-bots-fullsc
 body.dashboard-shell #cvPanel :is(.cv-upgrade-view,#cvMonthBreakdown,#cvCharacterDetails)[hidden],#pbWebHub[hidden],.pb-integrated-section[hidden],#analyticsPanel [hidden],#eventsPrivate [hidden],#pbBotsView>#pbAllBots[hidden],#pbBotsView>#pbBotsTopSlots[hidden]{display:none!important}
 .cv-upgrade-tabs,.pb-integrated-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:0 0 12px;min-width:0}
 .pb-integrated-tabs.pb-rank-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
-body.dashboard-shell #cvPanel .cv-caps-subtabs{grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 10px}
+#cvPanel .cv-main-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+#cvPanel .cv-overview-tabs,body.dashboard-shell #cvPanel .cv-caps-subtabs{grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 10px}
+#cvPanel #cvOverviewLatest{margin:0 0 10px;border:1px solid #665169;border-radius:12px}
+#cvPanel :is(#cvOverviewLatest,#cvCapReconstructionShort)[hidden]{display:none!important}
+#cvPanel #cvPrimaryLevelSlot:not(:empty){margin-top:12px!important}
 body.dashboard-shell #cvPanel .cv-caps-view[hidden]{display:none!important}
 body.dashboard-shell #cvPanel .cv-caps-view .cv-cap-recon-body{border-top:0}
 body.dashboard-shell #cvPanel .cv-caps-explainer{margin:0 0 8px;color:#c6b0c3;font-size:12px;line-height:1.45}
@@ -25802,6 +25844,14 @@ body.dashboard-shell .pb-row-tools button,body.dashboard-shell .pb-bot-tools but
   }
   document.getElementById('cvUcuPeriod')?.addEventListener('change',cvRenderUcuTimeline);
   document.getElementById('cvUcuAgeBot')?.addEventListener('change',cvRenderUcuTimeline);
+  const overviewTabs=[...document.querySelectorAll('[data-cv-overview-tab]')];
+  for(const button of overviewTabs){
+    button.addEventListener('click',()=>cvSelectOverviewTab(button.dataset.cvOverviewTab));
+    button.addEventListener('keydown',e=>{
+      const next=e.key==='Home'?overviewTabs[0]:e.key==='End'?overviewTabs.at(-1):['ArrowLeft','ArrowRight'].includes(e.key)?overviewTabs.find(x=>x!==button):null;
+      if(next){e.preventDefault();cvSelectOverviewTab(next.dataset.cvOverviewTab,true);}
+    });
+  }
   const capsTabs=[...document.querySelectorAll('[data-cv-caps-tab]')];
   for(const [i,button] of capsTabs.entries()){
     button.addEventListener('click',()=>cvSelectCapsTab(button.dataset.cvCapsTab));
