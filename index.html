@@ -8455,43 +8455,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
     <button type="button" id="cvTab-update" role="tab" aria-controls="cvView-update" aria-selected="true" tabindex="0" data-cv-overview-tab="update">update</button>
     <button type="button" id="cvOverviewTab-reconstruction" role="tab" aria-controls="cvCaps-reconstruction" aria-selected="false" tabindex="-1" data-cv-overview-tab="reconstruction">reconstruction</button>
   </div>
-<section class="cv-upgrade-view" id="cvView-update" role="tabpanel" aria-labelledby="cvTab-update">    <section class="cv-day-estimate" id="cvDayEstimate">
-      <div class="cv-day-head">
-        <div class="cv-day-title-row"><span>creator value update</span><button id="cvDayHistoryButton" class="cv-day-date-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="cvHistoryWheel">select date</button><small id="cvDayDate">—</small></div>
-        <div class="cv-day-change"><strong id="cvDayTotal">—</strong><small id="cvDayChangeKind"></small></div>
-      </div>
-      <input id="cvDayHistoryDate" type="hidden" value="">
-      <div id="cvHistoryWheel" class="cv-history-wheel" role="dialog" aria-modal="true" aria-labelledby="cvHistoryWheelTitle" hidden>
-        <div class="cv-history-wheel-card">
-          <div class="cv-history-wheel-head">
-            <strong id="cvHistoryWheelTitle">creator value update</strong>
-            <button id="cvHistoryWheelCancel" type="button">cancel</button>
-          </div>
-          <div class="cv-history-wheel-columns" aria-label="Choose month, day and year">
-            <div class="cv-wheel-column" id="cvHistoryMonthWheel" role="listbox" aria-label="month" tabindex="0"></div>
-            <div class="cv-wheel-column" id="cvHistoryDayWheel" role="listbox" aria-label="day" tabindex="0"></div>
-            <div class="cv-wheel-column" id="cvHistoryYearWheel" role="listbox" aria-label="year" tabindex="0"></div>
-            <div class="cv-wheel-selection" aria-hidden="true"></div>
-          </div>
-          <button id="cvHistoryWheelApply" class="cv-history-wheel-apply" type="button">done</button>
-        </div>
-      </div>
-      <div class="cv-day-grid">
-        <div id="cvCharacterDetailsLink" role="button" tabindex="0" aria-expanded="false" aria-controls="cvCharacterDetails"><span>characters</span><strong id="cvDayCharacters">—</strong><small id="cvDayCharactersMeta">character CV</small></div>
-        <div id="cvMessageDetailsLink" role="button" tabindex="0" aria-label="view Message CV by bot" aria-haspopup="dialog" aria-controls="cvMessageDetailsDialog"><span>messages <b class="cv-message-link-mark" aria-hidden="true">↗</b></span><strong id="cvDayMessageCv">—</strong><small id="cvDayMessages">—</small></div>
-        <div><span>messages / UCU</span><strong id="cvMessagesPerUcu">—</strong><small id="cvMessagesPerUcuSource">—</small></div>
-        <div><span>UCU</span><strong id="cvDayUcuCv">—</strong><small id="cvDayUcu">—</small></div>
-      </div>
-      <div id="cvCharacterDetails" hidden></div>
-      <div id="cvDayFormula" class="cv-day-formula">—</div>
-      <div id="cvDayProfile" class="cv-day-formula" hidden></div>
-    </section>
-
-    <dialog id="cvMessageDetailsDialog" aria-labelledby="cvMessageDetailsTitle">
-      <div class="cv-message-details-head"><div><h3 id="cvMessageDetailsTitle">Message CV by bot</h3><small id="cvMessageDetailsDate"></small></div><button id="cvMessageDetailsClose" type="button" aria-label="close Message CV overview">×</button></div>
-      <div id="cvMessageDetailsBody"></div>
-    </dialog>
-
+<section class="cv-upgrade-view" id="cvView-update" role="tabpanel" aria-labelledby="cvTab-update">
 <div id="cvUpdateEditorMount"></div>
 <details class="cv-direct-entry" id="cvEntryEditor" open><summary id="cvEntryEditorTitle">cv update</summary>      <div class="cv-entry-form">
         <div class="cv-field cv-date-field">
@@ -8561,6 +8525,46 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
         <div id="cvCapReconResult" aria-live="polite">select a cv update to inspect cap estimates.</div>
       </div>
     </div>
+    <details class="cv-cap-recon" id="cvDailyBreakdown" hidden>
+      <summary>daily breakdown</summary>
+    <section class="cv-day-estimate" id="cvDayEstimate">
+      <div class="cv-day-head" hidden style="display:none">
+        <div class="cv-day-title-row"><span>creator value update</span><button id="cvDayHistoryButton" class="cv-day-date-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="cvHistoryWheel">select date</button><small id="cvDayDate">—</small></div>
+        <div class="cv-day-change"><strong id="cvDayTotal">—</strong><small id="cvDayChangeKind"></small></div>
+      </div>
+      <input id="cvDayHistoryDate" type="hidden" value="">
+      <div id="cvHistoryWheel" class="cv-history-wheel" role="dialog" aria-modal="true" aria-labelledby="cvHistoryWheelTitle" hidden>
+        <div class="cv-history-wheel-card">
+          <div class="cv-history-wheel-head">
+            <strong id="cvHistoryWheelTitle">creator value update</strong>
+            <button id="cvHistoryWheelCancel" type="button">cancel</button>
+          </div>
+          <div class="cv-history-wheel-columns" aria-label="Choose month, day and year">
+            <div class="cv-wheel-column" id="cvHistoryMonthWheel" role="listbox" aria-label="month" tabindex="0"></div>
+            <div class="cv-wheel-column" id="cvHistoryDayWheel" role="listbox" aria-label="day" tabindex="0"></div>
+            <div class="cv-wheel-column" id="cvHistoryYearWheel" role="listbox" aria-label="year" tabindex="0"></div>
+            <div class="cv-wheel-selection" aria-hidden="true"></div>
+          </div>
+          <button id="cvHistoryWheelApply" class="cv-history-wheel-apply" type="button">done</button>
+        </div>
+      </div>
+      <div class="cv-day-grid">
+        <div id="cvCharacterDetailsLink" role="button" tabindex="0" aria-expanded="false" aria-controls="cvCharacterDetails"><span>characters</span><strong id="cvDayCharacters">—</strong><small id="cvDayCharactersMeta">character CV</small></div>
+        <div id="cvMessageDetailsLink" role="button" tabindex="0" aria-label="view Message CV by bot" aria-haspopup="dialog" aria-controls="cvMessageDetailsDialog"><span>messages <b class="cv-message-link-mark" aria-hidden="true">↗</b></span><strong id="cvDayMessageCv">—</strong><small id="cvDayMessages">—</small></div>
+        <div><span>messages / UCU</span><strong id="cvMessagesPerUcu">—</strong><small id="cvMessagesPerUcuSource">—</small></div>
+        <div><span>UCU</span><strong id="cvDayUcuCv">—</strong><small id="cvDayUcu">—</small></div>
+      </div>
+      <div id="cvCharacterDetails" hidden></div>
+      <div id="cvDayFormula" class="cv-day-formula">—</div>
+      <div id="cvDayProfile" class="cv-day-formula" hidden></div>
+    </section>
+
+    <dialog id="cvMessageDetailsDialog" aria-labelledby="cvMessageDetailsTitle">
+      <div class="cv-message-details-head"><div><h3 id="cvMessageDetailsTitle">Message CV by bot</h3><small id="cvMessageDetailsDate"></small></div><button id="cvMessageDetailsClose" type="button" aria-label="close Message CV overview">×</button></div>
+      <div id="cvMessageDetailsBody"></div>
+    </dialog>
+
+    </details>
   </div>
 <div id="cvPrimaryLevelSlot" class="pb-home-hero-stack"></div><div class="cv-hero" hidden aria-hidden="true">
       <div id="cvHubBadge" class="cv-hub-level-badge" aria-hidden="true"><img id="cvHubBadgeImage" alt="" hidden><span id="cvHubBadgeFallback">Lv—</span></div>
@@ -14257,9 +14261,17 @@ function renderCvCapReconstruction(){
   const dates=cvEffectiveReplay?cvEffectiveReplay.periods.map(p=>p.to).reverse():[...new Set(cvSortedEntriesAsc()
     .filter(entry=>entry.type==='update'&&entry.date)
     .map(entry=>entry.date))].reverse();
-  const old=select.value;
+  const old=select.dataset.savedDate||select.value;
+  delete select.dataset.savedDate;
   select.innerHTML=dates.map(date=>`<option value="${cvCapReconEsc(date)}">${shortGraphDate(date)}</option>`).join('');
   select.value=dates.includes(old)?old:(dates[0]||'');
+  const dailyDetails=document.getElementById('cvDailyBreakdown');
+  if(dailyDetails)dailyDetails.hidden=!select.value;
+  const dailyDate=document.getElementById('cvDayHistoryDate');
+  if(dailyDate&&dailyDate.value!==select.value){
+    dailyDate.value=select.value;
+    renderCvDayEstimate();
+  }
   const latestDate=dates[0];
   const latestBook=cvTimelineModel?.byDate.get(latestDate);
   const title=date=>'creator value across all'+(date?' • update '+date.split('-').reverse().join('/'):'');
@@ -15250,6 +15262,8 @@ async function saveCvEntry(){
     if(type==='update'){
       const historyDate=document.querySelector('#cvDayHistoryDate');
       if(historyDate) historyDate.value=date;
+      const reconDate=document.getElementById('cvCapReconDate');
+      if(reconDate) reconDate.dataset.savedDate=date;
     }
 
     await loadCv({rethrow:true});
@@ -25706,7 +25720,7 @@ body.dashboard-shell #cvPanel :is(.cv-upgrade-view,#cvMonthBreakdown,#cvCharacte
 #cvPanel .cv-main-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
 #cvPanel .cv-overview-tabs,body.dashboard-shell #cvPanel .cv-caps-subtabs{grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 10px}
 #cvPanel #cvOverviewLatest{margin:0 0 10px;border:1px solid #665169;border-radius:12px}
-#cvPanel :is(#cvOverviewLatest,#cvCapReconstructionShort)[hidden]{display:none!important}
+#cvPanel :is(#cvOverviewLatest,#cvCapReconstructionShort,#cvDailyBreakdown)[hidden]{display:none!important}
 #cvPanel #cvPrimaryLevelSlot:not(:empty){margin-top:12px!important}
 body.dashboard-shell #cvPanel .cv-caps-view[hidden]{display:none!important}
 body.dashboard-shell #cvPanel .cv-caps-view .cv-cap-recon-body{border-top:0}
