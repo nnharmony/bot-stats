@@ -6852,6 +6852,7 @@ body.dashboard-shell #cvDayEstimate .cv-day-head{
   display:block!important;
   width:100%;
 }
+body.dashboard-shell #cvDayEstimate .cv-day-head[hidden]{display:none!important}
 body.dashboard-shell #cvDayEstimate .cv-day-title-row{
   display:flex!important;
   justify-content:space-between!important;
@@ -8528,7 +8529,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
     <details class="cv-cap-recon" id="cvDailyBreakdown" hidden>
       <summary>daily breakdown</summary>
     <section class="cv-day-estimate" id="cvDayEstimate">
-      <div class="cv-day-head" hidden style="display:none">
+      <div class="cv-day-head" hidden>
         <div class="cv-day-title-row"><span>creator value update</span><button id="cvDayHistoryButton" class="cv-day-date-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="cvHistoryWheel">select date</button><small id="cvDayDate">—</small></div>
         <div class="cv-day-change"><strong id="cvDayTotal">—</strong><small id="cvDayChangeKind"></small></div>
       </div>
