@@ -22991,7 +22991,72 @@ function pbSlotAwardsClick(event){
  button.setAttribute('aria-expanded','true');
 }
 
-function pbSlotAvatar(cid){const m=state.meta.get(cid)||{};
+// Event photos are kept on this device, not in synced event records.
+const pbEventPhotos=(()=>{
+ const byCid=new Map();
+ let opening;
+ const database=()=>opening||=new Promise((resolve,reject)=>{
+  const req=indexedDB.open('pb-event-photos-v1:'+EVENTS_PROFILE,1);
+  req.onupgradeneeded=()=>req.result.createObjectStore('photos',{keyPath:['cid','day']});
+  req.onsuccess=()=>resolve(req.result);
+  req.onerror=()=>reject(req.error);
+ }).catch(error=>{opening=null;throw error;});
+ const remember=({cid,day,blob})=>{
+  if(!byCid.has(cid))byCid.set(cid,new Map());
+  const dates=byCid.get(cid);
+  const old=dates.get(day);
+  dates.set(day,URL.createObjectURL(blob));
+  if(old)URL.revokeObjectURL(old);
+ };
+ const ready=Promise.resolve().then(async()=>{
+  const db=await database();
+  const tx=db.transaction('photos','readonly'),req=tx.objectStore('photos').openCursor();
+  await new Promise((resolve,reject)=>{
+   req.onsuccess=()=>{
+    const cursor=req.result;
+    if(!cursor){resolve();return;}
+    remember(cursor.value);cursor.continue();
+   };
+   req.onerror=()=>reject(req.error);
+  });
+ }).catch(()=>{});
+ function get(cid,day='',exact=false){
+  const dates=byCid.get(String(cid));
+  if(!dates)return '';
+  if(exact)return dates.get(day)||'';
+  let best='';
+  for(const key of dates.keys())if(key>best&&(!day||key<=day))best=key;
+  return dates.get(best)||'';
+ }
+ async function save(cid,day,file){
+  await ready;
+  if(file.size>35*1024*1024)throw Error('choose a photo under 35 MB');
+  const src=URL.createObjectURL(file),img=new Image();
+  let blob;
+  try{
+   await new Promise((resolve,reject)=>{
+    img.onload=resolve;img.onerror=()=>reject(Error('could not open this photo. Try a JPG or PNG.'));
+    img.src=src;
+   });
+   const canvas=document.createElement('canvas'),scale=Math.min(1,768/Math.max(img.naturalWidth,img.naturalHeight));
+   canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+   canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+   const ctx=canvas.getContext('2d');
+   ctx.fillStyle='#252525';ctx.fillRect(0,0,canvas.width,canvas.height);
+   ctx.drawImage(img,0,0,canvas.width,canvas.height);
+   blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(Error('could not process the photo')),'image/jpeg',.88));
+  }finally{URL.revokeObjectURL(src);}
+  const db=await database(),tx=db.transaction('photos','readwrite'),record={cid,day,blob};
+  await new Promise((resolve,reject)=>{
+   tx.oncomplete=resolve;tx.onabort=()=>reject(Error('could not save on this device'));
+   tx.objectStore('photos').put(record);
+  });
+  remember(record);
+ }
+ return {get,save,ready};
+})();
+function pbSlotAvatar(cid,day=''){const m=state.meta.get(cid)||{};
+ const local=pbEventPhotos.get(cid,day);if(local)return local;
  const url=[m.avatar_url,m.avatarUrl,m.image_url,m.imageUrl,m.avatar,m.image,m.thumbnail].find(x=>typeof x==='string'&&(/^(https?:\/\/|data:image\/)/i.test(x)||/^\.\/avatars\/[a-z\d_-]+\.(?:webp|svg)$/i.test(x)));
  return url||'';
 }
@@ -23020,7 +23085,7 @@ function pbRenderSlots(){
   // Unchanged position: show nothing, not a dash.
   const movement=(move?.label && move.label!=='—')?move.label:'';
   const listDetails=[Number.isFinite(collectors)?fmt.format(collectors)+' collectors':'— collectors',messageLabel,movement].filter(Boolean).join(' · ');
-  const portrait=thumbs?pbSlotAvatar(cid):'';
+  const portrait=thumbs?pbSlotAvatar(cid,date):'';
   return thumbs?`<div class="pb-slot-thumb">
     <div class="pb-slot-thumb-picture${portrait?' pb-slot-with-avatar':''}"${portrait?` style="--pb-slot-photo:url('${archiveEscape(encodeURI(portrait).replaceAll("'",'%27'))}'),url('${pbTopSlotsOriginalCard}')"` : ''}>
       ${portrait?'':`<img src="${pbTopSlotsOriginalCard}" alt="" loading="lazy">`}
@@ -23074,7 +23139,7 @@ function pbRenderBots(){if(!state.meta.size)return;
    (pbAttentionStatus(b.cid,statusDate)==='violation'?pbAttentionInline(b.cid,statusDate):'');
  pbSyncCompactBotToolbar?.(allRows,filtered);
  box.innerHTML=shown.map((b,index)=>{const startValue=b.startMessages,nowValue=b.messages,growthValue=b.growth,marks=statusMarks(b);
- const localThumb=pbSlotAvatar(b.cid),avatar=/^\.\/avatars\/[a-z0-9_-]+\.(?:svg|webp)$/i.test(localThumb)?localThumb:'';
+ const localThumb=pbSlotAvatar(b.cid),avatar=pbEventPhotos.get(b.cid)||(/^\.\/avatars\/[a-z0-9_-]+\.(?:svg|webp)$/i.test(localThumb)?localThumb:'');
  const toolsId='pb-bot-tools-'+index;
  return `<tr class="pb-bot-data-row">
  <td>
@@ -25270,9 +25335,9 @@ window.addEventListener('resize',()=>selectPage(activePage));
 // Page height is updated after rendering, image loads, font loading and resizing.
 root.addEventListener('load',e=>{if(e.target.tagName==='IMG')syncPage(activePage)},true);
 root.addEventListener('keydown',e=>{if(!e.target.closest('.page-tab')||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();selectPage(e.key==='Home'?0:e.key==='End'?4:(activePage+(e.key==='ArrowRight'?1:-1)+5)%5);$$('.page-tab')[activePage].focus()});
-function avatar(cid,cls=''){
+function avatar(cid,cls='',day=''){
  const m=state.meta.get(String(cid))||{},b=state.bots.find(b=>String(b.cid)===String(cid))||{};
- const src=[m.avatar_url,m.avatarUrl,m.image_url,m.imageUrl,m.avatar,m.image,m.thumbnail,b.avatar_url,b.avatarUrl,b.imageUrl].find(v=>typeof v==='string'&&(/^(https?:\/\/|data:image\/)/i.test(v)||/^\.\/avatars\/[a-z\d_-]+\.(?:webp|svg)$/i.test(v)));
+ const src=pbEventPhotos.get(cid,day)||[m.avatar_url,m.avatarUrl,m.image_url,m.imageUrl,m.avatar,m.image,m.thumbnail,b.avatar_url,b.avatarUrl,b.imageUrl].find(v=>typeof v==='string'&&(/^(https?:\/\/|data:image\/)/i.test(v)||/^\.\/avatars\/[a-z\d_-]+\.(?:webp|svg)$/i.test(v)));
  const name=m.name||b.name||cid;
  return src?'<img class="'+esc(cls)+'" src="'+esc(src)+'" alt="'+esc(name)+'" loading="lazy">':'<span class="avatar-initial" aria-label="'+esc(name)+'">'+esc(String(name).slice(0,1).toUpperCase())+'</span>';
 }
@@ -25373,14 +25438,15 @@ function buzzEventMeta(row){
 function newsCard(row,large=false){
  const title=nameFor(row.cid),meta=buzzEventMeta(row),index=lastNews.indexOf(row);
  const action=row.profileMilestone?'view chart':'view the event';
- if(large)return '<div>'+meta+'<h2>'+esc(title)+'</h2><p>'+esc(row.label)+'</p><button class="text-link" data-news="'+index+'">'+action+' '+icon('arrow')+'</button></div>'+(row.cid!=='__profile__'?'<button class="story-photo" data-news="'+index+'" aria-label="view event for '+esc(title)+'">'+avatar(row.cid)+'<span>'+esc(title)+'</span></button>':'');
+ const showPhoto=row.cid!=='__profile__'||!!pbEventPhotos.get(row.cid,row.date,true);
+ if(large)return '<div>'+meta+'<h2>'+esc(title)+'</h2><p>'+esc(row.label)+'</p><button class="text-link" data-news="'+index+'">'+action+' '+icon('arrow')+'</button></div>'+(showPhoto?'<button class="story-photo" data-news="'+index+'" aria-label="view event for '+esc(title)+'">'+avatar(row.cid,'',row.date)+'<span>'+esc(title)+'</span></button>':'');
  return '<button type="button" class="news-bit" data-buzz-kind="'+esc(row.kind)+'" data-news="'+index+'">'+meta+'<h3>'+esc(title)+'</h3><p>'+esc(row.label)+'</p>'+(row.note?'<p>'+esc(row.note)+'</p>':'')+'<span class="text-link">'+action+' '+icon('arrow')+'</span></button>';
 }
 function news(){
  lastNews=dashboardLatestEventRows();
  const statusKinds=new Set(['ban','violation','unbanned']),positive=lastNews.filter(r=>!statusKinds.has(r.kind));
  const lead=positive[0],leadEl=$('.lead-story');leadEl.hidden=!lead;
- if(lead){leadEl.innerHTML=newsCard(lead,true);leadEl.classList.toggle('no-photo',lead.cid==='__profile__')}
+ if(lead){leadEl.innerHTML=newsCard(lead,true);leadEl.classList.toggle('no-photo',!leadEl.querySelector('.story-photo'))}
  const hot=dashboardHotBotsData(1);
  $('.hot-bots').innerHTML=hot.rows.length?hot.rows.map((b,i)=>'<button type="button" class="hot-bot" data-chart-cid="'+esc(b.cid)+'" aria-label="'+esc(b.name)+' chart"><div class="hot-portrait">'+avatar(b.cid)+'<span class="hot-position">'+(i+1)+'</span></div><div class="hot-copy"><h3>'+esc(b.name)+'</h3><strong>'+signed(b.growth)+'</strong><small>'+num(b.messages)+' messages</small></div></button>').join(''):'<p class="empty-copy">Daily growth will appear after comparable updates.</p>';
  const moments=[positive.find(r=>r.kind==='milestone'),positive.find(r=>r.kind==='record')].filter(Boolean);
@@ -26636,6 +26702,45 @@ function pbBulkEventDraft(events,cid,date,tag){
   dateLabel.hidden=true;eventDate.setAttribute('aria-label','event date');eventToolbar.classList.add('pb-events-toolbar');
   eventToolbar.append(dateField,eventSearch);
   eventForm.querySelector('.event-inline-controls').hidden=true;
+  const photoBox=el('div','event-field pb-event-photo-field');
+  const photoInput=el('input');photoInput.type='file';photoInput.accept='image/*';photoInput.hidden=true;
+  const photoButton=el('button','pb-shared-bot-action');photoButton.type='button';
+  const photoPreview=el('img');photoPreview.alt='';photoPreview.width=38;photoPreview.height=38;photoPreview.hidden=true;
+  photoPreview.style.cssText='object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:8px';
+  const photoStatus=el('span');photoStatus.setAttribute('role','status');
+  const photoControls=el('div');photoControls.append(photoPreview,photoButton);
+  photoBox.append(photoControls,photoInput,photoStatus);
+  $('eventSave').closest('.event-actions').before(photoBox);
+  let photoBusy=false,photoPicker=null,photoNotice=null;
+  function refreshPhotoEditor(cid,day){
+    const src=pbEventPhotos.get(cid,day,true),profile=cid==='__profile__';
+    if(src&&photoPreview.getAttribute('src')!==src)photoPreview.src=src;
+    if(!src)photoPreview.removeAttribute('src');
+    photoPreview.hidden=!src;
+    photoButton.disabled=photoBusy||!/^\d{4}-\d\d-\d\d$/.test(day);
+    photoButton.textContent=(src?'replace ':'upload ')+(profile?'photo':'avatar');
+    photoStatus.textContent=photoNotice?.cid===cid&&photoNotice.day===day?photoNotice.text:src?'saved on this device':'';
+  }
+  photoButton.addEventListener('click',()=>{
+    photoPicker={cid:eventBot.value,day:eventDate.value};
+    photoInput.value='';photoInput.click();
+  });
+  photoInput.addEventListener('change',async()=>{
+    const file=photoInput.files?.[0],target=photoPicker;photoPicker=null;
+    if(!file||!target?.cid||photoBusy||!eventsState.unlocked)return;
+    const {cid,day}=target;
+    photoBusy=true;photoNotice={cid,day,text:'saving photo…'};refreshPhotoEditor(eventBot.value,eventDate.value);
+    try{
+      await pbEventPhotos.save(cid,day,file);
+      photoNotice={cid,day,text:'saved on this device ✓'};
+      dashboardRefresh();
+    }catch(error){photoNotice={cid,day,text:error.message||'could not save the photo'};}
+    finally{photoBusy=false;pbRefreshSharedEvents();}
+  });
+  void pbEventPhotos.ready.then(()=>{
+    pbRefreshSharedEvents();
+    dashboardRefresh();
+  });
   const eventRows=el('ul','pb-shared-list');eventRows.id='pbSharedEventBots';
   const eventParking=el('div');eventParking.hidden=true;eventParking.append(eventForm);
   const eventHistory=el('details','pb-event-list-history');eventHistory.append(el('summary','','history & export'),eventAll,saved);
@@ -26768,8 +26873,9 @@ function pbBulkEventDraft(events,cid,date,tag){
   function editEventRow(bot,rankMap,day,action,data,editor){
     const cid=String(bot.cid),character=cid!=='__profile__';
     const label=character?String(bot.name).replace(/^\p{L}/u,c=>c.toUpperCase()):bot.name;
-    const src=character?pbSlotAvatar(cid):'';
-    const photo=/^\.\/avatars\/[a-z\d_-]+\.(?:webp|svg)$/i.test(src)?`<img class="pb-event-row-avatar" src="${archiveEscape(src)}" width="24" height="24" alt="" loading="lazy" decoding="async">`:'';
+    const local=pbEventPhotos.get(cid,day,!character);
+    const src=local||(character?pbSlotAvatar(cid,day):'');
+    const photo=(local||/^\.\/avatars\/[a-z\d_-]+\.(?:webp|svg)$/i.test(src))?`<img class="pb-event-row-avatar" src="${archiveEscape(src)}" width="24" height="24" alt="" loading="lazy" decoding="async">`:'';
     const links=character?pbRestrictionLinks(cid,label,day,true):'';
     const {tags,changes,notes}=dayEventParts(data,cid,day);
     if(links.includes('data-pb-restriction="bans"'))tags.delete('banned');
@@ -26801,7 +26907,8 @@ function pbBulkEventDraft(events,cid,date,tag){
     }
     eventRows.innerHTML=rows.map(bot=>{
       const data=recordsFor(bot.cid,day),meta=editing?'':dayEventMeta(data,bot.cid,day);
-      if(!editing&&!meta)return '';
+      const photo=editing?'':pbEventPhotos.get(bot.cid,day,true);
+      if(!editing&&!meta&&!photo)return '';
       const button=editing&&bulkMode?'<input type="checkbox" class="pb-event-pick" data-pb-event-pick="'+archiveEscape(bot.cid)+'" aria-label="select '+archiveEscape(bot.name)+'"'+(bulkSelected.has(String(bot.cid))?' checked':'')+(bulkBusy?' disabled':'')+'>':editing?`<button class="pb-shared-bot-action" type="button" aria-expanded="${String(cid===String(bot.cid))}" data-pb-event-edit-row="${archiveEscape(bot.cid)}" aria-label="edit events for ${archiveEscape(bot.name)}">edit</button>`:'';
       const id=archiveEscape(bot.cid),name=archiveEscape(bot.name);
       const checked=checking&&boosterChecked(day).has(String(bot.cid));
@@ -26811,13 +26918,13 @@ function pbBulkEventDraft(events,cid,date,tag){
         <button type="button" class="pb-shared-bot-action pb-booster-checked" data-pb-booster-check="${id}" aria-label="checked: ${name}" aria-pressed="${checked}">${checked?'checked ✓':'mark checked'}</button>
       </div>`:'';
       return editing?editEventRow(bot,map,day,button,data,checklist):
-        sharedRow(bot,map,day,pbEventChartAction(bot.cid,day,bot.name),meta,'',bot.cid!=='__profile__');
+        sharedRow(bot,map,day,pbEventChartAction(bot.cid,day,bot.name),meta,photo?`<img class="pb-event-row-avatar" src="${archiveEscape(photo)}" width="48" height="48" alt="${archiveEscape(bot.name)} · ${archiveEscape(day)}" loading="lazy">`:'',bot.cid!=='__profile__');
     }).join('')||(checking
       ? '<li class="dashboard-empty">'+(search&&boosterCandidates.length?'no matches in the booster checklist.':'no characters to check for this date.')+'</li>'
       : '<li class="dashboard-empty">no characters with events for this date.</li>');
     if(editing&&!bulkMode&&!eventsState.filterAll&&cid){
       const row=[...eventRows.children].find(r=>r.dataset.pbSharedCid===cid);
-      if(row)row.append(eventForm);
+      if(row){row.append(eventForm);refreshPhotoEditor(cid,day);}
     }
   };
   const eventMode=addTabs(eventPrivate,eventToolbar,[['edit','edit events'],['list','event list']],key=>{
