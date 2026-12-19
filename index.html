@@ -23052,11 +23052,7 @@ const pbEventPhotos=(()=>{
  }
  return {get,save,ready};
 })();
-function pbSlotAvatar(cid,day=''){const m=state.meta.get(cid)||{};
- const local=pbEventPhotos.get(cid,day);if(local)return local;
- const url=[m.avatar_url,m.avatarUrl,m.image_url,m.imageUrl,m.avatar,m.image,m.thumbnail].find(x=>typeof x==='string'&&(/^(https?:\/\/|data:image\/)/i.test(x)||/^\.\/avatars\/[a-z\d_-]+\.(?:webp|svg)$/i.test(x)));
- return url||'';
-}
+function pbSlotAvatar(cid,day=''){return pbEventPhotos.get(cid,day);}
 function pbRenderSlots(){
  topSlotsLoadLocal();const dates=topSlotsSavedDates(),sel=document.getElementById('pbSlotsDate');if(!sel)return;
  if(!pbPortfolioUi.slotDate||!dates.includes(pbPortfolioUi.slotDate))pbPortfolioUi.slotDate=dates.at(-1)||topSlotsDefaultDate();
@@ -23136,7 +23132,7 @@ function pbRenderBots(){if(!state.meta.size)return;
    (pbAttentionStatus(b.cid,statusDate)==='violation'?pbAttentionInline(b.cid,statusDate):'');
  pbSyncCompactBotToolbar?.(allRows,filtered);
  box.innerHTML=shown.map((b,index)=>{const startValue=b.startMessages,nowValue=b.messages,growthValue=b.growth,marks=statusMarks(b);
- const localThumb=pbSlotAvatar(b.cid),avatar=pbEventPhotos.get(b.cid)||(/^\.\/avatars\/[a-z0-9_-]+\.(?:svg|webp)$/i.test(localThumb)?localThumb:'');
+ const avatar=pbSlotAvatar(b.cid);
  const toolsId='pb-bot-tools-'+index;
  return `<tr class="pb-bot-data-row">
  <td>
@@ -25333,7 +25329,7 @@ root.addEventListener('load',e=>{if(e.target.tagName==='IMG')syncPage(activePage
 root.addEventListener('keydown',e=>{if(!e.target.closest('.page-tab')||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();selectPage(e.key==='Home'?0:e.key==='End'?4:(activePage+(e.key==='ArrowRight'?1:-1)+5)%5);$$('.page-tab')[activePage].focus()});
 function avatar(cid,cls='',day=''){
  const m=state.meta.get(String(cid))||{},b=state.bots.find(b=>String(b.cid)===String(cid))||{};
- const src=pbEventPhotos.get(cid,day)||[m.avatar_url,m.avatarUrl,m.image_url,m.imageUrl,m.avatar,m.image,m.thumbnail,b.avatar_url,b.avatarUrl,b.imageUrl].find(v=>typeof v==='string'&&(/^(https?:\/\/|data:image\/)/i.test(v)||/^\.\/avatars\/[a-z\d_-]+\.(?:webp|svg)$/i.test(v)));
+ const src=pbEventPhotos.get(cid,day,cid==='__profile__'&&!!day);
  const name=m.name||b.name||cid;
  return src?'<img class="'+esc(cls)+'" src="'+esc(src)+'" alt="'+esc(name)+'" loading="lazy">':'<span class="avatar-initial" aria-label="'+esc(name)+'">'+esc(String(name).slice(0,1).toUpperCase())+'</span>';
 }
@@ -26875,9 +26871,8 @@ function pbBulkEventDraft(events,cid,date,tag){
   function editEventRow(bot,rankMap,day,action,data,editor){
     const cid=String(bot.cid),character=cid!=='__profile__';
     const label=character?String(bot.name).replace(/^\p{L}/u,c=>c.toUpperCase()):bot.name;
-    const local=pbEventPhotos.get(cid,day,!character);
-    const src=local||(character?pbSlotAvatar(cid,day):'');
-    const photo=(local||/^\.\/avatars\/[a-z\d_-]+\.(?:webp|svg)$/i.test(src))?`<img class="pb-event-row-avatar" src="${archiveEscape(src)}" width="24" height="24" alt="" loading="lazy" decoding="async">`:'';
+    const src=pbEventPhotos.get(cid,day,!character);
+    const photo=src?`<img class="pb-event-row-avatar" src="${archiveEscape(src)}" width="24" height="24" alt="" loading="lazy" decoding="async">`:'';
     const links=character?pbRestrictionLinks(cid,label,day,true):'';
     const {tags,changes,notes}=dayEventParts(data,cid,day);
     if(links.includes('data-pb-restriction="bans"'))tags.delete('banned');
