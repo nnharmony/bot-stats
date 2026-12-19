@@ -23025,24 +23025,8 @@ const pbEventPhotos=(()=>{
   for(const key of dates.keys())if(key>best&&(!day||key<=day))best=key;
   return dates.get(best)||'';
  }
- async function save(cid,day,file){
+ async function save(cid,day,blob){
   await ready;
-  if(file.size>35*1024*1024)throw Error('choose a photo under 35 MB');
-  const src=URL.createObjectURL(file),img=new Image();
-  let blob;
-  try{
-   await new Promise((resolve,reject)=>{
-    img.onload=resolve;img.onerror=()=>reject(Error('could not open this photo. Try a JPG or PNG.'));
-    img.src=src;
-   });
-   const canvas=document.createElement('canvas'),scale=Math.min(1,768/Math.max(img.naturalWidth,img.naturalHeight));
-   canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
-   canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
-   const ctx=canvas.getContext('2d');
-   ctx.fillStyle='#252525';ctx.fillRect(0,0,canvas.width,canvas.height);
-   ctx.drawImage(img,0,0,canvas.width,canvas.height);
-   blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(Error('could not process the photo')),'image/jpeg',.88));
-  }finally{URL.revokeObjectURL(src);}
   const db=await database(),tx=db.transaction('photos','readwrite'),record={cid,day,blob};
   await new Promise((resolve,reject)=>{
    tx.oncomplete=resolve;tx.onabort=()=>reject(Error('could not save on this device'));
@@ -26709,6 +26693,76 @@ function pbBulkEventDraft(events,cid,date,tag){
   const photoControls=el('div');photoControls.append(photoPreview,photoButton);
   photoBox.append(photoControls,photoInput,photoStatus);
   $('eventSave').closest('.event-actions').before(photoBox);
+  // Crop a copy after the device photo picker closes; cancelling retains the saved photo.
+  const cropDialog=el('dialog');cropDialog.id='pbAvatarCrop';cropDialog.setAttribute('aria-labelledby','pbAvatarCropTitle');
+  cropDialog.innerHTML='<form method="dialog"><h3 id="pbAvatarCropTitle">crop photo</h3>'+
+    '<p id="pbAvatarCropHint">Drag the photo and use the zoom slider.</p>'+
+    '<canvas width="360" height="360" tabindex="0" aria-label="crop preview" aria-describedby="pbAvatarCropHint"></canvas>'+
+    '<label>zoom <input type="range" min="1" max="4" step="0.05" value="1"></label>'+
+    '<div class="pb-avatar-crop-actions"><button value="cancel">cancel</button><button value="save">save crop</button></div></form>';
+  document.body.append(cropDialog);
+  const cropStyle=el('style');
+  cropStyle.textContent='#pbAvatarCrop{box-sizing:border-box;width:min(360px,calc(100% - 28px));max-height:calc(100dvh - 26px);padding:14px;background:#242124;color:#f5eef5;border:1px solid #6b5a70;border-radius:14px;overflow:auto}'+
+    '#pbAvatarCrop::backdrop{background:#000b}#pbAvatarCrop h3,#pbAvatarCrop p{margin:0 0 8px}#pbAvatarCrop p{font-size:13px;color:#ded3df}'+
+    '#pbAvatarCrop canvas{display:block;width:min(100%,52vh);height:auto;aspect-ratio:1;margin:auto;touch-action:none;cursor:grab;background:#252525;border-radius:8px}'+
+    '#pbAvatarCrop label{display:flex;align-items:center;gap:12px;margin:9px 0;font-size:13px}#pbAvatarCrop input{flex:1;min-width:0;accent-color:#c3a6cd}'+
+    '#pbAvatarCrop .pb-avatar-crop-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#pbAvatarCrop button{min-height:44px;background:#39303c;color:inherit;border:1px solid #6b5a70;border-radius:8px}'+
+    '#pbAvatarCrop :is(canvas,input,button):focus-visible{outline:2px solid #d6bddf;outline-offset:2px}';
+  document.head.append(cropStyle);
+  const cropCanvas=cropDialog.querySelector('canvas'),cropZoom=cropDialog.querySelector('input'),cropContext=cropCanvas.getContext('2d');
+  let cropSession=null,drag=null;
+  function paintAvatarCrop(){
+    if(!cropSession)return;
+    const c=cropSession,w=c.img.naturalWidth,h=c.img.naturalHeight,side=Math.min(w,h)/Number(cropZoom.value),half=side/2;
+    const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
+    c.x=clamp(c.x,half,w-half);c.y=clamp(c.y,half,h-half);
+    c.rect=[c.x-half,c.y-half,side,side];
+    cropContext.fillStyle='#252525';cropContext.fillRect(0,0,360,360);
+    cropContext.drawImage(c.img,...c.rect,0,0,360,360);
+  }
+  cropZoom.addEventListener('input',paintAvatarCrop);
+  cropCanvas.addEventListener('pointerdown',event=>{
+    if(!cropSession||drag||(event.pointerType==='mouse'&&event.button!==0))return;
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY};
+    cropCanvas.setPointerCapture(event.pointerId);
+  });
+  cropCanvas.addEventListener('pointermove',event=>{
+    if(!cropSession||drag?.id!==event.pointerId)return;
+    const scale=cropSession.rect[2]/cropCanvas.getBoundingClientRect().width;
+    cropSession.x-=(event.clientX-drag.x)*scale;cropSession.y-=(event.clientY-drag.y)*scale;
+    drag.x=event.clientX;drag.y=event.clientY;paintAvatarCrop();
+  });
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])cropCanvas.addEventListener(name,event=>{if(drag?.id===event.pointerId)drag=null;});
+  cropCanvas.addEventListener('keydown',event=>{
+    const dir={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
+    if(!cropSession||!dir)return;
+    event.preventDefault();
+    cropSession.x+=dir[0]*cropSession.rect[2]*.045;cropSession.y+=dir[1]*cropSession.rect[2]*.045;paintAvatarCrop();
+  });
+  async function chooseAvatarCrop(file){
+    if(file.size>35*1024*1024)throw Error('choose a photo under 35 MB');
+    const src=URL.createObjectURL(file),img=new Image();
+    try{
+      await new Promise((resolve,reject)=>{
+        img.onload=resolve;img.onerror=()=>reject(Error('could not open this photo. Try a JPG or PNG.'));
+        img.src=src;
+      });
+      cropSession={img,x:img.naturalWidth/2,y:img.naturalHeight/2};
+      cropZoom.value='1';cropDialog.returnValue='cancel';paintAvatarCrop();
+      const keep=await new Promise((resolve,reject)=>{
+        try{cropDialog.showModal();}
+        catch(error){reject(error);return;}
+        cropDialog.addEventListener('close',()=>resolve(cropDialog.returnValue==='save'),{once:true});
+      });
+      if(!keep)return null;
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=Math.min(768,Math.max(1,Math.round(cropSession.rect[2])));
+      const ctx=canvas.getContext('2d');
+      ctx.fillStyle='#252525';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(img,...cropSession.rect,0,0,canvas.width,canvas.height);
+      return await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('could not process the photo')),'image/jpeg',.9));
+    }finally{cropSession=null;drag=null;URL.revokeObjectURL(src);}
+  }
   let photoBusy=false,photoPicker=null,photoNotice=null;
   function refreshPhotoEditor(cid,day){
     const src=pbEventPhotos.get(cid,day,true),profile=cid==='__profile__';
@@ -26727,9 +26781,12 @@ function pbBulkEventDraft(events,cid,date,tag){
     const file=photoInput.files?.[0],target=photoPicker;photoPicker=null;
     if(!file||!target?.cid||photoBusy||!eventsState.unlocked)return;
     const {cid,day}=target;
-    photoBusy=true;photoNotice={cid,day,text:'saving photo…'};refreshPhotoEditor(eventBot.value,eventDate.value);
+    photoBusy=true;photoNotice=null;refreshPhotoEditor(eventBot.value,eventDate.value);
     try{
-      await pbEventPhotos.save(cid,day,file);
+      const blob=await chooseAvatarCrop(file);
+      if(!blob)return;
+      photoNotice={cid,day,text:'saving photo…'};refreshPhotoEditor(eventBot.value,eventDate.value);
+      await pbEventPhotos.save(cid,day,blob);
       photoNotice={cid,day,text:'saved on this device ✓'};
       dashboardRefresh();
     }catch(error){photoNotice={cid,day,text:error.message||'could not save the photo'};}
