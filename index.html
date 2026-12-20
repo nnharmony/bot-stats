@@ -22823,19 +22823,25 @@ function pbPortfolioComparisonRange(){
    : range.from;
  return {...range,baseline};
 }
-function pbPortfolioRows({baseline,to,includeNew=true}=pbPortfolioComparisonRange()){
+function pbPortfolioRows({baseline,to,includeNew=true, launchFromZero=false}=pbPortfolioComparisonRange()){
  const source=graphSourceDays(),byDate=new Map(source.map(entry=>[entry.date,entry]));
  const start=byDate.get(baseline),end=byDate.get(to);
+ const firstDays=launchFromZero&&includeNew?pbFirstMeasurementDates():null;
  const periodPair=includeNew?rankingsPeriodPairs(byDate):null;
  return [...state.meta.values()].map(meta=>{
   let a=trackerSafeBotAtEntry(start,meta.cid);
   const b=trackerSafeBotAtEntry(end,meta.cid);
-  // Same launch baseline as the rankings; no zero or reset for older bots with a missing reading.
+  const firstDay=firstDays?.get(String(meta.cid));
+  const bm=analyticsReliableNumber(b,'messages');
+  // Compare a new character from zero only when its first tracker entry falls
+  // inside this range. Never use zero to hide a gap for an existing character.
+  const newBaseline=!a&&bm!==null&&start&&firstDay>baseline&&firstDay<=to;
+  // Retain the recorded start for existing characters and collector counts.
   if(!a&&b&&periodPair){
    const pair=periodPair(baseline,to,meta.cid);
    if(pair?.partial)a=trackerSafeBotAtEntry(byDate.get(pair.from),meta.cid);
   }
-  const am=analyticsReliableNumber(a,'messages'),bm=analyticsReliableNumber(b,'messages');
+  const am=newBaseline?0:analyticsReliableNumber(a,'messages');
   const ac=analyticsReliableNumber(a,'collectors'),bc=analyticsReliableNumber(b,'collectors');
   return {cid:meta.cid,name:meta.name||meta.cid,url:meta.url,order:meta.creation_order??9999,isPublic:rankingsIsPublic({cid:meta.cid}),
    startMessages:am,messages:bm,collectors:bc,startCollectors:ac,
@@ -23090,7 +23096,7 @@ function pbSharedBotGrowth(bot,growth,date,showBooster=true){
   (Number.isFinite(growth)?(growth>0?'+':'')+fmt.format(growth):'—');
 }
 function pbRenderBots(){if(!state.meta.size)return;
- pbPickDates();pbSyncBotDay();const allRows=pbPortfolioRows(),rows=allRows.filter(r=>r.isPublic);pbPortfolioSummary(rows);pbPortfolioAchievements(rows);pbRenderSlots();
+ pbPickDates();pbSyncBotDay();const allRows=pbPortfolioRows({...pbPortfolioComparisonRange(),launchFromZero:true}),rows=allRows.filter(r=>r.isPublic);pbPortfolioSummary(rows);pbPortfolioAchievements(rows);pbRenderSlots();
  const query=(document.getElementById('search')?.value||'').toLowerCase(),sort=document.getElementById('sort')?.value||'creation';
  const collectorMode=sort==='collectors';
  const displayedGrowth=bot=>collectorMode?bot.collectorGrowth:bot.growth;
