@@ -18182,7 +18182,10 @@ function pbCvMonthData(key=''){
     return exact.filter(e=>e.type==='settlement').at(-1) || exact.at(-1) || null;
   };
   const start=atDate(from);
-  // Only an actual settlement can be a confirmed closing balance.
+  // The balance tiles show the ledger at each boundary, not just settlements.
+  const balanceAtDate=date=>atDate(date)||entries.filter(e=>e.date<date).at(-1)||null;
+  const displayStart=balanceAtDate(from),displayEnd=balanceAtDate(to);
+  // Only an actual settlement closes a settlement cycle for the calculations.
   const end=entries.filter(e=>e.date===to && e.type==='settlement').at(-1)||null;
   const current=month===lastMonth;
   const forecast=current?cvSettlementForecast():null;
@@ -18195,7 +18198,7 @@ function pbCvMonthData(key=''){
   const net=start && beforeEnd?Number(beforeEnd.total)-Number(start.total):NaN;
   const settlementDelta=priorSettlementEntry?Number(end.total)-Number(priorSettlementEntry.total):NaN;
   const recordedSettlement=Number.isFinite(settlementDelta) && settlementDelta<=0?settlementDelta:NaN;
-  return {month,firstMonth,lastMonth,lastProjection,entries,from,to,start,end,net,current,forecast:validForecast,recordedSettlement,openingLevel:projections[0]?.previousLevel||null};
+  return {month,firstMonth,lastMonth,lastProjection,entries,from,to,start,end,displayStart,displayEnd,net,current,forecast:validForecast,recordedSettlement,openingLevel:projections[0]?.previousLevel||null};
 }
 function pbRenderCvMonthHistory(){
   const data=pbCvMonthData(pbCvMonthKey);
@@ -18206,15 +18209,19 @@ function pbRenderCvMonthHistory(){
   const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
   set('cvSettlementStartDate',label(from));
   set('cvNextSettlement',label(to));
-  set('cvSettlementStartValue',start?(projected?'≈ ':'')+cvPresent(Number(start.total)):'—');
-  const closing=end?cvPresent(Number(end.total)):forecast?`≈ ${fmt.format(Math.round(forecast.estimated))}`:'—';
+  const opening=projected||current?start:data.displayStart;
+  set('cvSettlementStartValue',opening?(projected?'≈ ':'')+cvPresent(Number(opening.total)):'—');
+  const closing=end?cvPresent(Number(end.total)):forecast?`≈ ${fmt.format(Math.round(forecast.estimated))}`:
+    !current&&!projected&&data.displayEnd?cvPresent(Number(data.displayEnd.total)):'—';
   set('cvSettlementLoss',closing);
   set('cvEarnedMonth',projected?'—':Number.isFinite(net)?cvFormatSigned(net):'—');
   // "next" is the deduction at the next settlement, never the resulting balance.
   const deduction=current || projected
     ? (forecast?`≈ -${fmt.format(Math.round(forecast.loss))}`:'—')
-    : (Number.isFinite(recordedSettlement)?cvFormatSigned(recordedSettlement):'—');
+    : (Number.isFinite(recordedSettlement)?cvFormatSigned(recordedSettlement):'not recorded');
   set('cvSettlementEstimate',deduction);
+  const formula=document.getElementById('cvSettlementFormula');
+  if(formula)formula.hidden=!current||!!projected;
   set('cvMonthTitle',new Date(from+'T12:00:00').toLocaleDateString('en-GB',{month:'long',year:'numeric'}).toLowerCase());
   set('cvMonthStatus',projected?['projection · no additional growth',data.level?'Lv'+data.level:'',data.protected?'level protection':data.downgraded?'level downgrade':''].filter(Boolean).join(' · '):current?'current cycle':'history');
   document.getElementById('cvMonthPrev').disabled=month<=data.firstMonth;
