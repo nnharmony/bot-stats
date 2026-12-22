@@ -7836,11 +7836,6 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
     <div id="freezeCenterGrowth" class="freeze-center-list"></div>
   </section>
   <section class="freeze-center-card">
-    <div class="freeze-center-head"><strong>check activity</strong></div>
-    <div class="freeze-center-muted">check when you've chatted or noticed collectors · then the next two daily updates are checked.</div>
-    <div id="freezeCenterCheckActivity" class="freeze-center-list"></div>
-  </section>
-  <section class="freeze-center-card">
     <div class="freeze-center-head"><strong>pattern monitor</strong><button type="button" class="freeze-center-small-button" id="freezeCenterCopyPatterns">copy</button></div>
     <div id="freezeCenterPatterns" class="freeze-center-list"></div>
   </section>
@@ -7896,7 +7891,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
     <div id="freezeCenterTimeline" class="freeze-center-list"></div>
   </section>
   <section class="freeze-center-links"><button type="button" data-open-dashboard-view="backfill">historical backfill</button></section>
-  <p class="freeze-center-note">A stalled character is only marked Check Activity. After you start a check, two subsequent exact daily updates with zero growth confirm a freeze; any message growth closes the check.</p>
+  <p class="freeze-center-note">0 messages + a top slot or more collectors confirms a freeze. A flat day on its own does not.</p>
 </section>
 
 <section id="dashboardTopSlots" class="dashboard-slots" data-dashboard-view="slots" hidden>
@@ -10300,7 +10295,7 @@ function currentFreezeInfo(){
       cid,
       name:meta?.name||cid,
       since:assessment.startDate||'',
-      days:assessment.startDate?freezeCalendarDuration(assessment.startDate,date):1,
+      days:assessment.signals?.automaticZero?assessment.zeroStreak:(assessment.startDate?freezeCalendarDuration(assessment.startDate,date):1),
       threshold:assessment.confirmThreshold,
       startMessages:assessment.startMessages,
       type:assessment.freezeType || assessment.status,
@@ -10361,7 +10356,7 @@ function freezeHistory(){
     result.push({...item,start,end,days:item.days||freezeCalendarDuration(start,end),active:false,
       name:state.meta.get(String(item.cid))?.name||String(item.cid)});
   };
-  pbActivityHistory().filter(item=>item.end).forEach(item=>add(item));
+  freezePreviousConfirmedChecks().filter(item=>item.end).forEach(item=>add(item));
   state.meta.forEach((_meta,cid)=>manualFreezePeriodsForCid(cid).filter(item=>!item.active).forEach(add));
 
   // Keep already stored legacy automatic periods readable, without running
@@ -10378,6 +10373,20 @@ function freezeHistory(){
     if(startEvent&&endEvent)add({cid:startEvent.cid,start:startEvent.startDate||startEvent.date,end:endEvent.endDate||endEvent.date,
       type:endEvent.freezeType||startEvent.freezeType||'legacy',status:'legacy record',source:'legacy-record',startKnown:startEvent.startKnown!==false});
   });
+  const latest=pbHeatDayNumber(topSlotsDefaultDate());
+  if(latest!==null){
+    const evidence=freezeSlotEvidence(), existing=pbHeatOverlay(latest);
+    const ranks=new Map(topSlotsSavedDates().map(date=>[pbHeatDayNumber(date),
+      new Map(topSlotsSnapshot(date).map((value,i)=>[String(value),i+1]))]));
+    for(const [cid,data] of evidence){
+      const dates=[...data.keys()].filter(day=>day<=latest&&freezeZeroEvidence(data,day,ranks.get(day)?.get(cid))).sort((a,b)=>a-b);
+      if(!dates.length)continue;
+      const covered=day=>(existing.get(cid)||[]).some(p=>p.priority>=2&&day>=p.first&&day<=p.last);
+      for(const {first,last} of freezeConfirmedZeroPeriods(dates,covered,latest)){
+        add({cid,start:pbHeatIso(first),end:pbHeatIso(last),days:last-first+1,status:'confirmed',type:'confirmed freeze',source:'automatic-zero',startKnown:true});
+      }
+    }
+  }
   return result.sort((a,b)=>
     String(b.end||'').localeCompare(String(a.end||''))||
     String(b.start||b.windowStart||'').localeCompare(String(a.start||a.windowStart||''))||
@@ -18054,8 +18063,6 @@ function freezeCenterRender(){
   const timeline=[...(freezeAutoState.events||[]).filter(relevant),...manual]
     .sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
   const summary=[
-    ['check activity',subset.filter(item=>item.status==='check').length],
-    ['checking',subset.filter(item=>item.status==='checking').length],
     ['freeze',subset.filter(item=>item.status==='total').length],
     ['watching',subset.filter(item=>item.status==='watching').length]
   ];
@@ -18073,19 +18080,6 @@ function freezeCenterRender(){
         <b>${archiveEscape(freezePatternCompact(item.growth))}</b>
       </div>`).join(''):'<div class="freeze-center-muted">Not enough consecutive exact readings yet.</div>';
     }
-  }
-  const checkBox=document.querySelector('#freezeCenterCheckActivity');
-  if(checkBox){
-    const checks=subset.filter(item=>['check','checking','total'].includes(item.status));
-    checkBox.innerHTML=checks.length?checks.map(item=>{
-      const name=archiveEscape(names.get(item.cid)||item.cid);
-      const checked=pbFreezeActivityResult(item.cid,latest);
-      const label=item.status==='check'?'check activity':
-        item.status==='checking'?`checking · ${checked.updates}/2 updates`:'freeze confirmed';
-      const detail=Number.isFinite(item.growth)?`latest growth ${freezePatternCompact(item.growth)}`:'no exact growth';
-      const control=item.status==='check'?`<button type="button" class="freeze-center-small-button pb-activity-check-btn" data-freeze-activity-check="${archiveEscape(item.cid)}">check activity</button>`:'';
-      return `<div class="freeze-center-row pb-freeze-check-row"><div><b>${name}</b><div class="freeze-center-row-meta">${archiveEscape(label+' · '+detail)}</div></div>${control}</div>`;
-    }).join(''):'<div class="freeze-center-muted">no activity checks needed.</div>';
   }
   const patternBox=document.querySelector('#freezeCenterPatterns');
   if(patternBox)patternBox.innerHTML=patterns.length?patterns.map(item=>freezeCenterRow(names.get(item.cid)||item.cid,
@@ -18132,14 +18126,6 @@ function freezeCenterInit(){
   if(!root)return;
   root.querySelector('#freezeCenterBot')?.addEventListener('change',e=>freezeCenterSetBot(e.target.value));
   root.addEventListener('click',e=>{
-    const checking=e.target.closest('[data-freeze-activity-check]');
-    if(checking){
-      const cid=checking.dataset.freezeActivityCheck;
-      if(!pbFreezeActivityMark(cid)){
-        checking.textContent='no exact baseline';
-      }
-      return;
-    }
     const cid=e.target.closest('[data-freeze-center-cid]');
     if(cid){freezeCenterSetBot(cid.dataset.freezeCenterCid);return}
     const edit=e.target.closest('[data-freeze-action-edit]');
@@ -20132,10 +20118,50 @@ function freezeLegacyAssessmentForCid(cid,date=topSlotsDefaultDate(),options={})
   };
 }
 
-/* Final Activity Check workflow. A stalled pattern can request a check, but it
-   cannot confirm a freeze. Confirmation requires the user's check plus two
-   subsequent exact daily message updates with zero growth. */
-function freezeHasTopSlotStall(growth,rank){return growth===0&&Number.isInteger(rank)&&rank>0;}
+/* Exact zero message growth with a saved top slot or exact collector
+   growth confirms a freeze immediately. Missing data is not zero. */
+let freezeSlotEvidenceCache=null;
+function freezeSlotEvidence(){
+  const days=graphSourceDays();
+  const key=graphSourceCache?.daily===state.daily&&graphSourceCache.version===backfillReadRevision?graphSourceCache:null;
+  if(key&&freezeSlotEvidenceCache?.key===key)return freezeSlotEvidenceCache.data;
+  const data=pbHeatEvidenceIndex(pbHeatWithExactOverlap(days),[]).byCid;
+  if(key)freezeSlotEvidenceCache={key,data};
+  return data;
+}
+function freezePreviousConfirmedChecks(){
+  const history=pbActivityHistory();
+  if(!history.some(item=>!item.end&&item.confirmedDate))return history;
+  const evidence=freezeSlotEvidence();
+  return history.map(item=>{
+    if(item.end||!item.confirmedDate)return item;
+    const series=evidence.get(String(item.cid));
+    const first=pbHeatDayNumber(item.confirmedDate);
+    if(!series||first===null)return item;
+    const positive=[...series.keys()].find(day=>day>first&&pbHeatDelta(series.get(day),series.get(day-1),'messages')>0);
+    return positive===undefined?item:{...item,end:pbHeatIso(positive),status:'recovered'};
+  });
+}
+function freezeZeroEvidence(data,day,rank){
+  const before=data?.get(day-1),now=data?.get(day);
+  if(pbHeatDelta(now,before,'messages')!==0)return null;
+  const topSlot=Number.isInteger(rank)&&rank>0;
+  const collectors=pbHeatDelta(now,before,'collectors');
+  return topSlot||collectors>0?{topSlot,collectors}:null;
+}
+function freezeConfirmedZeroPeriods(days,covered,activeDate){
+  const periods=[], daySet=new Set(days);
+  let activeStart=activeDate+1;
+  while(daySet.has(activeStart-1))activeStart--;
+  let run=null;
+  for(const day of days){
+    if(day>=activeStart||covered(day))continue;
+    if(run&&day===run.last+1){run.last=day;continue;}
+    run={first:day,last:day};
+    periods.push(run);
+  }
+  return periods;
+}
 function freezeAssessmentForCid(cid,date=topSlotsDefaultDate(),options={}){
   const full=freezeGrowthSeriesForCid(cid).filter(row=>row.date<=date);
   const current=full.at(-1);
@@ -20144,54 +20170,33 @@ function freezeAssessmentForCid(cid,date=topSlotsDefaultDate(),options={}){
     slotRank:null,collectorGrowth:null,zeroStreak:0,legacyThreshold:2,suspectThreshold:1,confirmThreshold:2,
     startDate:'',startKnown:true,startMessages:null,profile:null,verified:false,verification:null,recovered:false,
     recoveryDate:'',openAuto:false,insufficient:true};
-  if(!current||current.date!==date)return empty;
-
-  const prior=full.slice(0,-1).filter(row=>Number.isFinite(row.growth)&&row.growth>=0);
-  const recentPrior=prior.slice(-7);
-  const baseline=freezePatternMedian(recentPrior.map(row=>row.growth));
-  const sequence=full.slice(-7).map(row=>row.growth);
-  const slots=topSlotsSnapshot(date);
-  const slotIndex=slots.indexOf(String(cid));
-  const slotRank=slotIndex>=0?slotIndex+1:null;
-  const collectorGrowth=Number.isFinite(current.collectorGrowth)?current.collectorGrowth:null;
-  const currentGrowth=current.growth;
-  const everGrew=prior.some(row=>row.growth>0);
-  const recentlyActive=recentPrior.some(row=>row.growth>0);
-  const collectorSignal=Number.isFinite(collectorGrowth)&&collectorGrowth>0;
-  const topSlotStall=freezeHasTopSlotStall(currentGrowth,slotRank);
-  const reasons=topSlotStall?['top slot #'+slotRank+' · 0 messages']:[];
-  let status='normal',active=false,startDate='',score=0,recovered=false,recoveryDate='';
-
-  if(!options.historical){
-    const check=pbFreezeActivityResult(String(cid),date);
-    if(check.status==='confirmed'){
-      pbRecordActivityFreeze(String(cid),check);
-      status='total';active=true;score=2;startDate=check.startDate;
-      reasons.push('activity checked · 2 daily updates with 0 messages');
-    }else if(check.status==='pending'){
-      status='checking';startDate=check.startDate;score=1;
-      reasons.push(`activity checked · ${check.updates}/2 updates`);
-    }else if(check.status==='recovered'){
-      recovered=true;recoveryDate=date;
-      reasons.push('activity found · check closed');
-      pbFinishActivityCheck(String(cid),date);
-    }else{
-      const resolved=pbLoadActivityChecks().__resolved?.[String(cid)]||'';
-      const shouldCheck=currentGrowth===0&&(topSlotStall||recentlyActive||collectorSignal||everGrew&&Number.isFinite(baseline)&&baseline>0);
-      if(shouldCheck&&!(resolved&&date<=resolved)){
-        status='check';score=1;startDate=date;
-        reasons.push('check activity required');
-        if(collectorSignal)reasons.push(`+${collectorGrowth} collectors while messages stayed at 0`);
-      }
-    }
+  const id=String(cid), day=pbHeatDayNumber(date);
+  const rankOn=d=>{const i=topSlotsSnapshot(pbHeatIso(d)).findIndex(slot=>String(slot)===id);return i===-1?null:i+1;};
+  const slotRank=day===null?null:rankOn(day);
+  const evidence=freezeSlotEvidence().get(id);
+  const confirmed=freezeZeroEvidence(evidence,day,slotRank);
+  if(confirmed){
+    let first=day;
+    while(freezeZeroEvidence(evidence,first-1,rankOn(first-1)))first--;
+    const reasons=[];
+    if(confirmed.topSlot)reasons.push('top slot #'+slotRank+' · 0 messages');
+    if(confirmed.collectors>0)reasons.push('+'+confirmed.collectors+' collectors · 0 messages');
+    return {...empty,status:'total',freezeType:'total',active:true,score:2,reasons,
+      signals:{automaticZero:true,topSlotStall:confirmed.topSlot,collectorSupport:confirmed.collectors>0},
+      growth:0,slotRank,sequence:[0],collectorGrowth:confirmed.collectors,
+      zeroStreak:day-first+1,confirmThreshold:1,startDate:pbHeatIso(first),
+      startMessages:pbHeatExact(evidence.get(first-1),'messages'),insufficient:false};
   }
-
+  if(!current||current.date!==date)return empty;
+  const prior=full.slice(0,-1).filter(row=>Number.isFinite(row.growth)&&row.growth>=0);
+  const baseline=freezePatternMedian(prior.slice(-7).map(row=>row.growth));
+  const sequence=full.slice(-7).map(row=>row.growth);
+  const collectorGrowth=Number.isFinite(current.collectorGrowth)?current.collectorGrowth:null;
+  const currentGrowth=current.growth,everGrew=prior.some(row=>row.growth>0);
   const ratio=Number.isFinite(baseline)&&baseline>0&&currentGrowth>=0?currentGrowth/baseline:null;
-  return {cid,date,status,freezeType:status==='total'?'total':status,active,score,reasons,signals:{collectorSupport:collectorSignal,topSlotStall},
-    sequence,baseline,growth:currentGrowth,ratio,slotRank,collectorGrowth,zeroStreak:currentGrowth===0?1:0,
-    legacyThreshold:2,suspectThreshold:1,confirmThreshold:2,startDate,startKnown:true,
-    startMessages:current.beforeMessages??null,profile:{everGrew},verified:false,verification:null,recovered,recoveryDate,
-    openAuto:false,insufficient:false};
+  return {...empty,status:'normal',freezeType:'normal',reasons:[],sequence,baseline,
+    growth:currentGrowth,ratio,slotRank,collectorGrowth,zeroStreak:currentGrowth===0?1:0,
+    startMessages:current.beforeMessages??null,profile:{everGrew},insufficient:false};
 }
 
 function freezePeriodsOverlap(a,b){
@@ -26614,7 +26619,7 @@ function pbHeatOverlay(lastDay){
     list.push({first:a,last:b-(exclusive&&end?1:0),label,priority});
     map.set(id,list);
   }
-  for(const item of pbActivityHistory())add(item.cid,item.start||item.confirmedDate,item.end,'freeze confirmed',4,true);
+  for(const item of freezePreviousConfirmedChecks())add(item.cid,item.start||item.confirmedDate,item.end,'freeze confirmed',4,true);
   const manual=new Map(),records=[...(eventsState.events||[])]
     .filter(e=>e.cid&&typeof e.status?.freeze==='boolean')
     .sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.updatedAt||a.createdAt||'').localeCompare(String(b.updatedAt||b.createdAt||'')));
@@ -26637,32 +26642,26 @@ function pbHeatOverlay(lastDay){
     const end=group.find(item=>item.kind==='ended');
     if(start&&end)add(start.cid,start.startDate||start.date,end.endDate||end.date,'recorded freeze',2,true);
   }
-  // Existing activity checks only: read but never call the write-capable assessor.
-  for(const [cid,check] of Object.entries(pbLoadActivityChecks())){
-    if(cid.startsWith('__')||!check?.date)continue;
-    const date=pbHeatIso(lastDay),result=pbFreezeActivityResult(cid,date);
-    if(result.status==='confirmed')add(cid,result.startDate||check.date,'','freeze confirmed',4);
-    if(result.status==='pending')add(cid,check.date,'','checking activity',1);
-  }
   return map;
 }
 function pbHeatRow(index,overlay,cid,first,last){
   const data=index.byCid.get(cid)||new Map(),periods=overlay.get(cid)||[],cells=[];
-  let sum=0,freezeDays=0,longest=0,run=0,signals=0,measured=0,lastMessages=null;
+  let sum=0,freezeDays=0,longest=0,run=0,measured=0,lastMessages=null;
   for(const [day,row] of data)if(day<=last&&!row.stale&&Number.isSafeInteger(row.messages)&&row.messages>=0)lastMessages=row.messages;
   for(let day=first;day<=last;day++){
     const current=data.get(day),previous=data.get(day-1),growth=pbHeatDelta(current,previous,'messages');
     const collectors=pbHeatDelta(current,previous,'collectors');
     const ranks=index.ranks.get(day),slot=ranks?.get(cid)??null;
     const recorded=periods.filter(p=>day>=p.first&&day<=p.last).reduce((a,p)=>!a||p.priority>a.priority?p:a,null);
-    const hasFreeze=!!recorded&&recorded.priority>=2;
-    const slotStall=freezeHasTopSlotStall(growth,slot);
-    const status=recorded?.label||(slotStall?'freeze signal · top slot + 0':'not flagged');
+    const confirmed=freezeZeroEvidence(data,day,slot);
+    const hasFreeze=!!confirmed||!!recorded&&recorded.priority>=2;
+    const reasons=confirmed?[confirmed.topSlot?'top slot + 0':'',confirmed.collectors>0?'+'+confirmed.collectors+' collectors · 0 messages':''].filter(Boolean):[];
+    const status=confirmed?'freeze confirmed · '+reasons.join(' · '):recorded?.label||'not flagged';
     if(growth!==null){sum+=growth;measured++;}
-    if(hasFreeze){freezeDays++;longest=Math.max(longest,++run);}else{run=0;if(slotStall)signals++;}
-    cells.push({day,growth,collectors,slot,slotSaved:!!ranks,slotStall,status,hasFreeze,missing:growth===null?pbHeatMissingReason(current,previous):''});
+    if(hasFreeze){freezeDays++;longest=Math.max(longest,++run);}else run=0;
+    cells.push({day,growth,collectors,slot,slotSaved:!!ranks,status,hasFreeze,missing:growth===null?pbHeatMissingReason(current,previous):''});
   }
-  return {cid,cells,lastMessages,sum,freezeDays,longest,signals,measured};
+  return {cid,cells,lastMessages,sum,freezeDays,longest,measured};
 }
 function pbHeatTone(growth){
   if(growth===null)return 'missing';
@@ -27314,7 +27313,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   const summarySection=el('section','freeze-center-card');
   summarySection.append($('freezeCenterSummary'));
   const boxFor=id=>$(id).closest('.freeze-center-card');
-  activityPane.append(summarySection,boxFor('freezeCenterCheckActivity'),boxFor('freezeCenterGrowth'),boxFor('freezeCenterActive'),freezeRoot.querySelector('.freeze-center-note'));
+  activityPane.append(summarySection,boxFor('freezeCenterGrowth'),boxFor('freezeCenterActive'),freezeRoot.querySelector('.freeze-center-note'));
   patternPane.append(boxFor('freezeCenterPatterns'));
   const actionForm=$('actionsPanel');
   const actionFormCard=actionForm.closest('.freeze-center-card');
@@ -27374,9 +27373,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(!heatDetails.open)heatDetails.showModal();
   }
   function heatRowLabel(row){
-    const n=row.freezeDays>0?row.freezeDays+' freeze d':'';
-    const signal=row.signals?row.signals+' slot '+(row.signals===1?'signal':'signals'):'';
-    return [n,signal].filter(Boolean).join(' · ');
+    return row.freezeDays>0?row.freezeDays+' freeze d':'';
   }
   const heatColWidth=76,heatGroup=16;
   function heatDrawWindow(force=false){
@@ -27450,11 +27447,11 @@ function pbBulkEventDraft(events,cid,date,tag){
       if(capFilter&&cvIsCappedBy(cid,pbHeatIso(last))!==(heatFilter.value==='capped'))return [];
       const row=pbHeatRow(index,overlay,cid,first,last);
       if(heatFilter.value==='small'&&!(row.lastMessages!==null&&row.lastMessages<10000))return [];
-      if(heatFilter.value==='freeze'&&!row.freezeDays&&!row.signals)return [];
+      if(heatFilter.value==='freeze'&&!row.freezeDays)return [];
       return [{...row,name:heatName(cid)}];
     });
-    rows.sort((a,b)=>(heatOrder.value==='longest'?b.longest-a.longest||b.freezeDays-a.freezeDays||b.signals-a.signals:
-      heatOrder.value==='freezes'?b.freezeDays-a.freezeDays||b.signals-a.signals||b.longest-a.longest:
+    rows.sort((a,b)=>(heatOrder.value==='longest'?b.longest-a.longest||b.freezeDays-a.freezeDays:
+      heatOrder.value==='freezes'?b.freezeDays-a.freezeDays||b.longest-a.longest:
       (b.measured?b.sum:-Infinity)-(a.measured?a.sum:-Infinity))||a.name.localeCompare(b.name));
     heatRange.textContent=heatDate(first)+' – '+heatDate(last)+' · newest first';
     heatSummary.textContent=rows.length?rows.length+' characters · tap a cell for details':'no characters match this filter';
@@ -27508,7 +27505,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   };
   let openFreezeCid='',freezeSaveBusy=false,freezeNotice='',targetFreezeCid='',monitorFilter='flagged';
   const filterSet=[['flagged','flagged'],['all','all characters'],['freezes','freezes'],['bans','bans'],['violations','violations'],
-    ['partial','partial freeze'],['checking','checking activity'],['active','active'],['inactive','inactive']];
+    ['partial','partial freeze'],['active','active'],['inactive','inactive']];
   for(const [key,label] of filterSet){
     const button=el('button','',label);button.type='button';button.dataset.pbFreezeFilter=key;
     button.addEventListener('click',()=>{
@@ -27522,9 +27519,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     const assessment=freezeAssessmentForCid(bot.cid,day);
     const labels=[];
     if(assessment.status==='total')labels.push('freeze confirmed');
-    else if(assessment.status==='checking')labels.push('checking activity');
     else if(pbFreezeFilterMatch('partial',assessment,data))labels.push('partial freeze');
-    else if(assessment.status==='check')labels.push('check activity');
     if(data.active.freeze)labels.push('manual freeze');
     if(data.prior.freeze&&!data.active.freeze)labels.push('freeze resolved');
     if(!labels.length&&assessment.recovered)labels.push('activity found');
@@ -27558,13 +27553,10 @@ function pbBulkEventDraft(events,cid,date,tag){
       const cid=archiveEscape(bot.cid),open=String(bot.cid)===openFreezeCid;
       if(!open&&!targetFreezeCid&&!freezeMatches(filter,result,data))return '';
       const action=`<button type="button" class="pb-shared-bot-action" data-pb-freeze-edit-row="${cid}" aria-expanded="${open}" aria-label="edit status for ${archiveEscape(bot.name)}">edit</button>`;
-      const check=isLatest&&assessment?.status==='check';
       const noStatus=assessment.insufficient?'no exact measurement':'no status flagged';
       const chips=labels.length?labels.map(label=>`<span class="pb-freeze-status-chip">${archiveEscape(label)}</span>`).join(''):
         `<span class="pb-freeze-no-status">${noStatus}</span>`;
-      const progress=assessment?.status==='checking'?assessment.reasons.find(reason=>/\d+\/2 updates/.test(reason))?.match(/\d+\/2 updates/)?.[0]:'';
-      const activity=check?`<button type="button" class="pb-shared-bot-action" data-freeze-activity-check="${cid}" aria-label="check activity for ${archiveEscape(bot.name)}">check activity</button>`:'';
-      const meta=`<div class="pb-freeze-row-status">${chips}${progress?`<span class="pb-freeze-no-status">${archiveEscape(progress)}</span>`:''}${activity}</div>`;
+      const meta=`<div class="pb-freeze-row-status">${chips}</div>`;
       let editor='';
       if(open){
         const field=(key,label,on)=>`<label><input type="checkbox" name="${key}"${on?' checked':''}>${label}</label>`;
