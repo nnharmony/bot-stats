@@ -27444,6 +27444,69 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(webChanges(data,entry)){webRender();webRestoreRow(cid);}
     else if(webNotice)webNotice.textContent='could not save on this device';
   }
+  const WEB_BACKUP_KIND='bot-stats/no-edit';
+  function webNoEditEntry(item){
+    if(item?.kind!=='no-edit'||typeof item.cid!=='string'||!/^[A-Za-z0-9_-]{1,48}$/.test(item.cid)||
+      typeof item.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(item.date)||
+      typeof item.stamp!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(item.stamp)||
+      !Number.isFinite(Date.parse(item.stamp)))return null;
+    return {cid:item.cid,date:item.date,stamp:item.stamp,kind:'no-edit',label:'no-edit'};
+  }
+  function webMergeNoEdit(changes,entries){
+    const key=e=>JSON.stringify([e.cid,e.date,e.stamp]);
+    const seen=new Set(changes.filter(e=>e?.kind==='no-edit').map(key)),added=[];
+    for(const entry of entries){
+      const id=key(entry);
+      if(!seen.has(id)){seen.add(id);added.push(entry);}
+    }
+    return added;
+  }
+  function webNoEditTransfer(){
+    const row=el('div','pb-web-tools');
+    const status=el('output');status.setAttribute('role','status');
+    const file=el('input');file.type='file';file.accept='.json,application/json';file.hidden=true;
+    const validData=()=>{
+      const raw=localStorage.getItem('pb-web-observations-v1:'+EVENTS_PROFILE);
+      const data=raw===null?{}:JSON.parse(raw);
+      if(!data||typeof data!=='object'||Array.isArray(data)||
+        (data.changes!==undefined&&!Array.isArray(data.changes)))throw Error('Existing web history could not be read. Nothing changed.');
+      return data;
+    };
+    const download=webAction('export no-edit',()=>{
+      try{
+        const entries=(validData().changes||[]).map(webNoEditEntry).filter(Boolean);
+        if(!entries.length){status.textContent='no no-edit events to export';return;}
+        const uri=URL.createObjectURL(new Blob([JSON.stringify({format:WEB_BACKUP_KIND,version:1,profile:EVENTS_PROFILE,entries})],{type:'application/json'}));
+        const link=el('a');link.href=uri;link.download='no-edit-events-'+webDate()+'.json';
+        document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(uri),15000);
+        status.textContent=entries.length+' no-edit events exported';
+      }catch(error){status.textContent=error.message||'could not export';}
+    });
+    const restore=webAction('import no-edit',()=>file.click());
+    file.onchange=async()=>{
+      const selected=file.files?.[0];file.value='';
+      if(!selected)return;
+      restore.disabled=true;
+      try{
+        if(selected.size>4*1024*1024)throw Error('Backup file is too large.');
+        const incoming=JSON.parse(await selected.text());
+        if(incoming?.format!==WEB_BACKUP_KIND||incoming.version!==1||incoming.profile!==EVENTS_PROFILE||
+          !Array.isArray(incoming.entries))throw Error('Choose a no-edit backup for this tracker.');
+        const entries=incoming.entries.map(webNoEditEntry);
+        if(entries.some(entry=>!entry))throw Error('Backup contains an invalid entry. Nothing changed.');
+        const current=validData(),added=webMergeNoEdit(current.changes||[],entries);
+        if(!added.length){status.textContent='no new no-edit events';return;}
+        if(!confirm('Add '+added.length+' no-edit events? Existing entries are kept.'))return;
+        if(!writeWeb({...current,changes:[...(current.changes||[]),...added]}))throw Error('Could not save on this device. Nothing changed.');
+        webRender();
+        const next=webBody.querySelector('[data-no-edit-import-status]');
+        if(next)next.textContent=added.length+' no-edit events added';
+      }catch(error){status.textContent=error.message||'could not import';}
+      finally{restore.disabled=false;}
+    };
+    status.dataset.noEditImportStatus='';
+    row.append(download,restore,file,status);return row;
+  }
   let webNotice;
   function webRender(){
     if(web.hidden)return;
@@ -27460,6 +27523,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     const webTags=new Set([...latestWeb].filter(([,on])=>on).map(([cid])=>cid));
     webBody.replaceChildren();
     if(webMode==='history'){
+      webBody.append(webNoEditTransfer());
       const history=observations.filter(item=>item.cid&&webStatus(item)!==null).map(item=>({
         date:item.date,cid:item.cid,label:(webStatus(item)?'web on':'web off')+(item.note?' · '+item.note:'')
       }));
