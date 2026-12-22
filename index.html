@@ -26704,7 +26704,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   dateLabel.hidden=true;eventDate.setAttribute('aria-label','event date');eventToolbar.classList.add('pb-events-toolbar');
   eventToolbar.append(dateField,eventSearch);
   eventForm.querySelector('.event-inline-controls').hidden=true;
-  const photoBox=el('div','event-field pb-event-photo-field');
+  const photoBox=el('div','event-field pb-event-photo-field');photoBox.hidden=true;
   const photoInput=el('input');photoInput.type='file';photoInput.accept='image/*';photoInput.hidden=true;
   const photoButton=el('button','pb-shared-bot-action');photoButton.type='button';
   const photoPreview=el('img');photoPreview.alt='';photoPreview.width=38;photoPreview.height=38;photoPreview.hidden=true;
@@ -26720,15 +26720,26 @@ function pbBulkEventDraft(events,cid,date,tag){
     '<p id="pbAvatarCropHint">Drag the photo and use the zoom slider.</p>'+
     '<canvas width="360" height="360" tabindex="0" aria-label="crop preview" aria-describedby="pbAvatarCropHint"></canvas>'+
     '<label>zoom <input type="range" min="1" max="4" step="0.05" value="1"></label>'+
-    '<div class="pb-avatar-crop-actions"><button value="cancel">cancel</button><button value="save">save crop</button><button value="event" hidden>save photo + event</button></div></form>';
-  document.body.append(cropDialog);
+    '<div class="pb-avatar-crop-actions"><button value="cancel">cancel</button><button value="save">save crop</button></div></form>';
+  const avatarModeDialog=el('dialog');avatarModeDialog.id='pbAvatarMode';
+  avatarModeDialog.setAttribute('aria-labelledby','pbAvatarModeTitle');
+  avatarModeDialog.innerHTML='<h3 id="pbAvatarModeTitle">avatar</h3>'+
+    '<div class="pb-avatar-mode-choices"><button type="button" data-avatar-mode="new">new <small>photo only</small></button>'+
+    '<button type="button" data-avatar-mode="edit">edit <small>photo + avatar event</small></button></div>'+
+    '<div class="pb-avatar-mode-actions"><button type="button" data-avatar-mode="tag">tag only</button>'+
+    '<button type="button" data-avatar-mode="cancel">cancel</button></div>';
+  document.body.append(cropDialog,avatarModeDialog);
   const cropStyle=el('style');
   cropStyle.textContent='#pbAvatarCrop{box-sizing:border-box;width:min(360px,calc(100% - 28px));max-height:calc(100dvh - 26px);padding:14px;background:#242124;color:#f5eef5;border:1px solid #6b5a70;border-radius:14px;overflow:auto}'+
     '#pbAvatarCrop::backdrop{background:#000b}#pbAvatarCrop h3,#pbAvatarCrop p{margin:0 0 8px}#pbAvatarCrop p{font-size:13px;color:#ded3df}'+
     '#pbAvatarCrop canvas{display:block;width:min(100%,52vh);height:auto;aspect-ratio:1;margin:auto;touch-action:none;cursor:grab;background:#252525;border-radius:8px}'+
     '#pbAvatarCrop label{display:flex;align-items:center;gap:12px;margin:9px 0;font-size:13px}#pbAvatarCrop input{flex:1;min-width:0;accent-color:#c3a6cd}'+
     '#pbAvatarCrop .pb-avatar-crop-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#pbAvatarCrop button{min-height:44px;background:#39303c;color:inherit;border:1px solid #6b5a70;border-radius:8px}'+
-    '#pbAvatarCrop[data-photo-event] .pb-avatar-crop-actions{grid-template-columns:.75fr 1fr 1.15fr}#pbAvatarCrop button[hidden]{display:none!important}'+
+    '#pbAvatarMode{box-sizing:border-box;width:min(340px,calc(100% - 28px));padding:14px;background:#242124;color:#f5eef5;border:1px solid #6b5a70;border-radius:14px}'+
+    '#pbAvatarMode::backdrop{background:#000b}#pbAvatarMode h3{margin:0 0 10px}.pb-avatar-mode-choices,.pb-avatar-mode-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}'+
+    '#pbAvatarMode button{min-height:44px;background:#39303c;color:inherit;border:1px solid #6b5a70;border-radius:8px}.pb-avatar-mode-choices small{display:block;color:#ded3df}'+
+    '.pb-avatar-mode-actions{margin-top:8px}#pbAvatarMode .pb-avatar-mode-actions button{background:transparent}'+
+    '.pb-event-photo-field[hidden],.pb-event-photo-field button[hidden],.pb-event-photo-field img[hidden]{display:none!important}'+
     '#pbAvatarCrop :is(canvas,input,button):focus-visible{outline:2px solid #d6bddf;outline-offset:2px}';
   document.head.append(cropStyle);
   const cropCanvas=cropDialog.querySelector('canvas'),cropZoom=cropDialog.querySelector('input'),cropContext=cropCanvas.getContext('2d');
@@ -26761,10 +26772,8 @@ function pbBulkEventDraft(events,cid,date,tag){
     event.preventDefault();
     cropSession.x+=dir[0]*cropSession.rect[2]*.045;cropSession.y+=dir[1]*cropSession.rect[2]*.045;paintAvatarCrop();
   });
-  async function chooseAvatarCrop(file,allowEvent){
-    cropDialog.toggleAttribute('data-photo-event',allowEvent);
-    cropDialog.querySelector('[value="event"]').hidden=!allowEvent;
-    cropDialog.querySelector('[value="save"]').textContent=allowEvent?'save photo only':'save crop';
+  async function chooseAvatarCrop(file,mode){
+    cropDialog.querySelector('[value="save"]').textContent=mode==='edit'?'save photo + event':mode==='new'?'save photo':'save crop';
     if(file.size>35*1024*1024)throw Error('choose a photo under 35 MB');
     const src=URL.createObjectURL(file),img=new Image();
     try{
@@ -26779,17 +26788,17 @@ function pbBulkEventDraft(events,cid,date,tag){
         catch(error){reject(error);return;}
         cropDialog.addEventListener('close',()=>resolve(cropDialog.returnValue),{once:true});
       });
-      if(keep!=='save'&&!(allowEvent&&keep==='event'))return null;
+      if(keep!=='save')return null;
       const canvas=document.createElement('canvas');
       canvas.width=canvas.height=Math.min(768,Math.max(1,Math.round(cropSession.rect[2])));
       const ctx=canvas.getContext('2d');
       ctx.fillStyle='#252525';ctx.fillRect(0,0,canvas.width,canvas.height);
       ctx.drawImage(img,...cropSession.rect,0,0,canvas.width,canvas.height);
       const blob=await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('could not process the photo')),'image/jpeg',.9));
-      return {blob,withEvent:keep==='event'};
+      return blob;
     }finally{cropSession=null;drag=null;URL.revokeObjectURL(src);}
   }
-  let photoBusy=false,photoPicker=null,photoNotice=null;
+  let photoBusy=false,photoPicker=null,photoNotice=null,avatarModeTarget=null;
   const pendingAvatarEvents=new Set();
   const avatarEventKey=(cid,day)=>JSON.stringify([cid,day]);
   function refreshPhotoEditor(cid,day){
@@ -26797,29 +26806,58 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(src&&photoPreview.getAttribute('src')!==src)photoPreview.src=src;
     if(!src)photoPreview.removeAttribute('src');
     photoPreview.hidden=!src;
+    photoButton.hidden=!profile;
     photoButton.disabled=photoBusy||!/^\d{4}-\d\d-\d\d$/.test(day);
     photoButton.textContent=(src?'replace ':'upload ')+(profile?'photo':'avatar');
     const pending=pendingAvatarEvents.has(avatarEventKey(cid,day));
     photoRetry.hidden=!pending;photoRetry.disabled=photoBusy;
     photoStatus.textContent=photoNotice?.cid===cid&&photoNotice.day===day?photoNotice.text:pending?'photo saved · event not saved':src?'saved on this device':'';
+    photoBox.hidden=!(profile||src||pending||photoStatus.textContent);
+  }
+  function openAvatarPicker(target,mode){
+    if(photoBusy||!target?.cid||!/^\d{4}-\d\d-\d\d$/.test(target.day))return;
+    photoPicker={...target,mode};
+    photoInput.value='';photoInput.click();
   }
   photoButton.addEventListener('click',()=>{
-    photoPicker={cid:eventBot.value,day:eventDate.value};
-    photoInput.value='';photoInput.click();
+    if(eventBot.value==='__profile__')openAvatarPicker({cid:eventBot.value,day:eventDate.value},'profile');
   });
+  $('eventTags').addEventListener('click',event=>{
+    const button=event.target.closest('button[data-tag="avatar"]');
+    const cid=eventBot.value,day=eventDate.value;
+    if(!button||!cid||cid==='__profile__'||eventsState.filterAll)return;
+    event.preventDefault();event.stopImmediatePropagation();
+    if(!eventsState.unlocked||photoBusy||avatarModeDialog.open||!/^\d{4}-\d\d-\d\d$/.test(day))return;
+    avatarModeTarget={cid,day};
+    avatarModeDialog.showModal();
+  },true);
+  avatarModeDialog.addEventListener('click',event=>{
+    const mode=event.target.closest('[data-avatar-mode]')?.dataset.avatarMode;
+    if(!mode)return;
+    const target=avatarModeTarget;avatarModeTarget=null;
+    avatarModeDialog.close();
+    if(!target||target.cid!==eventBot.value||target.day!==eventDate.value||!eventsState.unlocked)return;
+    if(mode==='new'||mode==='edit')openAvatarPicker(target,mode);
+    if(mode==='tag'){
+      const tags=new Set(selectedEventTags());
+      if(tags.has('avatar'))tags.delete('avatar');else tags.add('avatar');
+      setSelectedEventTags([...tags]);
+    }
+  });
+  avatarModeDialog.addEventListener('cancel',()=>{avatarModeTarget=null;});
   photoInput.addEventListener('change',async()=>{
     const file=photoInput.files?.[0],target=photoPicker;photoPicker=null;
     if(!file||!target?.cid||photoBusy||!eventsState.unlocked)return;
     const {cid,day}=target;
     photoBusy=true;photoNotice=null;refreshPhotoEditor(eventBot.value,eventDate.value);
     try{
-      const result=await chooseAvatarCrop(file,cid!=='__profile__');
-      if(!result)return;
+      const blob=await chooseAvatarCrop(file,target.mode);
+      if(!blob)return;
       photoNotice={cid,day,text:'saving photo…'};refreshPhotoEditor(eventBot.value,eventDate.value);
-      await pbEventPhotos.save(cid,day,result.blob);
+      await pbEventPhotos.save(cid,day,blob);
       photoNotice={cid,day,text:'saved on this device ✓'};
-      if(result.withEvent)await savePhotoEvent(cid,day);
-      else pendingAvatarEvents.delete(avatarEventKey(cid,day));
+      if(target.mode==='edit')await savePhotoEvent(cid,day);
+      else if(pendingAvatarEvents.has(avatarEventKey(cid,day)))photoNotice={cid,day,text:'photo saved · event not saved'};
       dashboardRefresh();
     }catch(error){photoNotice={cid,day,text:error.message||'could not save the photo'};}
     finally{photoBusy=false;pbRefreshSharedEvents();}
