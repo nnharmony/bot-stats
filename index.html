@@ -15094,6 +15094,7 @@ async function cvReloadEffectiveLedger(){
   cvState.adminRevisions=cvRevisionsFrom(e.events);
   cvState.loaded=true;
   renderCvDashboard();
+  window.pbRefreshGrowthHeatmap?.();
 }
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible'&&eventsState.unlocked)cvReloadEffectiveLedger().catch(console.warn);
@@ -20134,6 +20135,7 @@ function freezeLegacyAssessmentForCid(cid,date=topSlotsDefaultDate(),options={})
 /* Final Activity Check workflow. A stalled pattern can request a check, but it
    cannot confirm a freeze. Confirmation requires the user's check plus two
    subsequent exact daily message updates with zero growth. */
+function freezeHasTopSlotStall(growth,rank){return growth===0&&Number.isInteger(rank)&&rank>0;}
 function freezeAssessmentForCid(cid,date=topSlotsDefaultDate(),options={}){
   const full=freezeGrowthSeriesForCid(cid).filter(row=>row.date<=date);
   const current=full.at(-1);
@@ -20156,7 +20158,8 @@ function freezeAssessmentForCid(cid,date=topSlotsDefaultDate(),options={}){
   const everGrew=prior.some(row=>row.growth>0);
   const recentlyActive=recentPrior.some(row=>row.growth>0);
   const collectorSignal=Number.isFinite(collectorGrowth)&&collectorGrowth>0;
-  const reasons=[];
+  const topSlotStall=freezeHasTopSlotStall(currentGrowth,slotRank);
+  const reasons=topSlotStall?['top slot #'+slotRank+' · 0 messages']:[];
   let status='normal',active=false,startDate='',score=0,recovered=false,recoveryDate='';
 
   if(!options.historical){
@@ -20174,7 +20177,7 @@ function freezeAssessmentForCid(cid,date=topSlotsDefaultDate(),options={}){
       pbFinishActivityCheck(String(cid),date);
     }else{
       const resolved=pbLoadActivityChecks().__resolved?.[String(cid)]||'';
-      const shouldCheck=currentGrowth===0&&(recentlyActive||collectorSignal||everGrew&&Number.isFinite(baseline)&&baseline>0);
+      const shouldCheck=currentGrowth===0&&(topSlotStall||recentlyActive||collectorSignal||everGrew&&Number.isFinite(baseline)&&baseline>0);
       if(shouldCheck&&!(resolved&&date<=resolved)){
         status='check';score=1;startDate=date;
         reasons.push('check activity required');
@@ -20184,7 +20187,7 @@ function freezeAssessmentForCid(cid,date=topSlotsDefaultDate(),options={}){
   }
 
   const ratio=Number.isFinite(baseline)&&baseline>0&&currentGrowth>=0?currentGrowth/baseline:null;
-  return {cid,date,status,freezeType:status==='total'?'total':status,active,score,reasons,signals:{collectorSupport:collectorSignal},
+  return {cid,date,status,freezeType:status==='total'?'total':status,active,score,reasons,signals:{collectorSupport:collectorSignal,topSlotStall},
     sequence,baseline,growth:currentGrowth,ratio,slotRank,collectorGrowth,zeroStreak:currentGrowth===0?1:0,
     legacyThreshold:2,suspectThreshold:1,confirmThreshold:2,startDate,startKnown:true,
     startMessages:current.beforeMessages??null,profile:{everGrew},verified:false,verification:null,recovered,recoveryDate,
@@ -26459,6 +26462,38 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
   outline-color:#bdbdbd!important;
 }
 </style>
+<style id="pb-growth-heat-css">
+#pbGrowthHeat{min-width:0;max-width:100%;margin-top:8px;color:#f6edf6}
+#pbGrowthHeat[hidden]{display:none!important}
+#pbGrowthHeat h3{margin:0 0 8px;font-size:16px}
+#pbGrowthHeat .pb-heat-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#pbGrowthHeat .pb-heat-tools label{min-width:0;display:grid;gap:3px;font-size:11px;color:#d9cbdc}
+#pbGrowthHeat .pb-heat-tools select{box-sizing:border-box;width:100%;min-width:0;padding:4px;min-height:36px;font:inherit;color:#f6edf6;background:#29242b;border:1px solid #69566c;border-radius:7px}
+#pbGrowthHeat .pb-heat-range,#pbGrowthHeat .pb-heat-summary{font-size:11px;color:#dfcfe1;margin:7px 0}
+#pbGrowthHeat .pb-heat-legend{display:flex;flex-wrap:wrap;gap:3px 8px;margin:6px 0;font-size:10px}
+#pbGrowthHeat .pb-heat-legend span{display:inline-flex;align-items:center;gap:4px}
+#pbGrowthHeat .pb-heat-legend i{width:12px;height:12px;border-radius:3px;background:var(--heat-cell,#29262d);display:inline-block}
+#pbGrowthHeat .pb-heat-scroll{--heat-name:clamp(96px,29vw,154px);--heat-day:76px;max-width:100%;overflow:auto;max-height:min(65dvh,620px);border:1px solid #67566c;border-radius:9px;overscroll-behavior-x:contain}
+#pbGrowthHeat .pb-heat-grid{table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:11px;background:#28232a;margin:0}
+#pbGrowthHeat :is(th,td){padding:2px!important;border:0!important;box-sizing:border-box;text-align:center;height:34px}
+#pbGrowthHeat thead th{position:sticky;top:0;z-index:3;background:#302934;color:#f9f2f9;white-space:nowrap;height:30px}
+#pbGrowthHeat .pb-heat-name{position:sticky;left:0;z-index:2;background:#302934;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline:6px!important;box-shadow:1px 0 #66566d}
+#pbGrowthHeat thead .pb-heat-name{z-index:4}
+#pbGrowthHeat tbody .pb-heat-name small{display:block;color:#dac8de;font-size:9px;font-weight:400;text-overflow:ellipsis;overflow:hidden}
+#pbGrowthHeat .pb-heat-cell{display:block;position:relative;box-sizing:border-box;width:100%;min-height:31px;height:31px;padding:0 2px;color:#fff;background:var(--heat-cell,#39353c);font:inherit;font-weight:650;font-variant-numeric:tabular-nums;border:1px solid transparent;border-radius:4px;white-space:nowrap;cursor:pointer}
+#pbGrowthHeat .pb-heat-cell[data-slot],#pbGrowthHeat i[data-slot]{border:2px solid #e5d6ff}
+#pbGrowthHeat .pb-heat-cell[data-freeze]::after{content:'';position:absolute;right:2px;top:2px;width:4px;height:4px;border-radius:50%;background:#ffe5f0}
+#pbGrowthHeat [data-tone="green1"]{--heat-cell:#213c31}#pbGrowthHeat [data-tone="green2"]{--heat-cell:#24513c}
+#pbGrowthHeat [data-tone="green3"]{--heat-cell:#2a6244}#pbGrowthHeat [data-tone="green4"]{--heat-cell:#30744c}
+#pbGrowthHeat [data-tone="green5"]{--heat-cell:#317e4b}#pbGrowthHeat [data-tone="zero"]{--heat-cell:#865025}
+#pbGrowthHeat [data-tone="missing"]{--heat-cell:#434149}#pbGrowthHeat [data-tone="decrease"]{--heat-cell:#793d5b}
+#pbGrowthHeat button:focus-visible,#pbGrowthHeat select:focus-visible,#pbGrowthHeat .pb-heat-scroll:focus-visible{outline:2px solid #fdecff;outline-offset:-2px}
+#pbHeatDetails{box-sizing:border-box;width:min(360px,calc(100% - 24px));color:#f6edf6;background:#2c242f;border:1px solid #7d667f;border-radius:12px;padding:14px}
+#pbHeatDetails::backdrop{background:#0009}
+#pbHeatDetails h3{margin:0 0 4px}#pbHeatDetails p{margin:3px 0 9px;color:#dbcadb;font-size:13px}
+#pbHeatDetails dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 10px;margin:10px 0;font-size:13px}
+#pbHeatDetails dd{margin:0;text-align:right}#pbHeatDetails button{min-height:36px}
+</style>
 <script id="pb-linked-hub-upgrade">
 var pbSelectedBots=window.pbSelectedBots||new Set();
 var pbRefreshSharedEvents,pbRefreshSharedFreezes,pbSyncCompactBotToolbar,pbDefaultEventsToEdit;
@@ -26497,6 +26532,143 @@ function pbGraphApplyTrackerDay(day,from){
   const picker=document.getElementById('comparePeriod');
   if(picker)picker.disabled=true;
   syncGraphSelectionTools();syncGraphRankingButtons();drawCompareChart();
+}
+/* Read the same dated snapshot/backfill data as Charts. An exact daily delta
+   exists only between two adjacent measured stands. No new freeze records. */
+const PB_HEAT_DAY=86400000;
+function pbHeatDayNumber(date){
+  if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date))return null;
+  const ms=Date.parse(date+'T00:00:00Z');
+  return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===date?ms/PB_HEAT_DAY:null;
+}
+function pbHeatIso(day){return new Date(day*PB_HEAT_DAY).toISOString().slice(0,10);}
+function pbHeatExact(bot,key){
+  const n=bot?.[key];
+  return !bot?.stale&&Number.isSafeInteger(n)&&n>=0&&!bot[key+'Approximate']&&!bot[key+'Carried']&&!bot[key+'Inferred']?n:null;
+}
+function pbHeatDelta(now,before,key){
+  const a=pbHeatExact(now,key),b=pbHeatExact(before,key);
+  return a===null||b===null?null:a-b;
+}
+function pbHeatMissingReason(now,before){
+  if(!now||!before)return 'daily stand missing';
+  if(now.stale||before.stale)return 'daily stand unavailable';
+  if(now.messagesApproximate||before.messagesApproximate)return 'rounded stand · no exact delta';
+  if(now.messagesCarried||before.messagesCarried||now.messagesInferred||before.messagesInferred)return 'no measured stand for this day or the previous day';
+  return 'daily stand missing';
+}
+function pbHeatWithExactOverlap(source){
+  // When the daily source was unavailable, an independently entered exact
+  // same-date measurement still counts. Never promote a carried value.
+  const recovery=typeof characterTimelineRecovery==='undefined'?null:characterTimelineRecovery;
+  const backfillDates=new Set([...backfillSavedDates(),...(recovery?.dates()||[])]);
+  return source.map(entry=>{
+    if(!backfillDates.has(entry.date)||entry.snapshot?.historical)return entry;
+    const bots=entry.snapshot?.bots||[];
+    if(!bots.some(b=>pbHeatExact(b,'messages')===null||pbHeatExact(b,'collectors')===null))return entry;
+    const original=backfillSnapshot(entry.date);
+    const saved=recovery?.mergeDate(entry.date,original,backfillPreviousObservedField)||original||{};
+    const patched=bots.map(bot=>{
+      const record=saved[String(bot.cid)];
+      if(!record)return bot;
+      const message=pbHeatExact(bot,'messages')??pbHeatExact(record,'messages');
+      const collector=pbHeatExact(bot,'collectors')??pbHeatExact(record,'collectors');
+      if(message===pbHeatExact(bot,'messages')&&collector===pbHeatExact(bot,'collectors'))return bot;
+      const next={...bot,stale:false};
+      for(const [key,value] of [['messages',message],['collectors',collector]]){
+        if(value!==null)Object.assign(next,{[key]:value,[key+'Approximate']:false,[key+'Carried']:false,[key+'Inferred']:false});
+        else if(bot.stale)next[key]=null;
+      }
+      return next;
+    });
+    return {...entry,snapshot:{...entry.snapshot,bots:patched}};
+  });
+}
+function pbHeatEvidenceIndex(source,slots){
+  const dates=new Set(),byCid=new Map(),ranks=new Map();
+  const validCid=cid=>cid&&!String(cid).startsWith('__');
+  function series(cid){if(!byCid.has(cid))byCid.set(cid,new Map());return byCid.get(cid);}
+  for(const entry of source){
+    const day=pbHeatDayNumber(entry.date);if(day===null)continue;dates.add(day);
+    for(const bot of entry.snapshot?.bots||[]){
+      const cid=String(bot.cid||'');
+      if(validCid(cid))series(cid).set(day,bot);
+    }
+  }
+  for(const [date,slotsForDay] of slots){
+    const day=pbHeatDayNumber(date);if(day===null)continue;
+    dates.add(day);
+    const list=new Map();
+    slotsForDay.forEach((cid,i)=>{cid=String(cid);if(validCid(cid)){series(cid);if(!list.has(cid))list.set(cid,i+1);}});
+    ranks.set(day,list);
+  }
+  const sorted=[...dates].sort((a,b)=>a-b);
+  return {byCid,ranks,first:sorted[0],last:sorted.at(-1),firstSnapshot:source[0]?.date};
+}
+function pbHeatOverlay(lastDay){
+  const map=new Map();
+  function add(cid,start,end,label,priority,exclusive=false){
+    const a=pbHeatDayNumber(start),b=end?pbHeatDayNumber(end):lastDay;
+    if(!cid||a===null||b===null||!Number.isFinite(b)||b<a)return;
+    const id=String(cid),list=map.get(id)||[];
+    list.push({first:a,last:b-(exclusive&&end?1:0),label,priority});
+    map.set(id,list);
+  }
+  for(const item of pbActivityHistory())add(item.cid,item.start||item.confirmedDate,item.end,'freeze confirmed',4,true);
+  const manual=new Map(),records=[...(eventsState.events||[])]
+    .filter(e=>e.cid&&typeof e.status?.freeze==='boolean')
+    .sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.updatedAt||a.createdAt||'').localeCompare(String(b.updatedAt||b.createdAt||'')));
+  for(const row of records){
+    const cid=String(row.cid);
+    if(row.status.freeze){if(!manual.has(cid))manual.set(cid,row.date);}
+    else if(manual.has(cid)){add(cid,manual.get(cid),row.date,'manual freeze',3,true);manual.delete(cid);}
+  }
+  manual.forEach((start,cid)=>add(cid,start,'','manual freeze',3));
+  const groups=new Map();
+  for(const row of freezeAutoState.events||[]){
+    if(!row.cid||row.source==='manual')continue;
+    const key=String(row.cid)+'|'+(row.periodKey||row.startDate||row.date);
+    const group=groups.get(key)||[];
+    group.push(row);groups.set(key,group);
+  }
+  for(const group of groups.values()){
+    group.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+    const start=group.find(item=>item.kind==='started'||item.kind==='detected');
+    const end=group.find(item=>item.kind==='ended');
+    if(start&&end)add(start.cid,start.startDate||start.date,end.endDate||end.date,'recorded freeze',2,true);
+  }
+  // Existing activity checks only: read but never call the write-capable assessor.
+  for(const [cid,check] of Object.entries(pbLoadActivityChecks())){
+    if(cid.startsWith('__')||!check?.date)continue;
+    const date=pbHeatIso(lastDay),result=pbFreezeActivityResult(cid,date);
+    if(result.status==='confirmed')add(cid,result.startDate||check.date,'','freeze confirmed',4);
+    if(result.status==='pending')add(cid,check.date,'','checking activity',1);
+  }
+  return map;
+}
+function pbHeatRow(index,overlay,cid,first,last){
+  const data=index.byCid.get(cid)||new Map(),periods=overlay.get(cid)||[],cells=[];
+  let sum=0,freezeDays=0,longest=0,run=0,signals=0,measured=0,lastMessages=null;
+  for(const [day,row] of data)if(day<=last&&!row.stale&&Number.isSafeInteger(row.messages)&&row.messages>=0)lastMessages=row.messages;
+  for(let day=first;day<=last;day++){
+    const current=data.get(day),previous=data.get(day-1),growth=pbHeatDelta(current,previous,'messages');
+    const collectors=pbHeatDelta(current,previous,'collectors');
+    const ranks=index.ranks.get(day),slot=ranks?.get(cid)??null;
+    const recorded=periods.filter(p=>day>=p.first&&day<=p.last).reduce((a,p)=>!a||p.priority>a.priority?p:a,null);
+    const hasFreeze=!!recorded&&recorded.priority>=2;
+    const slotStall=freezeHasTopSlotStall(growth,slot);
+    const status=recorded?.label||(slotStall?'freeze signal · top slot + 0':'not flagged');
+    if(growth!==null){sum+=growth;measured++;}
+    if(hasFreeze){freezeDays++;longest=Math.max(longest,++run);}else{run=0;if(slotStall)signals++;}
+    cells.push({day,growth,collectors,slot,slotSaved:!!ranks,slotStall,status,hasFreeze,missing:growth===null?pbHeatMissingReason(current,previous):''});
+  }
+  return {cid,cells,lastMessages,sum,freezeDays,longest,signals,measured};
+}
+function pbHeatTone(growth){
+  if(growth===null)return 'missing';
+  if(growth===0)return 'zero';
+  if(growth<0)return 'decrease';
+  return growth<10?'green1':growth<100?'green2':growth<1000?'green3':growth<10000?'green4':'green5';
 }
 function pbBoosterCheckEligible(bot){
   return !bot.stale && Number.isFinite(bot.messages) && bot.messages>=0 && bot.messages<100000
@@ -27161,11 +27333,174 @@ function pbBulkEventDraft(events,cid,date,tag){
   },'pb-freeze-research-tabs');
   researchPanel.querySelector('.pb-freeze-research-tabs').setAttribute('aria-label','research views');
   researchTabs('verification');
-  freezeRoot.append(freezeCard,researchPanel);
-  const freezeTabs=addTabs(freezeRoot,freezeCard,[['monitoring','monitoring'],['research','research']],key=>{
-    freezeCard.hidden=key!=='monitoring';researchPanel.hidden=key!=='research';
+  const heatRoot=el('section');heatRoot.id='pbGrowthHeat';heatRoot.hidden=true;
+  const heatTools=el('div','pb-heat-tools'),heatRange=el('p','pb-heat-range');
+  const heatSummary=el('p','pb-heat-summary');heatSummary.setAttribute('role','status');
+  function heatChoice(label,choices){
+    const wrapper=el('label','',label),select=el('select');select.setAttribute('aria-label',label);
+    choices.forEach(([value,name])=>select.add(new Option(name,value)));
+    wrapper.append(select);heatTools.append(wrapper);return select;
+  }
+  const heatDays=heatChoice('period',[['7','7 days'],['14','14 days'],['30','30 days'],['60','60 days'],['90','90 days'],['all','all history']]);
+  heatDays.value='14';
+  const heatFilter=heatChoice('characters',[['all','all characters'],['small','<10K'],['uncapped','uncapped'],['capped','capped'],['freeze','with freezes']]);
+  const heatOrder=heatChoice('sort by',[['growth','total growth'],['freezes','freeze days'],['longest','longest freeze']]);
+  const heatLegend=el('div','pb-heat-legend');
+  for(const [text,kind] of [['growth','green4'],['0 growth','zero'],['no exact data','missing'],['decrease','decrease'],['top slot','slot']]){
+    const label=el('span'),chip=el('i');chip.setAttribute('aria-hidden','true');
+    if(kind==='slot')chip.dataset.slot='';else chip.dataset.tone=kind;
+    label.append(chip,document.createTextNode(text));heatLegend.append(label);
+  }
+  const heatScroll=el('div','pb-heat-scroll');heatScroll.tabIndex=0;heatScroll.setAttribute('role','region');heatScroll.setAttribute('aria-label','daily message growth by character, newest first');
+  const heatGrid=el('table','pb-heat-grid');heatGrid.setAttribute('aria-label','growth & freeze heatmap');heatScroll.append(heatGrid);
+  heatRoot.append(el('h3','','growth & freeze heatmap'),heatTools,heatRange,heatLegend,heatSummary,heatScroll);
+  const heatDetails=el('dialog');heatDetails.id='pbHeatDetails';heatDetails.setAttribute('aria-labelledby','pbHeatDetailsTitle');document.body.append(heatDetails);
+  let heatView=null,heatWindow=-1,heatFrame=0,heatFocus=null,heatLastRefs=null;
+  const heatDateFormat=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+  const heatDate=day=>heatDateFormat.format(day*PB_HEAT_DAY);
+  const heatNumber=n=>n===null?'—':fmt.format(n);
+  const heatName=cid=>state.meta.get(cid)?.name||cvBotName(cid)||cid;
+  function showHeatDetails(row,cell){
+    const title=el('h3','',row.name);title.id='pbHeatDetailsTitle';
+    const list=el('dl');
+    for(const [label,value] of [
+      ['message growth',cell.growth===null?'— · '+cell.missing:heatNumber(cell.growth)],
+      ['collector delta',cell.collectors>0?'+'+heatNumber(cell.collectors):heatNumber(cell.collectors)],
+      ['top slot',cell.slot?'#'+cell.slot:cell.slotSaved?'not in slots':'not recorded'],
+      ['freeze status',cell.status]
+    ])list.append(el('dt','',label),el('dd','',value));
+    const close=el('button','','close');close.type='button';close.onclick=()=>heatDetails.close();
+    heatDetails.replaceChildren(title,el('p','',heatDate(cell.day)),list,close);
+    if(!heatDetails.open)heatDetails.showModal();
+  }
+  function heatRowLabel(row){
+    const n=row.freezeDays>0?row.freezeDays+' freeze d':'';
+    const signal=row.signals?row.signals+' slot '+(row.signals===1?'signal':'signals'):'';
+    return [n,signal].filter(Boolean).join(' · ');
+  }
+  const heatColWidth=76,heatGroup=16;
+  function heatDrawWindow(force=false){
+    if(heatRoot.hidden||!heatView)return;
+    const {rows,first,last}=heatView,count=last-first+1;
+    const block=Math.floor(heatScroll.scrollLeft/(heatColWidth*heatGroup));
+    if(!force&&heatWindow===block)return;
+    heatWindow=block;
+    const start=Math.min(count-1,Math.max(0,(block-1)*heatGroup));
+    const stop=Math.min(count,(block+3)*heatGroup);
+    const columns=el('colgroup');
+    const attachCol=width=>{const col=el('col');col.style.width=width;columns.append(col);};
+    attachCol('var(--heat-name)');
+    if(start)attachCol(start*heatColWidth+'px');
+    for(let i=start;i<stop;i++)attachCol(heatColWidth+'px');
+    if(stop<count)attachCol((count-stop)*heatColWidth+'px');
+    const pad=(parent,tag)=>{const blank=el(tag);blank.setAttribute('aria-hidden','true');parent.append(blank);};
+    const thead=el('thead'),header=el('tr'),corner=el('th','pb-heat-name','character');corner.scope='col';header.append(corner);
+    if(start)pad(header,'th');
+    for(let i=start;i<stop;i++){const iso=pbHeatIso(last-i);const th=el('th','',iso.slice(8)+'/'+iso.slice(5,7));th.title=heatDate(last-i);th.scope='col';th.setAttribute('aria-colindex',String(i+2));header.append(th);}
+    if(stop<count)pad(header,'th');
+    thead.append(header);
+    const body=el('tbody');
+    const focused=heatFocus&&rows[heatFocus.r]&&heatFocus.i>=start&&heatFocus.i<stop;
+    rows.forEach((row,r)=>{
+      const tr=el('tr'),label=el('th','pb-heat-name',row.name);label.title=row.name;label.scope='row';
+      const mini=heatRowLabel(row);if(mini)label.append(el('small','',mini));
+      tr.append(label);
+      if(start)pad(tr,'td');
+      for(let i=start;i<stop;i++){
+        const cell=row.cells[count-1-i],td=el('td');
+        td.setAttribute('aria-colindex',String(i+2));
+        const button=el('button','pb-heat-cell',heatNumber(cell.growth));button.type='button';
+        button.dataset.cellRow=String(r);button.dataset.cellCol=String(i);button.dataset.tone=pbHeatTone(cell.growth);
+        if(cell.slot)button.dataset.slot=String(cell.slot);
+        if(cell.hasFreeze)button.dataset.freeze='';
+        button.tabIndex=(focused?heatFocus.r===r&&heatFocus.i===i:r===0&&i===Math.max(start,block*heatGroup))?0:-1;
+        button.setAttribute('aria-label',row.name+' · '+heatDate(cell.day)+' · '+(cell.growth===null?cell.missing:heatNumber(cell.growth)+' messages')+(cell.slot?' · top slot '+cell.slot:'')+(cell.status==='not flagged'?'':' · '+cell.status));
+        td.append(button);tr.append(td);
+      }
+      if(stop<count)pad(tr,'td');
+      body.append(tr);
+    });
+    heatGrid.style.width='calc(var(--heat-name) + '+(count*heatColWidth)+'px)';
+    heatGrid.setAttribute('aria-colcount',String(count+1));
+    heatGrid.replaceChildren(columns,thead,body);
+  }
+  function heatRender(options={}){
+    if(heatRoot.hidden)return;
+    const source=graphSourceDays();
+    const storedSlots=topSlotsSavedDates().map(day=>[day,topSlotsSnapshot(day)]);
+    const refs=[graphSourceCache?.days||source,eventsState.unlocked,eventsState.events,JSON.stringify(storedSlots),
+      JSON.stringify(pbLoadActivityChecks()),freezeAutoState.events,cvState.loaded,cvNativeCapRows,state.meta.size];
+    if(options.refresh&&heatLastRefs?.every((ref,i)=>ref===refs[i]))return;
+    heatLastRefs=refs;
+    const index=pbHeatEvidenceIndex(pbHeatWithExactOverlap(source),storedSlots);
+    if(index.last===undefined){
+      heatSummary.textContent='no daily updates available';heatRange.textContent='';heatScroll.hidden=true;
+      heatView=null;return;
+    }
+    const last=index.last,first=heatDays.value==='all'?index.first:Math.max(index.first,last-Number(heatDays.value)+1);
+    const overlay=pbHeatOverlay(last);
+    const capFilter=heatFilter.value==='capped'||heatFilter.value==='uncapped';
+    if(capFilter&&eventsState.unlocked&&cvState.loaded)cvRefreshNativeCaps();
+    if(capFilter&&!cvState.loaded){
+      heatSummary.textContent=eventsState.unlocked?'loading cap status':'unlock the tracker to load cap status';heatRange.textContent='';heatScroll.hidden=true;heatView=null;return;
+    }
+    const ids=new Set([...state.meta.keys()].map(String).filter(cid=>cid&&!cid.startsWith('__')));
+    for(const cid of index.byCid.keys())ids.add(cid);
+    const rows=[...ids].flatMap(cid=>{
+      if(capFilter&&cvIsCappedBy(cid,pbHeatIso(last))!==(heatFilter.value==='capped'))return [];
+      const row=pbHeatRow(index,overlay,cid,first,last);
+      if(heatFilter.value==='small'&&!(row.lastMessages!==null&&row.lastMessages<10000))return [];
+      if(heatFilter.value==='freeze'&&!row.freezeDays&&!row.signals)return [];
+      return [{...row,name:heatName(cid)}];
+    });
+    rows.sort((a,b)=>(heatOrder.value==='longest'?b.longest-a.longest||b.freezeDays-a.freezeDays||b.signals-a.signals:
+      heatOrder.value==='freezes'?b.freezeDays-a.freezeDays||b.signals-a.signals||b.longest-a.longest:
+      (b.measured?b.sum:-Infinity)-(a.measured?a.sum:-Infinity))||a.name.localeCompare(b.name));
+    heatRange.textContent=heatDate(first)+' – '+heatDate(last)+' · newest first';
+    heatSummary.textContent=rows.length?rows.length+' characters · tap a cell for details':'no characters match this filter';
+    heatScroll.hidden=!rows.length;
+    heatView={rows,first,last};heatFocus=null;heatWindow=-1;
+    if(options.reset)heatScroll.scrollLeft=0;
+    heatDrawWindow(true);
+  }
+  heatScroll.addEventListener('scroll',()=>{
+    if(heatFrame)return;
+    heatFrame=requestAnimationFrame(()=>{heatFrame=0;heatDrawWindow();});
+  },{passive:true});
+  heatGrid.addEventListener('click',event=>{
+    const button=event.target.closest('button[data-cell-row]');if(!button||!heatView)return;
+    const r=Number(button.dataset.cellRow),i=Number(button.dataset.cellCol),row=heatView.rows[r];
+    const cell=row?.cells[heatView.last-heatView.first-i];if(!cell)return;
+    heatFocus={r,i};heatGrid.querySelector('button[tabindex="0"]')?.setAttribute('tabindex','-1');button.tabIndex=0;
+    showHeatDetails(row,cell);
+  });
+  heatGrid.addEventListener('keydown',event=>{
+    const button=event.target.closest('button[data-cell-row]'),move={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[event.key];
+    if(!button||!move||!heatView)return;event.preventDefault();
+    const r=Math.max(0,Math.min(heatView.rows.length-1,Number(button.dataset.cellRow)+move[0]));
+    const i=Math.max(0,Math.min(heatView.last-heatView.first,Number(button.dataset.cellCol)+move[1]));
+    const name=heatGrid.querySelector('.pb-heat-name')?.offsetWidth||96;
+    if(i*heatColWidth<heatScroll.scrollLeft)heatScroll.scrollLeft=i*heatColWidth;
+    else if((i+1)*heatColWidth>heatScroll.scrollLeft+heatScroll.clientWidth-name)heatScroll.scrollLeft=(i+1)*heatColWidth-heatScroll.clientWidth+name;
+    heatFocus={r,i};
+    heatDrawWindow();
+    const next=heatGrid.querySelector('[data-cell-row="'+r+'"][data-cell-col="'+i+'"]');
+    if(next){
+      heatGrid.querySelector('button[tabindex="0"]')?.setAttribute('tabindex','-1');next.tabIndex=0;next.focus({preventScroll:true});
+      const box=heatScroll.getBoundingClientRect(),cell=next.getBoundingClientRect();
+      if(cell.top<box.top+30)heatScroll.scrollTop+=cell.top-(box.top+30);
+      else if(cell.bottom>box.bottom)heatScroll.scrollTop+=cell.bottom-box.bottom;
+    }
+  });
+  heatDays.onchange=()=>heatRender({reset:true});
+  heatFilter.onchange=heatOrder.onchange=()=>heatRender();
+  const heatRefresh=()=>{if(!heatRoot.hidden&&dashboardCurrentView==='freeze')heatRender({refresh:true});};
+  window.pbRefreshGrowthHeatmap=heatRefresh;
+  freezeRoot.append(freezeCard,researchPanel,heatRoot);
+  const freezeTabs=addTabs(freezeRoot,freezeCard,[['monitoring','monitoring'],['research','research'],['heatmap','heatmap']],key=>{
+    freezeCard.hidden=key!=='monitoring';researchPanel.hidden=key!=='research';heatRoot.hidden=key!=='heatmap';
     window.pbSyncFreezeFieldLabels();
-    if(key==='research')freezeCenterRender();else pbRefreshSharedFreezes?.();
+    if(key==='research')freezeCenterRender();else if(key==='heatmap')heatRender();else pbRefreshSharedFreezes?.();
   },'pb-freeze-primary-tabs');
   freezeRoot.querySelector('.pb-freeze-primary-tabs').setAttribute('aria-label','freeze and ban views');
   window.pbOpenFreezeResearch=(section='verification')=>{
@@ -27209,6 +27544,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     return pbFreezeFilterMatch(key,assessment,data);
   }
   pbRefreshSharedFreezes=()=>{
+    if(!heatRoot.hidden){heatRefresh();return;}
     if(!state.meta.size)return;
     if(!freezeDate.value)freezeDate.value=topSlotsDefaultDate()||new Date().toLocaleDateString('sv-SE');
     window.pbSyncFreezeFieldLabels();
