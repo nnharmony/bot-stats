@@ -26623,6 +26623,10 @@ function pbHeatExact(bot,key){
   const n=bot?.[key];
   return !bot?.stale&&Number.isSafeInteger(n)&&n>=0&&!bot[key+'Approximate']&&!bot[key+'Carried']&&!bot[key+'Inferred']?n:null;
 }
+function pbHeatHasObservation(row){
+  return !!row&&!row.stale&&['messages','collectors'].some(key=>
+    Number.isFinite(row[key])&&row[key]>=0&&!row[key+'Carried']&&!row[key+'Inferred']);
+}
 function pbHeatDelta(now,before,key){
   const a=pbHeatExact(now,key),b=pbHeatExact(before,key);
   return a===null||b===null?null:a-b;
@@ -27503,7 +27507,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     }
     return compact&&number.length>=6?String(n):number;
   }
-  const heatName=cid=>state.meta.get(cid)?.name||cvBotName(cid)||cid;
+  const heatName=(cid,records)=>state.meta.get(cid)?.name||[...(records?.values()||[])].findLast(bot=>bot.name)?.name||cvBotName(cid)||cid;
   function showHeatDetails(row,cell){
     const title=el('h3','',row.name);title.id='pbHeatDetailsTitle';
     const list=el('dl');
@@ -27564,7 +27568,7 @@ function pbBulkEventDraft(events,cid,date,tag){
       const title=el('span','pb-heat-row-title');title.append(el('span','pb-heat-bot-name',row.name));
       if(row.currentFreeze||row.currentStatus==='inactive'){const kind=row.currentFreeze?'freeze':'inactive';title.append(heatStatusIcon(kind));label.setAttribute('aria-label',row.name+' · '+kind+' · '+row.freezeDays+' historical freeze days');}
       label.append(title);
-      const mini=heatRowLabel(row);if(mini)label.append(el('small','',mini));
+      const mini=heatRowLabel(row);if(mini)label.append(el('small','',mini+(row.removed?' · removed':'')));
       tr.append(label);
       if(start)pad(tr,'td');
       for(let i=start;i<stop;i++){
@@ -27609,16 +27613,18 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(capFilter&&!cvState.loaded){
       heatSummary.textContent=eventsState.unlocked?'loading cap status':'unlock the tracker to load cap status';heatRange.textContent='';heatScroll.hidden=true;heatView=null;return;
     }
-    const ids=new Set([...state.meta.keys()].map(String).filter(cid=>cid&&!cid.startsWith('__')));
-    for(const cid of index.byCid.keys())ids.add(cid);for(const cid of overlay.keys())ids.add(cid);
+    const roster=new Set([...state.meta.keys()].map(String).filter(cid=>cid&&!cid.startsWith('__')));
+    const ids=new Set([...roster,...index.byCid.keys(),...overlay.keys()]);
     const rows=[...ids].flatMap(cid=>{
       if(capFilter&&cvIsCappedBy(cid,pbHeatIso(last))!==(heatFilter.value==='capped'))return [];
       const history=pbHeatRow(index,overlay,cid,historyStart,last);
       const visible=history.cells.slice(first-historyStart);
+      const records=index.byCid.get(cid);
+      if(!roster.has(cid)&&!visible.some(cell=>cell.slot||cell.hasFreeze||pbHeatHasObservation(records?.get(cell.day))))return [];
       const {currentFreeze,currentStatus,marks}=pbHeatRowMarks(history.cells,index.latestUpdate-historyStart);
       if(heatFilter.value==='small'&&!(history.lastMessages!==null&&history.lastMessages<10000))return [];
       if(heatFilter.value==='freeze'&&!history.freezeDays)return [];
-      return [{...history,cells:visible,sum:visible.reduce((sum,c)=>sum+(c.displayGrowth??0),0),measured:visible.some(c=>c.displayGrowth!==null),name:heatName(cid),currentFreeze,currentStatus,marks}];
+      return [{...history,cells:visible,sum:visible.reduce((sum,c)=>sum+(c.displayGrowth??0),0),measured:visible.some(c=>c.displayGrowth!==null),name:heatName(cid,records),removed:!roster.has(cid),currentFreeze,currentStatus,marks}];
     });
     rows.sort((a,b)=>(heatOrder.value==='longest'?b.longest-a.longest||b.freezeDays-a.freezeDays:
       heatOrder.value==='freezes'?b.freezeDays-a.freezeDays||b.longest-a.longest:
