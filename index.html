@@ -26478,7 +26478,7 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 #pbGrowthHeat .pb-heat-legend{display:flex;flex-wrap:wrap;gap:3px 8px;margin:6px 0;font-size:10px}
 #pbGrowthHeat .pb-heat-legend span{display:inline-flex;align-items:center;gap:4px}
 #pbGrowthHeat .pb-heat-legend i{width:12px;height:12px;border-radius:3px;background:var(--heat-cell,#29262d);display:inline-block}
-#pbGrowthHeat .pb-heat-scroll{--heat-name:clamp(96px,29vw,154px);--heat-day:76px;max-width:100%;overflow:auto;max-height:min(65dvh,620px);border:1px solid #67566c;border-radius:9px;overscroll-behavior-x:contain}
+#pbGrowthHeat .pb-heat-scroll{--heat-name:clamp(80px,23vw,118px);max-width:100%;overflow:auto;max-height:min(65dvh,620px);border:1px solid #67566c;border-radius:9px;overscroll-behavior-x:contain}
 #pbGrowthHeat .pb-heat-grid{table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:11px;background:#28232a;margin:0}
 #pbGrowthHeat :is(th,td){padding:2px!important;border:0!important;box-sizing:border-box;text-align:center;height:34px}
 #pbGrowthHeat thead th{position:sticky;top:0;z-index:3;background:#302934;color:#f9f2f9;white-space:nowrap;height:30px}
@@ -26487,10 +26487,16 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 #pbGrowthHeat tbody .pb-heat-name small{display:block;color:#dac8de;font-size:9px;font-weight:400;text-overflow:ellipsis;overflow:hidden}
 #pbGrowthHeat .pb-heat-cell{display:block;position:relative;box-sizing:border-box;width:100%;min-height:31px;height:31px;padding:0 2px;color:#fff;background:var(--heat-cell,#39353c);font:inherit;font-weight:650;font-variant-numeric:tabular-nums;border:1px solid transparent;border-radius:4px;white-space:nowrap;cursor:pointer}
 #pbGrowthHeat .pb-heat-cell[data-slot],#pbGrowthHeat i[data-slot]{border:2px solid #e5d6ff}
-#pbGrowthHeat .pb-heat-cell[data-freeze]::after{content:'';position:absolute;right:2px;top:2px;width:4px;height:4px;border-radius:50%;background:#ffe5f0}
+#pbGrowthHeat[data-layout="expanded"] .pb-heat-scroll{--heat-name:clamp(105px,32vw,160px)}
+#pbGrowthHeat[data-layout="compact"] :is(th,td){height:30px}
+#pbGrowthHeat[data-layout="compact"] .pb-heat-cell{height:26px;min-height:26px;padding:0;font-size:10px}
+#pbGrowthHeat[data-layout="compact"] .pb-heat-cell[data-long]{font-size:8px;letter-spacing:-.2px}
+#pbGrowthHeat .pb-heat-cell[data-freeze],#pbGrowthHeat i[data-freeze]{background-color:#713b59;box-shadow:inset 0 0 0 1px #e3a9c5}
+#pbGrowthHeat .pb-heat-cell[data-tone="missing"][data-freeze]{background-color:#434149;box-shadow:inset 0 0 0 2px #e3a9c5}
+#pbGrowthHeat .pb-heat-name[data-current="freeze"]{border-left:3px solid #e3a9c5!important}
 #pbGrowthHeat [data-tone="green1"]{--heat-cell:#213c31}#pbGrowthHeat [data-tone="green2"]{--heat-cell:#24513c}
 #pbGrowthHeat [data-tone="green3"]{--heat-cell:#2a6244}#pbGrowthHeat [data-tone="green4"]{--heat-cell:#30744c}
-#pbGrowthHeat [data-tone="green5"]{--heat-cell:#317e4b}#pbGrowthHeat [data-tone="zero"]{--heat-cell:#865025}
+#pbGrowthHeat [data-tone="green5"]{--heat-cell:#317e4b}#pbGrowthHeat [data-tone="zero"]{--heat-cell:#503c31}
 #pbGrowthHeat [data-tone="missing"]{--heat-cell:#434149}#pbGrowthHeat [data-tone="decrease"]{--heat-cell:#793d5b}
 #pbGrowthHeat button:focus-visible,#pbGrowthHeat select:focus-visible,#pbGrowthHeat .pb-heat-scroll:focus-visible{outline:2px solid #fdecff;outline-offset:-2px}
 #pbHeatDetails{box-sizing:border-box;width:min(360px,calc(100% - 24px));color:#f6edf6;background:#2c242f;border:1px solid #7d667f;border-radius:12px;padding:14px}
@@ -26608,9 +26614,9 @@ function pbHeatEvidenceIndex(source,slots){
     ranks.set(day,list);
   }
   const sorted=[...dates].sort((a,b)=>a-b);
-  return {byCid,ranks,first:sorted[0],last:sorted.at(-1),firstSnapshot:source[0]?.date};
+  return {byCid,ranks,first:sorted[0],last:sorted.at(-1),latestUpdate:source.reduce((last,entry)=>Math.max(last,pbHeatDayNumber(entry.date)??-Infinity),-Infinity)};
 }
-function pbHeatOverlay(lastDay){
+function pbHeatOverlay(lastDay,index){
   const map=new Map();
   function add(cid,start,end,label,priority,exclusive=false){
     const a=pbHeatDayNumber(start),b=end?pbHeatDayNumber(end):lastDay;
@@ -26619,7 +26625,24 @@ function pbHeatOverlay(lastDay){
     list.push({first:a,last:b-(exclusive&&end?1:0),label,priority});
     map.set(id,list);
   }
-  for(const item of freezePreviousConfirmedChecks())add(item.cid,item.start||item.confirmedDate,item.end,'freeze confirmed',4,true);
+  for(const item of freezePreviousConfirmedChecks()){
+    add(item.cid,item.start||item.confirmedDate,item.end,'freeze confirmed · activity check',4,true);
+    if(item.confirmedDate&&(!item.end||item.confirmedDate<item.end))add(item.cid,item.confirmedDate,item.confirmedDate,'freeze confirmed · activity check',4);
+  }
+  if(index){
+    const recorded=pbActivityHistory();
+    for(const [cid,item] of Object.entries(pbLoadActivityChecks())){
+      const day=pbHeatDayNumber(item?.date),series=index.byCid.get(cid);
+      if(day===null||!series||recorded.some(old=>String(old.cid)===cid&&old.start===item.date))continue;
+      if([day+1,day+2].some(d=>pbHeatDelta(series.get(d),series.get(d-1),'messages')!==0))continue;
+      const recovered=[...series.keys()].filter(d=>d>day+2&&pbHeatDelta(series.get(d),series.get(d-1),'messages')>0).sort((a,b)=>a-b)[0];
+      add(cid,pbHeatIso(day+1),recovered===undefined?'':pbHeatIso(recovered),'freeze confirmed · activity check',4,true);
+    }
+    const ids=new Set((actionState.actions||[]).map(row=>row.cid).filter(Boolean));
+    for(const cid of ids)for(const item of verifiedDiscrepanciesForCid(cid,pbHeatIso(lastDay))){
+      if(item.endDate)add(cid,item.endDate,item.endDate,'freeze confirmed · message verification',4);
+    }
+  }
   const manual=new Map(),records=[...(eventsState.events||[])]
     .filter(e=>e.cid&&typeof e.status?.freeze==='boolean')
     .sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.updatedAt||a.createdAt||'').localeCompare(String(b.updatedAt||b.createdAt||'')));
@@ -26641,6 +26664,8 @@ function pbHeatOverlay(lastDay){
     const start=group.find(item=>item.kind==='started'||item.kind==='detected');
     const end=group.find(item=>item.kind==='ended');
     if(start&&end)add(start.cid,start.startDate||start.date,end.endDate||end.date,'recorded freeze',2,true);
+    // Keep confirmed entries even if legacy monitoring never recorded an end.
+    for(const row of group)if(['started','detected','verified'].includes(row.kind))add(row.cid,row.date,row.date,'recorded freeze',2);
   }
   return map;
 }
@@ -26656,7 +26681,7 @@ function pbHeatRow(index,overlay,cid,first,last){
     const confirmed=freezeZeroEvidence(data,day,slot);
     const hasFreeze=!!confirmed||!!recorded&&recorded.priority>=2;
     const reasons=confirmed?[confirmed.topSlot?'top slot + 0':'',confirmed.collectors>0?'+'+confirmed.collectors+' collectors · 0 messages':''].filter(Boolean):[];
-    const status=confirmed?'freeze confirmed · '+reasons.join(' · '):recorded?.label||'not flagged';
+    const status=confirmed?'freeze confirmed · '+reasons.join(' · '):recorded?.label||(growth===0?'0 growth · no freeze evidence':growth===null?'no exact data':'not flagged');
     if(growth!==null){sum+=growth;measured++;}
     if(hasFreeze){freezeDays++;longest=Math.max(longest,++run);}else run=0;
     cells.push({day,growth,collectors,slot,slotSaved:!!ranks,status,hasFreeze,missing:growth===null?pbHeatMissingReason(current,previous):''});
@@ -27343,11 +27368,16 @@ function pbBulkEventDraft(events,cid,date,tag){
   const heatDays=heatChoice('period',[['7','7 days'],['14','14 days'],['30','30 days'],['60','60 days'],['90','90 days'],['all','all history']]);
   heatDays.value='14';
   const heatFilter=heatChoice('characters',[['all','all characters'],['small','<10K'],['uncapped','uncapped'],['capped','capped'],['freeze','with freezes']]);
-  const heatOrder=heatChoice('sort by',[['growth','total growth'],['freezes','freeze days'],['longest','longest freeze']]);
+  const heatOrder=heatChoice('sort by',[['growth','total growth'],['freezes','historical freeze days'],['longest','longest historical freeze']]);
+  const heatLayout=heatChoice('view',[['compact','compact'],['expanded','expanded']]);
+  const heatDates=heatChoice('date order',[['newest','newest first'],['oldest','oldest first']]);
+  const heatPreference=(key,fallback)=>{try{return localStorage.getItem('pb-growth-heat-'+key)||fallback}catch(_){return fallback}};
+  heatLayout.value=heatPreference('layout','compact')==='expanded'?'expanded':'compact';
+  heatDates.value=heatPreference('dates','newest')==='oldest'?'oldest':'newest';
   const heatLegend=el('div','pb-heat-legend');
-  for(const [text,kind] of [['growth','green4'],['0 growth','zero'],['no exact data','missing'],['decrease','decrease'],['top slot','slot']]){
+  for(const [text,kind] of [['growth','green4'],['0 growth','zero'],['freeze','freeze'],['no exact data','missing'],['decrease','decrease'],['top slot','slot']]){
     const label=el('span'),chip=el('i');chip.setAttribute('aria-hidden','true');
-    if(kind==='slot')chip.dataset.slot='';else chip.dataset.tone=kind;
+    if(kind==='slot')chip.dataset.slot='';else if(kind==='freeze')chip.dataset.freeze='';else chip.dataset.tone=kind;
     label.append(chip,document.createTextNode(text));heatLegend.append(label);
   }
   const heatScroll=el('div','pb-heat-scroll');heatScroll.tabIndex=0;heatScroll.setAttribute('role','region');heatScroll.setAttribute('aria-label','daily message growth by character, newest first');
@@ -27366,16 +27396,20 @@ function pbBulkEventDraft(events,cid,date,tag){
       ['message growth',cell.growth===null?'— · '+cell.missing:heatNumber(cell.growth)],
       ['collector delta',cell.collectors>0?'+'+heatNumber(cell.collectors):heatNumber(cell.collectors)],
       ['top slot',cell.slot?'#'+cell.slot:cell.slotSaved?'not in slots':'not recorded'],
-      ['freeze status',cell.status]
+      ['freeze status',cell.status],['historical freeze days',heatNumber(row.freezeDays)],['latest update',row.currentStatus]
     ])list.append(el('dt','',label),el('dd','',value));
     const close=el('button','','close');close.type='button';close.onclick=()=>heatDetails.close();
     heatDetails.replaceChildren(title,el('p','',heatDate(cell.day)),list,close);
     if(!heatDetails.open)heatDetails.showModal();
   }
   function heatRowLabel(row){
-    return row.freezeDays>0?row.freezeDays+' freeze d':'';
+    return heatLayout.value==='expanded'?row.freezeDays+' freeze '+(row.freezeDays===1?'day':'days')+' · '+row.currentStatus:row.freezeDays+' freeze d';
   }
-  const heatColWidth=76,heatGroup=16;
+  const heatGroup=16;
+  let heatColWidth=38;
+  const heatOldest=()=>heatDates.value==='oldest';
+  const heatDayAt=i=>heatOldest()?heatView.first+i:heatView.last-i;
+  const heatCellAt=(row,i)=>row?.cells[heatDayAt(i)-heatView.first];
   function heatDrawWindow(force=false){
     if(heatRoot.hidden||!heatView)return;
     const {rows,first,last}=heatView,count=last-first+1;
@@ -27393,20 +27427,20 @@ function pbBulkEventDraft(events,cid,date,tag){
     const pad=(parent,tag)=>{const blank=el(tag);blank.setAttribute('aria-hidden','true');parent.append(blank);};
     const thead=el('thead'),header=el('tr'),corner=el('th','pb-heat-name','character');corner.scope='col';header.append(corner);
     if(start)pad(header,'th');
-    for(let i=start;i<stop;i++){const iso=pbHeatIso(last-i);const th=el('th','',iso.slice(8)+'/'+iso.slice(5,7));th.title=heatDate(last-i);th.scope='col';th.setAttribute('aria-colindex',String(i+2));header.append(th);}
+    for(let i=start;i<stop;i++){const day=heatDayAt(i),iso=pbHeatIso(day);const th=el('th','',iso.slice(8)+'/'+iso.slice(5,7));th.title=heatDate(day);th.scope='col';th.setAttribute('aria-colindex',String(i+2));header.append(th);}
     if(stop<count)pad(header,'th');
     thead.append(header);
     const body=el('tbody');
     const focused=heatFocus&&rows[heatFocus.r]&&heatFocus.i>=start&&heatFocus.i<stop;
     rows.forEach((row,r)=>{
-      const tr=el('tr'),label=el('th','pb-heat-name',row.name);label.title=row.name;label.scope='row';
+      const tr=el('tr'),label=el('th','pb-heat-name',row.name);label.title=row.name+' · '+row.freezeDays+' historical freeze days · '+row.currentStatus;label.scope='row';if(row.currentFreeze)label.dataset.current='freeze';
       const mini=heatRowLabel(row);if(mini)label.append(el('small','',mini));
       tr.append(label);
       if(start)pad(tr,'td');
       for(let i=start;i<stop;i++){
-        const cell=row.cells[count-1-i],td=el('td');
+        const cell=heatCellAt(row,i),td=el('td');
         td.setAttribute('aria-colindex',String(i+2));
-        const button=el('button','pb-heat-cell',heatNumber(cell.growth));button.type='button';
+        const number=heatNumber(cell.growth),text=heatLayout.value==='compact'&&cell.growth!==null&&number.length>=6?String(cell.growth):number;const button=el('button','pb-heat-cell',text);button.type='button';if(text.length>5)button.dataset.long='';
         button.dataset.cellRow=String(r);button.dataset.cellCol=String(i);button.dataset.tone=pbHeatTone(cell.growth);
         if(cell.slot)button.dataset.slot=String(cell.slot);
         if(cell.hasFreeze)button.dataset.freeze='';
@@ -27426,7 +27460,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     const source=graphSourceDays();
     const storedSlots=topSlotsSavedDates().map(day=>[day,topSlotsSnapshot(day)]);
     const refs=[graphSourceCache?.days||source,eventsState.unlocked,eventsState.events,JSON.stringify(storedSlots),
-      JSON.stringify(pbLoadActivityChecks()),freezeAutoState.events,cvState.loaded,cvNativeCapRows,state.meta.size];
+      JSON.stringify(pbLoadActivityChecks()),freezeAutoState.events,actionState.actions,cvState.loaded,cvNativeCapRows,state.meta.size];
     if(options.refresh&&heatLastRefs?.every((ref,i)=>ref===refs[i]))return;
     heatLastRefs=refs;
     const index=pbHeatEvidenceIndex(pbHeatWithExactOverlap(source),storedSlots);
@@ -27434,27 +27468,35 @@ function pbBulkEventDraft(events,cid,date,tag){
       heatSummary.textContent='no daily updates available';heatRange.textContent='';heatScroll.hidden=true;
       heatView=null;return;
     }
-    const last=index.last,first=heatDays.value==='all'?index.first:Math.max(index.first,last-Number(heatDays.value)+1);
-    const overlay=pbHeatOverlay(last);
+    const last=index.last,overlay=pbHeatOverlay(last,index);
+    let historyStart=index.first;
+    for(const periods of overlay.values())for(const period of periods)historyStart=Math.min(historyStart,period.first);
+    const first=heatDays.value==='all'?historyStart:Math.max(historyStart,last-Number(heatDays.value)+1);
+    heatRoot.dataset.layout=heatLayout.value;heatColWidth=heatLayout.value==='expanded'?76:38;
+    heatScroll.setAttribute('aria-label','daily message growth by character, '+(heatOldest()?'oldest first':'newest first'));
     const capFilter=heatFilter.value==='capped'||heatFilter.value==='uncapped';
     if(capFilter&&eventsState.unlocked&&cvState.loaded)cvRefreshNativeCaps();
     if(capFilter&&!cvState.loaded){
       heatSummary.textContent=eventsState.unlocked?'loading cap status':'unlock the tracker to load cap status';heatRange.textContent='';heatScroll.hidden=true;heatView=null;return;
     }
     const ids=new Set([...state.meta.keys()].map(String).filter(cid=>cid&&!cid.startsWith('__')));
-    for(const cid of index.byCid.keys())ids.add(cid);
+    for(const cid of index.byCid.keys())ids.add(cid);for(const cid of overlay.keys())ids.add(cid);
     const rows=[...ids].flatMap(cid=>{
       if(capFilter&&cvIsCappedBy(cid,pbHeatIso(last))!==(heatFilter.value==='capped'))return [];
-      const row=pbHeatRow(index,overlay,cid,first,last);
-      if(heatFilter.value==='small'&&!(row.lastMessages!==null&&row.lastMessages<10000))return [];
-      if(heatFilter.value==='freeze'&&!row.freezeDays)return [];
-      return [{...row,name:heatName(cid)}];
+      const history=pbHeatRow(index,overlay,cid,historyStart,last);
+      const visible=history.cells.slice(first-historyStart);
+      const current=history.cells[index.latestUpdate-historyStart];
+      if(heatFilter.value==='small'&&!(history.lastMessages!==null&&history.lastMessages<10000))return [];
+      if(heatFilter.value==='freeze'&&!history.freezeDays)return [];
+      const currentFreeze=!!current?.hasFreeze;
+      return [{...history,cells:visible,sum:visible.reduce((sum,c)=>sum+(c.growth??0),0),measured:visible.some(c=>c.growth!==null),name:heatName(cid),currentFreeze,
+        currentStatus:currentFreeze?'freeze':current?.growth===0?'0 growth':current?.growth==null?'no exact data':'not flagged'}];
     });
     rows.sort((a,b)=>(heatOrder.value==='longest'?b.longest-a.longest||b.freezeDays-a.freezeDays:
       heatOrder.value==='freezes'?b.freezeDays-a.freezeDays||b.longest-a.longest:
       (b.measured?b.sum:-Infinity)-(a.measured?a.sum:-Infinity))||a.name.localeCompare(b.name));
-    heatRange.textContent=heatDate(first)+' – '+heatDate(last)+' · newest first';
-    heatSummary.textContent=rows.length?rows.length+' characters · tap a cell for details':'no characters match this filter';
+    heatRange.textContent=heatDate(first)+' – '+heatDate(last)+' · '+(heatOldest()?'oldest first':'newest first');
+    heatSummary.textContent=rows.length?rows.length+' characters · freeze counts cover all history':'no characters match this filter';
     heatScroll.hidden=!rows.length;
     heatView={rows,first,last};heatFocus=null;heatWindow=-1;
     if(options.reset)heatScroll.scrollLeft=0;
@@ -27467,7 +27509,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   heatGrid.addEventListener('click',event=>{
     const button=event.target.closest('button[data-cell-row]');if(!button||!heatView)return;
     const r=Number(button.dataset.cellRow),i=Number(button.dataset.cellCol),row=heatView.rows[r];
-    const cell=row?.cells[heatView.last-heatView.first-i];if(!cell)return;
+    const cell=heatCellAt(row,i);if(!cell)return;
     heatFocus={r,i};heatGrid.querySelector('button[tabindex="0"]')?.setAttribute('tabindex','-1');button.tabIndex=0;
     showHeatDetails(row,cell);
   });
@@ -27491,6 +27533,10 @@ function pbBulkEventDraft(events,cid,date,tag){
   });
   heatDays.onchange=()=>heatRender({reset:true});
   heatFilter.onchange=heatOrder.onchange=()=>heatRender();
+  for(const [key,select] of [['layout',heatLayout],['dates',heatDates]])select.onchange=()=>{
+    try{localStorage.setItem('pb-growth-heat-'+key,select.value)}catch(_){}
+    heatRender({reset:true});
+  };
   const heatRefresh=()=>{if(!heatRoot.hidden&&dashboardCurrentView==='freeze')heatRender({refresh:true});};
   window.pbRefreshGrowthHeatmap=heatRefresh;
   freezeRoot.append(freezeCard,researchPanel,heatRoot);
