@@ -26476,7 +26476,7 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 }
 </style>
 <style id="pb-growth-heat-css">
-#pbGrowthHeat{--heat-surface:#1b1720;--heat-header:#26212c;--heat-line:#403447;--heat-ink:#160c20;--heat-growth-1:#84a1c3cc;--heat-growth-2:#ffa15fcc;--heat-growth-3:#f1849dcc;--heat-growth-4:#d179c4cc;--heat-growth-5:#9959efcc;--heat-gradient:linear-gradient(90deg,var(--heat-growth-1),var(--heat-growth-2),var(--heat-growth-3),var(--heat-growth-4),var(--heat-growth-5));min-width:0;max-width:100%;margin-top:8px;color:#f6edf6}
+#pbGrowthHeat{--heat-surface:#1b1720;--heat-header:#26212c;--heat-line:#403447;--heat-growth-1:#6748e699;--heat-growth-2:#833fe1a0;--heat-growth-3:#a836d4a7;--heat-growth-4:#c835b2ae;--heat-growth-5:#e03792b5;--heat-freeze:#a9c5e8;--heat-gradient:linear-gradient(90deg,var(--heat-growth-1),var(--heat-growth-2),var(--heat-growth-3),var(--heat-growth-4),var(--heat-growth-5));min-width:0;max-width:100%;margin-top:8px;color:#f6edf6}
 #pbGrowthHeat[hidden]{display:none!important}
 #pbGrowthHeat h3{margin:0 0 8px;font-size:16px}
 #pbGrowthHeat .pb-heat-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
@@ -26501,16 +26501,17 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 #pbGrowthHeat[data-layout="compact"] :is(th,td){height:30px}
 #pbGrowthHeat[data-layout="compact"] .pb-heat-cell{height:26px;min-height:26px;padding:0;font-size:10px}
 #pbGrowthHeat[data-layout="compact"] .pb-heat-cell[data-long]{font-size:8px;letter-spacing:-.2px}
-#pbGrowthHeat .pb-heat-cell[data-freeze],#pbGrowthHeat i[data-freeze]{--heat-text:#fff1f7;--heat-slot:#c5a0e9;background-color:#653646cc;box-shadow:inset 0 -2px var(--pb-cap-color-3)}
-#pbGrowthHeat .pb-heat-cell[data-tone="missing"][data-freeze]{background-color:var(--heat-cell)}
-#pbGrowthHeat .pb-heat-name[data-current="freeze"]{border-left:3px solid var(--pb-cap-color-3)!important}
-#pbGrowthHeat [data-tone^="growth"]{--heat-text:var(--heat-ink);--heat-slot:#34214a}
+#pbGrowthHeat [data-tone^="growth"]{--heat-text:#fff5fc;--heat-slot:#e4c9f8}
+#pbGrowthHeat .pb-heat-row-title{display:flex;align-items:center;gap:4px;min-width:0}
+#pbGrowthHeat .pb-heat-bot-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#pbGrowthHeat .pb-heat-status{flex:none;color:var(--heat-freeze);font-size:11px;line-height:1;font-family:Arial,sans-serif}
+#pbGrowthHeat .pb-heat-status[data-current="inactive"]{color:#a397ae;font-size:9px}
+#pbGrowthHeat .pb-heat-legend .pb-heat-status{display:inline-block;text-align:center;min-width:12px}
 #pbGrowthHeat [data-tone="growth1"]{--heat-cell:var(--heat-growth-1)}#pbGrowthHeat [data-tone="growth2"]{--heat-cell:var(--heat-growth-2)}
 #pbGrowthHeat [data-tone="growth3"]{--heat-cell:var(--heat-growth-3)}#pbGrowthHeat [data-tone="growth4"]{--heat-cell:var(--heat-growth-4)}
-#pbGrowthHeat [data-tone="growth5"]{--heat-cell:var(--heat-growth-5)}#pbGrowthHeat [data-tone="zero"]{--heat-cell:#352c3acc}
-#pbGrowthHeat [data-tone="missing"]{--heat-cell:#34313acc;--heat-text:#b7adbc}#pbGrowthHeat [data-tone="decrease"]{--heat-cell:#513528cc;--heat-text:#ffc296}
+#pbGrowthHeat [data-tone="growth5"]{--heat-cell:var(--heat-growth-5)}#pbGrowthHeat [data-tone="zero"]{--heat-cell:#35303dcc}
+#pbGrowthHeat [data-tone="missing"]{--heat-cell:#34313acc;--heat-text:#b7adbc}#pbGrowthHeat [data-tone="decrease"]{--heat-cell:#403749b8;--heat-text:#ded2e4}
 #pbGrowthHeat .pb-heat-cell[data-tone="missing"]{background-image:repeating-linear-gradient(135deg,transparent 0 4px,#ffffff0a 4px 5px)}
-#pbGrowthHeat .pb-heat-cell[data-freeze]:not([data-tone="missing"]){background-image:none}
 #pbGrowthHeat button:focus-visible,#pbGrowthHeat select:focus-visible,#pbGrowthHeat .pb-heat-scroll:focus-visible{outline:2px solid #fdecff;outline-offset:-2px}
 #pbHeatDetails{box-sizing:border-box;width:min(360px,calc(100% - 24px));color:#f6edf6;background:#2c242f;border:1px solid #7d667f;border-radius:12px;padding:14px}
 #pbHeatDetails::backdrop{background:#0009}
@@ -27387,10 +27388,13 @@ function pbBulkEventDraft(events,cid,date,tag){
   const heatPreference=(key,fallback)=>{try{return localStorage.getItem('pb-growth-heat-'+key)||fallback}catch(_){return fallback}};
   heatLayout.value=heatPreference('layout','compact')==='expanded'?'expanded':'compact';
   heatDates.value=heatPreference('dates','newest')==='oldest'?'oldest':'newest';
+  function heatStatusIcon(kind){
+    const icon=el('span','pb-heat-status',kind==='freeze'?'❄︎':'Ⅱ');icon.dataset.current=kind;icon.setAttribute('aria-hidden','true');return icon;
+  }
   const heatLegend=el('div','pb-heat-legend');
-  for(const [text,kind] of [['low → high growth','scale'],['0 growth','zero'],['freeze','freeze'],['no exact data','missing'],['decrease','decrease'],['top slot','slot']]){
-    const label=el('span'),chip=el('i');chip.setAttribute('aria-hidden','true');
-    if(kind==='slot')chip.dataset.slot='';else if(kind==='freeze')chip.dataset.freeze='';else chip.dataset.tone=kind;
+  for(const [text,kind] of [['low → high growth','scale'],['0 growth','zero'],['current freeze','freeze'],['inactive','inactive'],['no exact data','missing'],['decrease','decrease'],['top slot','slot']]){
+    const label=el('span'),chip=kind==='freeze'||kind==='inactive'?heatStatusIcon(kind):el('i');chip.setAttribute('aria-hidden','true');
+    if(kind==='slot')chip.dataset.slot='';else if(kind!=='freeze'&&kind!=='inactive')chip.dataset.tone=kind;
     label.append(chip,document.createTextNode(text));heatLegend.append(label);
   }
   const heatScroll=el('div','pb-heat-scroll');heatScroll.tabIndex=0;heatScroll.setAttribute('role','region');heatScroll.setAttribute('aria-label','daily message growth by character, newest first');
@@ -27457,7 +27461,10 @@ function pbBulkEventDraft(events,cid,date,tag){
     const body=el('tbody');
     const focused=heatFocus&&rows[heatFocus.r]&&heatFocus.i>=start&&heatFocus.i<stop;
     rows.forEach((row,r)=>{
-      const tr=el('tr'),label=el('th','pb-heat-name',row.name);label.title=row.name+' · '+row.freezeDays+' historical freeze days · '+row.currentStatus;label.scope='row';if(row.currentFreeze)label.dataset.current='freeze';
+      const tr=el('tr'),label=el('th','pb-heat-name');label.title=row.name+' · '+row.freezeDays+' historical freeze days · '+row.currentStatus;label.scope='row';
+      const title=el('span','pb-heat-row-title');title.append(el('span','pb-heat-bot-name',row.name));
+      if(row.currentFreeze||row.currentStatus==='0 growth'){const kind=row.currentFreeze?'freeze':'inactive';title.append(heatStatusIcon(kind));label.setAttribute('aria-label',row.name+' · '+kind+' · '+row.freezeDays+' historical freeze days');}
+      label.append(title);
       const mini=heatRowLabel(row);if(mini)label.append(el('small','',mini));
       tr.append(label);
       if(start)pad(tr,'td');
