@@ -19,6 +19,11 @@ function messageRange(value, raw, approximate) {
   if(!unit || Math.round(n*unit)!==value) return null;
   return [value,value+Math.max(1,Math.round(unit/10**(m[2]?.length||0)))-1];
 }
+const messageMidpoint=(lo,hi)=>lo+(hi-lo)/2;
+function historicalMessagePoint(value,raw,approximate){
+  const bounds=messageRange(value,raw,approximate);
+  return bounds?messageMidpoint(...bounds):null;
+}
 function buildReplayInputs(meta,daily,historical,getRecord,ledgerEntries,{opening='2026-03-17',openingCount=22,oldCreation=30,openingCompliant='XKZNk',anchorCid='YVLJv',anchorDate='2026-03-30',marks=new Set(),adminBook=null}={}){
  const byCid=Object.fromEntries([...meta.keys()].map(c=>[String(c),[]])), name=Object.fromEntries([...meta].map(([c,m])=>[c,m.name||c]));
  const dates=new Map();
@@ -100,7 +105,7 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
     const obs=inputs[i-1]||null;
     cursor[cid]=i;last[cid]=obs;
     accounts[cid]={cid,creation:seed?.creationCv??0,message:seed?(seed.point??seed.lo)*per:0,ucu:0,cap:null,first:obs?(inputs[0]?.day??obs.day):null,rows:[]};
-    if(obs&&seed)accounts[cid].rows.push({date:first,observed:obs.lo,eligible:null,message:accounts[cid].message,ucu:0,creation:seed.creationCv,baseline:true});
+    if(obs&&seed)accounts[cid].rows.push({date:first,observed:messageMidpoint(obs.lo,obs.hi),eligible:null,message:accounts[cid].message,ucu:0,creation:seed.creationCv,baseline:true});
   }
   let totalEarned=0;
   for(const day of ledger){
@@ -133,10 +138,11 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
       }
       if(!c.first)continue;
       if(c.earnedBefore==null)c.earnedBefore=base.has(cid)?-Infinity:totalEarned-Math.max(0,day.organic);
-      const row={date:day.to,observed:obs?.lo??null,eligible:0,message:0,ucu:0,creation:opening,postCap:!!c.cap};
+      const row={date:day.to,observed:obs?messageMidpoint(obs.lo,obs.hi):null,eligible:0,message:0,ucu:0,creation:opening,postCap:!!c.cap};
       c.rows.push(row);alloc.set(cid,row);
       const anchor=!!declaredDate&&day.from<declaredDate&&declaredDate<=day.to;
-      const start=prev?.lo??0,end=(anchor?safe?.lo:obs?.lo)??start;
+      const target=anchor?safe:obs;
+      const start=prev?messageMidpoint(prev.lo,prev.hi):0,end=target?messageMidpoint(target.lo,target.hi):start;
       const raw=Math.max(0,end-start);
       row.raw=raw;
       if(c.cap)continue;
@@ -145,7 +151,7 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
       if(prev&&obs!==prev&&prev.day<day.from&&raw>0)row.bridged=true;
       const exact=obs?.day===day.to&&obs.lo===obs.hi&&
         ((prev?.day===day.from&&prev.lo===prev.hi)||(!prev&&hq?.date===day.to));
-      if(raw||anchor)candidates.push({cid,c,row,start,end,raw,lo:prev?.day===day.from||(!prev&&hq?.date===day.to)?Math.max(0,end-(prev?.hi??0)):0,hi:Math.max(0,(anchor?safe?.hi:obs?.hi??start)-start),sameWindow:!!obs&&obs.day===day.to&&(prev?.day===day.from||(!prev&&hq?.date===day.to)),at:raw,anchor,explicitDate,manual,detected,exact,close:anchor});
+      if(raw||anchor)candidates.push({cid,c,row,start,end,raw,lo:prev?.day===day.from||(!prev&&hq?.date===day.to)?Math.max(0,(target?.lo??prev?.lo??0)-(prev?.hi??0)):0,hi:Math.max(0,(target?.hi??prev?.hi??0)-(prev?.lo??0)),sameWindow:!!obs&&obs.day===day.to&&(prev?.day===day.from||(!prev&&hq?.date===day.to)),at:raw,anchor,explicitDate,manual,detected,exact,close:anchor});
     }
     const organic=day.organic-inferredCreation, budget=Math.max(0,organic);
     const rawCv=candidates.reduce((n,p)=>n+p.raw*per,0);
@@ -169,6 +175,13 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
       ? anchors[0] : !anchors.length ? rankedCandidate : null;
     if(chosen){
       chosen.at=Math.max(0,chosen.raw-Math.ceil((needed-eps)/per));chosen.close=true;
+    }
+    // Rounded growth is booked at the midpoint unless that would exceed measured CV.
+    // Only the uncertain share can move within its observed range; this cannot trigger a cap.
+    if(!chosen&&!anchors.length&&dayCertain&&organic>=0&&needed>eps&&lower<=budget+eps){
+      const flexible=candidates.filter(p=>p.sameWindow&&!p.exact&&p.at>p.lo);
+      const room=flexible.reduce((n,p)=>n+p.at-p.lo,0), excess=needed/per;
+      if(room>eps&&room+eps>=excess)for(const p of flexible)p.at-=Math.min(1,excess/room)*(p.at-p.lo);
     }
     const demand=candidates.reduce((n,p)=>n+p.at*per,0);
     const unsupported=!!day.unresolvedAdjustments||organic<0||demand>budget+eps;
@@ -291,7 +304,7 @@ function pbBookSharedUcu(model){
 }
 window.pbBookSharedUcu=pbBookSharedUcu;
 window.pbBuildCvTimeline=pbBuildCvTimeline;window.pbCvTimelineInputs=buildReplayInputs;
-window.pbHistoricalMessageRange=messageRange;
+window.pbHistoricalMessageRange=messageRange;window.pbHistoricalMessagePoint=historicalMessagePoint;
 })();
 </script>
 <title>Stats</title>
@@ -9399,7 +9412,9 @@ function graphSourceDays(){
           const bot={cid:String(cid),historical:true};
 
           if(backfillHasStoredValue(record?.messages,record?.messagesRaw)){
-            bot.messages=Number(record.messages);
+            const original=Number(record.messages);
+            bot.messages=window.pbHistoricalMessagePoint(original,record.messagesRaw,record.messagesApproximate);
+            if(record.messagesApproximate)bot.messagesRangeBase=original;
             bot.messagesApproximate=Boolean(record.messagesApproximate);
             bot.messagesCarried=Boolean(record.messagesCarried);
             bot.messagesInferred=Boolean(record.messagesInferred);
@@ -9427,7 +9442,15 @@ function graphSourceDays(){
 
         (canonical.snapshot.bots || []).forEach(bot=>{
           const previous=merged.get(bot.cid) || {};
-          merged.set(bot.cid,{...previous,...bot,historical:false});
+          const combined={...previous,...bot,historical:false};
+          if(!bot.stale&&Number.isFinite(bot.messages)){
+            for(const flag of ['messagesApproximate','messagesCarried','messagesInferred'])combined[flag]=Boolean(bot[flag]);
+            if(!bot.messagesApproximate){delete combined.messagesRangeBase;delete combined.messagesRaw;}
+          }
+          if(!bot.stale&&Number.isFinite(bot.collectors)){
+            for(const flag of ['collectorsApproximate','collectorsCarried','collectorsInferred'])combined[flag]=Boolean(bot[flag]);
+          }
+          merged.set(bot.cid,combined);
         });
 
         byDate.set(date,{
@@ -11907,7 +11930,7 @@ function analyticsLatestDate(){
 }
 
 function analyticsEarliestDate(){
-  const dates=[];
+  const dates=graphSourceDays().map(day=>day.date);
 
   state.daily.forEach(day=>{
     if(day?.date) dates.push(day.date);
@@ -12180,8 +12203,8 @@ function setAnalyticsGrowth(id,value,percent=null){
   element.classList.toggle('negative',Number.isFinite(value) && value<0);
 }
 
-function analyticsGraphDates(fromDate,toDate){
-  const dates=new Set();
+function analyticsGraphDates(fromDate,toDate,history=[]){
+  const dates=new Set(history.filter(d=>d.date>=fromDate&&d.date<=toDate).map(d=>d.date));
 
   state.daily.forEach(day=>{
     if(day.date>=fromDate && day.date<=toDate){
@@ -12230,7 +12253,9 @@ function renderAnalyticsChart(){
   }
 
   const {from,to}=analyticsRange();
-  const days=analyticsGraphDates(from,to);
+  const history=graphSourceDays().filter(entry=>entry.snapshot?.historical);
+  const historicalByDate=new Map(history.map(entry=>[entry.date,entry]));
+  const days=analyticsGraphDates(from,to,history);
   const selected=analyticsSelectedSeries();
   const mode=document.querySelector('#analyticsChartMode')?.value || 'indexed';
   const note=document.getElementById('pbAnalyticsChartNote');
@@ -12247,13 +12272,21 @@ function renderAnalyticsChart(){
   const cvEntries=analyticsCvEntriesAsc();
   const popularity=selected.includes('popularity')?analyticsLiveAnalysisData().popularity:null;
 
+  const historicalTotal=(entry,key)=>{
+    if(!entry)return null;
+    const values=(entry.snapshot?.bots||[]).filter(bot=>rankingsIsPublic(bot)&&!bot.stale&&!bot[key+'Inferred'])
+      .map(bot=>bot[key]).filter(Number.isFinite);
+    return values.length?values.reduce((sum,n)=>sum+n,0):null;
+  };
   const rows=days.map(item=>{
-    const day=analyticsDayAtOrBefore(item.date);
+    const day=analyticsDayAtOrBefore(item.date),past=historicalByDate.get(item.date);
 
     return {
       date:item.date,
       messages:day ? analyticsTotalAt(day,'messages') : null,
       collectors:day ? analyticsTotalAt(day,'collectors') : null,
+      historicalMessages:day?null:historicalTotal(past,'messages'),
+      historicalCollectors:day?null:historicalTotal(past,'collectors'),
       subscribers:analyticsCarriedValue(subscriberDaily,item.date),
       cv:analyticsCarriedValue(cvEntries,item.date),
       popularity:popularity?popularity(item.date):null
@@ -12265,12 +12298,18 @@ function renderAnalyticsChart(){
   const names={
     messages:'messages',
     collectors:'collectors',
+    historicalMessages:'messages · backfill',
+    historicalCollectors:'collectors · backfill',
     subscribers:'subscribers',
     cv:'CV',
     popularity:'popularity'
   };
 
-  const datasets=selected.map(key=>{
+  const extra=[['messages','historicalMessages'],['collectors','historicalCollectors']]
+    .filter(([key,historical])=>selected.includes(key)&&rows.some(row=>Number.isFinite(row[historical])))
+    .map(([,historical])=>historical);
+  if(note&&extra.length)note.textContent+=' Backfill lines cover recorded characters only.';
+  const datasets=[...selected,...extra].map(key=>{
     const raw=rows.map(row=>row[key]);
     const isPopularity=key==='popularity';
     const firstIndex=raw.findIndex(value=>Number.isFinite(value)&&(!isPopularity||value>0));
@@ -12294,7 +12333,8 @@ function renderAnalyticsChart(){
       tension:.2,
       pointRadius:2,
       pointHoverRadius:4,
-      spanGaps:!isPopularity
+      borderDash:extra.includes(key)?[4,3]:undefined,
+      spanGaps:!isPopularity&&!extra.includes(key)
     };
   });
 
@@ -21855,7 +21895,7 @@ function rankingsPeriodPairs(days){
   const dates=[...byDate.keys()].sort();
   const history=new Map();
   const entryBot=(date,cid)=>snapshotBot(byDate.get(date)?.snapshot,cid);
-  const read=(date,cid)=>analyticsReliableNumber(entryBot(date,cid),"messages");
+  const read=(date,cid)=>analyticsReliableNumber(entryBot(date,cid),"messages",true);
   return (from,to,cid,published="")=>{
     if(!from||!to||from>=to||!byDate.has(from)||!byDate.has(to)||published>to)return null;
     let a=read(from,cid),b=read(to,cid),startDate=from;
@@ -22340,9 +22380,9 @@ function dashboardInit(){
 
 
 /* --- Compact 7D rolling summary and verified recorded peaks --- */
-function analyticsReliableNumber(bot,key){
+function analyticsReliableNumber(bot,key,allowRounded=false){
   const v=bot?.[key];
-  if(!bot || bot.stale || bot[`${key}Carried`] || bot[`${key}Inferred`] || bot[`${key}Approximate`])return null;
+  if(!bot || bot.stale || bot[`${key}Carried`] || bot[`${key}Inferred`] || (bot[`${key}Approximate`]&&!(allowRounded&&key==='messages')))return null;
   return typeof v==='number' && Number.isFinite(v) && v>=0 ? v : null;
 }
 function analyticsRecordDates(date){
@@ -22400,7 +22440,7 @@ function analyticsLiveAnalysisData(){
       for(const now of (current.snapshot?.bots||[])){
         if(!publicCids.has(String(now.cid)))continue;
         const old=past.get(String(now.cid));
-        const msgNow=analyticsReliableNumber(now,'messages'),msgOld=analyticsReliableNumber(old,'messages');
+        const msgNow=analyticsReliableNumber(now,'messages',true),msgOld=analyticsReliableNumber(old,'messages',true);
         const colNow=analyticsReliableNumber(now,'collectors'),colOld=analyticsReliableNumber(old,'collectors');
         const msgDelta=msgNow!==null&&msgOld!==null&&msgNow>=msgOld?msgNow-msgOld:null;
         const colDelta=colNow!==null&&colOld!==null?colNow-colOld:null;
@@ -22848,7 +22888,7 @@ function pbPortfolioRows({baseline,to,includeNew=true, launchFromZero=false}=pbP
   let a=trackerSafeBotAtEntry(start,meta.cid);
   const b=trackerSafeBotAtEntry(end,meta.cid);
   const firstDay=firstDays?.get(String(meta.cid));
-  const bm=analyticsReliableNumber(b,'messages');
+  const bm=analyticsReliableNumber(b,'messages',true);
   // Compare a new character from zero only when its first tracker entry falls
   // inside this range. Never use zero to hide a gap for an existing character.
   const newBaseline=!a&&bm!==null&&start&&firstDay>baseline&&firstDay<=to;
@@ -22857,7 +22897,7 @@ function pbPortfolioRows({baseline,to,includeNew=true, launchFromZero=false}=pbP
    const pair=periodPair(baseline,to,meta.cid);
    if(pair?.partial)a=trackerSafeBotAtEntry(byDate.get(pair.from),meta.cid);
   }
-  const am=newBaseline?0:analyticsReliableNumber(a,'messages');
+  const am=newBaseline?0:analyticsReliableNumber(a,'messages',true);
   const ac=analyticsReliableNumber(a,'collectors'),bc=analyticsReliableNumber(b,'collectors');
   return {cid:meta.cid,name:meta.name||meta.cid,url:meta.url,order:meta.creation_order??9999,isPublic:rankingsIsPublic({cid:meta.cid}),
    startMessages:am,messages:bm,collectors:bc,startCollectors:ac,
@@ -26580,7 +26620,7 @@ function pbHeatDelta(now,before,key){
 function pbHeatRoundedGrowth(now,before){
   if(!now?.messagesApproximate&&!before?.messagesApproximate)return null;
   const bounds=bot=>!bot||bot.stale||bot.messagesCarried||bot.messagesInferred?null:
-    window.pbHistoricalMessageRange(bot.messages,bot.messagesRaw,bot.messagesApproximate);
+    window.pbHistoricalMessageRange(bot.messagesApproximate?(bot.messagesRangeBase??bot.messages):bot.messages,bot.messagesRaw,bot.messagesApproximate);
   const a=bounds(now),b=bounds(before);
   if(!a||!b)return null;
   const min=a[0]-b[1],max=a[1]-b[0];
