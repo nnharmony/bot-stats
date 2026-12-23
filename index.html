@@ -10310,36 +10310,19 @@ function renderNewOverview(){
 }
 
 function currentFreezeInfo(){
-  const date=topSlotsDefaultDate();
-  const infos=[];
-  state.meta.forEach((meta,cid)=>{
-    const assessment=freezeAssessmentForCid(cid,date);
-    if(!assessment.active) return;
-    infos.push({
-      cid,
-      name:meta?.name||cid,
-      since:assessment.startDate||'',
-      days:assessment.signals?.automaticZero?assessment.zeroStreak:(assessment.startDate?freezeCalendarDuration(assessment.startDate,date):1),
-      threshold:assessment.confirmThreshold,
-      startMessages:assessment.startMessages,
-      type:assessment.freezeType || assessment.status,
-      status:assessment.status,
-      verified:Boolean(assessment.verified),
-      reasons:assessment.reasons||[],
-      startKnown:assessment.startKnown!==false
-    });
-  });
-  state.meta.forEach((meta,cid)=>{
-    if(infos.some(item=>item.cid===cid))return;
-    const manual=manualFreezePeriodsForCid(cid).find(item=>item.active);
-    if(!manual)return;
-    infos.push({cid,name:meta?.name||cid,since:manual.start||'',days:manual.days||1,
-      threshold:null,startMessages:null,type:'manual',status:'manual',verified:true,
-      reasons:['manual freeze record'],startKnown:true});
-  });
-  return infos.sort((a,b)=>String(b.since||'').localeCompare(String(a.since||''))||a.name.localeCompare(b.name));
+  const date=topSlotsDefaultDate(),view=pbSharedFreezeView(),infos=[];
+  for(const [cid,meta] of state.meta){
+    const {history,cell}=pbSharedFreezeStatus(view,cid,date);
+    if(!cell?.hasFreeze)continue;
+    let i=cell.day-view.first;
+    while(history.cells[i-1]?.hasFreeze)i--;
+    const start=history.cells[i].day;
+    infos.push({cid,name:meta?.name||cid,since:pbHeatIso(start),days:cell.day-start+1,
+      threshold:1,startMessages:pbHeatExact(view.index.byCid.get(cid)?.get(start-1),'messages'),
+      type:cell.status==='manual freeze'?'manual':'total',status:'total',verified:true,reasons:[cell.status],startKnown:true});
+  }
+  return infos.sort((a,b)=>b.since.localeCompare(a.since)||a.name.localeCompare(b.name));
 }
-
 
 function eventTimestamp(event){
   return event?.date || '';
@@ -10369,53 +10352,24 @@ function freezePeriodsForCid(cid){
 }
 
 function freezeHistory(){
-  const result=[],seen=new Set();
-  const add=item=>{
-    const start=item.start||item.startDate||'';
-    const end=item.end||item.endDate||'';
-    if(!item.cid||!start||!end)return;
-    const key=`${item.cid}|${start}|${end}`;
-    if(seen.has(key))return;
-    seen.add(key);
-    result.push({...item,start,end,days:item.days||freezeCalendarDuration(start,end),active:false,
-      name:state.meta.get(String(item.cid))?.name||String(item.cid)});
-  };
-  freezePreviousConfirmedChecks().filter(item=>item.end).forEach(item=>add(item));
-  state.meta.forEach((_meta,cid)=>manualFreezePeriodsForCid(cid).filter(item=>!item.active).forEach(add));
-
-  // Keep already stored legacy automatic periods readable, without running
-  // the retired automatic detector to manufacture new history.
-  const groups=new Map();
-  (freezeAutoState.events||[]).forEach(event=>{
-    const key=event.periodKey||`${event.cid}|${event.startDate||event.date||''}`;
-    const group=groups.get(key)||[];group.push(event);groups.set(key,group);
-  });
-  groups.forEach(events=>{
-    events.sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
-    const startEvent=events.find(event=>['started','detected'].includes(event.kind));
-    const endEvent=events.find(event=>event.kind==='ended');
-    if(startEvent&&endEvent)add({cid:startEvent.cid,start:startEvent.startDate||startEvent.date,end:endEvent.endDate||endEvent.date,
-      type:endEvent.freezeType||startEvent.freezeType||'legacy',status:'legacy record',source:'legacy-record',startKnown:startEvent.startKnown!==false});
-  });
-  const latest=pbHeatDayNumber(topSlotsDefaultDate());
-  if(latest!==null){
-    const evidence=freezeSlotEvidence(), existing=pbHeatOverlay(latest);
-    const ranks=new Map(topSlotsSavedDates().map(date=>[pbHeatDayNumber(date),
-      new Map(topSlotsSnapshot(date).map((value,i)=>[String(value),i+1]))]));
-    for(const [cid,data] of evidence){
-      const dates=[...data.keys()].filter(day=>day<=latest&&freezeZeroEvidence(data,day,ranks.get(day)?.get(cid))).sort((a,b)=>a-b);
-      if(!dates.length)continue;
-      const covered=day=>(existing.get(cid)||[]).some(p=>p.priority>=2&&day>=p.first&&day<=p.last);
-      for(const {first,last} of freezeConfirmedZeroPeriods(dates,covered,latest)){
-        add({cid,start:pbHeatIso(first),end:pbHeatIso(last),days:last-first+1,status:'confirmed',type:'confirmed freeze',source:'automatic-zero',startKnown:true});
-      }
+  const view=pbSharedFreezeView(),result=[],ids=new Set([...view.index.byCid.keys(),...view.overlay.keys()]);
+  for(const cid of ids){
+    let run=null;
+    const finish=()=>{
+      if(!run)return;
+      const name=state.meta.get(cid)?.name||[...(view.index.byCid.get(cid)?.values()||[])].findLast(bot=>bot.name)?.name||cid;
+      result.push({cid,name,start:pbHeatIso(run.first),end:pbHeatIso(run.last),days:run.last-run.first+1,
+        status:'confirmed',type:'confirmed freeze',source:'daily evidence',active:false,startKnown:true});
+      run=null;
+    };
+    for(const cell of view.history(cid).cells){
+      if(!cell.hasFreeze){finish();continue;}
+      if(run)run.last=cell.day;else run={first:cell.day,last:cell.day};
     }
+    // A run still active on the latest measured update is displayed under current freezes instead.
+    if(run&&run.last<view.index.latestUpdate)finish();
   }
-  return result.sort((a,b)=>
-    String(b.end||'').localeCompare(String(a.end||''))||
-    String(b.start||b.windowStart||'').localeCompare(String(a.start||a.windowStart||''))||
-    a.name.localeCompare(b.name)
-  );
+  return result.sort((a,b)=>b.end.localeCompare(a.end)||b.start.localeCompare(a.start)||a.name.localeCompare(b.name));
 }
 
 function selectedGraphEventTags(){
@@ -18106,7 +18060,7 @@ function freezeCenterRender(){
   const timeline=[...(freezeAutoState.events||[]).filter(relevant),...manual]
     .sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
   const summary=[
-    ['freeze',subset.filter(item=>item.status==='total').length],
+    ['freeze',active.length],
     ['watching',subset.filter(item=>item.status==='watching').length]
   ];
   const counter=document.querySelector('#freezeCenterSummary');
@@ -26834,6 +26788,29 @@ function pbHeatRowMarks(cells,i){
   if(day?.slot)marks.push('top-slot');
   return {currentFreeze,possibleFreeze,marks,currentStatus:currentFreeze?'freeze':possibleFreeze?'possible freeze':inactive?'inactive':recovered?'growth after freeze':day?.growth===0?'0 growth':day?.rounded?'rounded growth':day?.growth==null?'no data':'not flagged'};
 }
+let pbFreezeViewCache=null;
+function pbSharedFreezeView(){
+  const source=graphSourceDays();
+  const slots=topSlotsSavedDates().map(date=>[date,topSlotsSnapshot(date)]);
+  const refs=[graphSourceCache?.days||source,JSON.stringify(slots),eventsState.unlocked,eventsState.events,
+    freezeAutoState.events,JSON.stringify(actionState.actions||[]),JSON.stringify(pbLoadActivityChecks())];
+  if(pbFreezeViewCache?.refs.every((ref,i)=>ref===refs[i]))return pbFreezeViewCache;
+  const index=pbHeatEvidenceIndex(pbHeatWithExactOverlap(source),slots);
+  const overlay=index.last===undefined?new Map():pbHeatOverlay(index.last,index);
+  let first=index.first;
+  for(const periods of overlay.values())for(const period of periods)first=Math.min(first,period.first);
+  const historyCache=new Map();
+  return pbFreezeViewCache={refs,index,first,overlay,history(cid){
+    cid=String(cid);
+    if(!historyCache.has(cid))historyCache.set(cid,pbHeatRow(index,overlay,cid,first,index.last));
+    return historyCache.get(cid);
+  }};
+}
+function pbSharedFreezeStatus(view,cid,date){
+  const day=pbHeatDayNumber(date),history=view.history(cid),i=day-view.first,cell=history.cells[i];
+  if(day===null||!cell)return {history,cell:null,marks:[]};
+  return {history,cell,...pbHeatRowMarks(history.cells,i)};
+}
 function pbHeatTone(growth){
   if(growth===null)return 'missing';
   if(growth===0)return 'zero';
@@ -27650,20 +27627,15 @@ function pbBulkEventDraft(events,cid,date,tag){
   }
   function heatRender(options={}){
     if(heatRoot.hidden)return;
-    const source=graphSourceDays();
-    const storedSlots=topSlotsSavedDates().map(day=>[day,topSlotsSnapshot(day)]);
-    const refs=[graphSourceCache?.days||source,eventsState.unlocked,eventsState.events,JSON.stringify(storedSlots),
-      JSON.stringify(pbLoadActivityChecks()),freezeAutoState.events,actionState.actions,cvState.loaded,cvNativeCapRows,state.meta.size];
+    const view=pbSharedFreezeView(),{index}=view;
+    const refs=[view,cvState.loaded,cvNativeCapRows,state.meta.size];
     if(options.refresh&&heatLastRefs?.every((ref,i)=>ref===refs[i]))return;
     heatLastRefs=refs;
-    const index=pbHeatEvidenceIndex(pbHeatWithExactOverlap(source),storedSlots);
     if(index.last===undefined){
       heatSummary.textContent='no daily updates available';heatRange.textContent='';heatScroll.hidden=true;
       heatView=null;return;
     }
-    const last=index.last,overlay=pbHeatOverlay(last,index);
-    let historyStart=index.first;
-    for(const periods of overlay.values())for(const period of periods)historyStart=Math.min(historyStart,period.first);
+    const last=index.last,overlay=view.overlay,historyStart=view.first;
     const first=heatDays.value==='all'?historyStart:Math.max(historyStart,last-Number(heatDays.value)+1);
     heatRoot.dataset.layout=heatLayout.value;heatColWidth=heatLayout.value==='expanded'?90:52;
     heatScroll.setAttribute('aria-label','daily message growth by character, '+(heatOldest()?'oldest first':'newest first'));
@@ -27676,7 +27648,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     const ids=new Set([...roster,...index.byCid.keys(),...overlay.keys()]);
     const rows=[...ids].flatMap(cid=>{
       if(capFilter&&cvIsCappedBy(cid,pbHeatIso(last))!==(heatFilter.value==='capped'))return [];
-      const history=pbHeatRow(index,overlay,cid,historyStart,last);
+      const history=view.history(cid);
       const visible=history.cells.slice(first-historyStart);
       const records=index.byCid.get(cid);
       if(!roster.has(cid)&&!visible.some(cell=>cell.slot||cell.hasFreeze||pbHeatHasObservation(records?.get(cell.day))))return [];
@@ -27754,27 +27726,28 @@ function pbBulkEventDraft(events,cid,date,tag){
     });
     freezeFilters.append(button);
   }
-  function freezeRead(bot,day,data){
+  function freezeRead(bot,day,data,view){
     const assessment=freezeAssessmentForCid(bot.cid,day);
+    const evidence=pbSharedFreezeStatus(view,bot.cid,day);
     const labels=[];
-    if(assessment.status==='total')labels.push('freeze confirmed');
-    else if(pbFreezeFilterMatch('partial',assessment,data))labels.push('partial freeze');
+    if(evidence.cell?.hasFreeze&&!data.active.freeze)labels.push('freeze confirmed');
+    else if(evidence.possibleFreeze&&!data.active.freeze)labels.push('possible freeze');
     if(data.active.freeze)labels.push('manual freeze');
     if(data.prior.freeze&&!data.active.freeze)labels.push('freeze resolved');
     if(!labels.length&&assessment.recovered)labels.push('activity found');
     if(data.active.banned)labels.push('ban');
     if(data.prior.banned&&!data.active.banned)labels.push('unban');
     if(data.exact.some(e=>e.tags?.includes('violation')||e.status?.violation===true))labels.push('violation');
-    return {assessment,labels};
+    return {assessment,labels,evidence};
   }
-  function freezeMatches(key,{assessment,labels},data){
+  function freezeMatches(key,{assessment,labels,evidence},data){
     if(key==='all')return true;
     if(key==='flagged')return labels.length>0;
-    if(key==='freezes')return assessment.status==='total'||assessment.active||data.active.freeze;
+    if(key==='freezes')return !!evidence.cell?.hasFreeze||!!evidence.possibleFreeze||data.active.freeze;
     if(key==='violations')return labels.includes('violation');
     if(key==='bans')return data.active.banned;
     if(key==='active')return assessment.growth>0;
-    if(key==='inactive')return assessment.growth===0;
+    if(key==='inactive')return evidence.currentStatus==='inactive'&&!data.active.freeze;
     return pbFreezeFilterMatch(key,assessment,data);
   }
   pbRefreshSharedFreezes=()=>{
@@ -27782,12 +27755,12 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(!state.meta.size)return;
     if(!freezeDate.value)freezeDate.value=topSlotsDefaultDate()||new Date().toLocaleDateString('sv-SE');
     window.pbSyncFreezeFieldLabels();
-    const day=freezeDate.value,map=pbPerformanceTags(),isLatest=day===topSlotsDefaultDate(),filter=monitorFilter;
+    const day=freezeDate.value,map=pbPerformanceTags(),filter=monitorFilter,view=pbSharedFreezeView();
     resetFreezeTarget.hidden=!targetFreezeCid;
     for(const button of freezeFilters.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.pbFreezeFilter===filter));
     freezeList.innerHTML=botsForDate(day,targetFreezeCid?'':freezeSearch.value).map(bot=>{
       if(targetFreezeCid&&String(bot.cid)!==targetFreezeCid)return '';
-      const data=recordsFor(bot.cid,day),result=freezeRead(bot,day,data);
+      const data=recordsFor(bot.cid,day),result=freezeRead(bot,day,data,view);
       const {assessment,labels}=result;
       const cid=archiveEscape(bot.cid),open=String(bot.cid)===openFreezeCid;
       if(!open&&!targetFreezeCid&&!freezeMatches(filter,result,data))return '';
