@@ -26476,7 +26476,7 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 }
 </style>
 <style id="pb-growth-heat-css">
-#pbGrowthHeat{--heat-surface:#1b1720;--heat-header:#26212c;--heat-line:#403447;--heat-ink:#160c20;min-width:0;max-width:100%;margin-top:8px;color:#f6edf6}
+#pbGrowthHeat{--heat-surface:#1b1720;--heat-header:#26212c;--heat-line:#403447;--heat-ink:#160c20;--heat-growth-1:#F0CD93;--heat-growth-2:#D99D5F;--heat-growth-3:#E09286;--heat-growth-4:#AD97D8;--heat-growth-5:#754CA8;--heat-freeze:#D87CB5;--heat-gradient:linear-gradient(90deg,var(--heat-growth-1) 0%,var(--heat-growth-2) 24%,var(--heat-growth-3) 48%,var(--heat-growth-4) 72%,var(--heat-growth-5) 100%);min-width:0;max-width:100%;margin-top:8px;color:#f6edf6}
 #pbGrowthHeat[hidden]{display:none!important}
 #pbGrowthHeat h3{margin:0 0 8px;font-size:16px}
 #pbGrowthHeat .pb-heat-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
@@ -26495,19 +26495,19 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 #pbGrowthHeat tbody .pb-heat-name small{display:block;color:#dac8de;font-size:9px;font-weight:400;text-overflow:ellipsis;overflow:hidden}
 #pbGrowthHeat .pb-heat-cell{display:block;position:relative;box-sizing:border-box;width:100%;min-height:31px;height:31px;padding:0 2px;color:var(--heat-text,#f4eaf5);background:var(--heat-cell,#332a3a);font:inherit;font-weight:500;font-variant-numeric:tabular-nums;border:1px solid transparent;border-radius:8px;white-space:nowrap;cursor:pointer}
 #pbGrowthHeat .pb-heat-cell[data-slot],#pbGrowthHeat i[data-slot]{border:1px solid var(--heat-slot,#bb91e3)}
-#pbGrowthHeat .pb-heat-legend i[data-tone="scale"]{width:42px;background:var(--pb-cap-gradient)}
+#pbGrowthHeat .pb-heat-legend i[data-tone="scale"]{width:42px;background:var(--heat-gradient)}
 #pbGrowthHeat .pb-heat-legend i[data-slot]{box-sizing:border-box}
 #pbGrowthHeat[data-layout="expanded"] .pb-heat-scroll{--heat-name:clamp(105px,32vw,160px)}
 #pbGrowthHeat[data-layout="compact"] :is(th,td){height:30px}
 #pbGrowthHeat[data-layout="compact"] .pb-heat-cell{height:26px;min-height:26px;padding:0;font-size:10px}
 #pbGrowthHeat[data-layout="compact"] .pb-heat-cell[data-long]{font-size:8px;letter-spacing:-.2px}
-#pbGrowthHeat .pb-heat-cell[data-freeze],#pbGrowthHeat i[data-freeze]{--heat-text:#fff1f7;--heat-slot:#c5a0e9;background-color:#653646;box-shadow:inset 0 -2px var(--pb-cap-color-3)}
+#pbGrowthHeat .pb-heat-cell[data-freeze],#pbGrowthHeat i[data-freeze]{--heat-text:#fff1f7;--heat-slot:#AD97D8;background-color:#58344F;box-shadow:inset 0 -2px var(--heat-freeze)}
 #pbGrowthHeat .pb-heat-cell[data-tone="missing"][data-freeze]{background-color:var(--heat-cell)}
-#pbGrowthHeat .pb-heat-name[data-current="freeze"]{border-left:3px solid var(--pb-cap-color-3)!important}
-#pbGrowthHeat [data-tone^="growth"]{--heat-text:var(--heat-ink);--heat-slot:#34214a}
-#pbGrowthHeat [data-tone="growth1"]{--heat-cell:var(--pb-cap-color-1)}#pbGrowthHeat [data-tone="growth2"]{--heat-cell:var(--pb-cap-color-2)}
-#pbGrowthHeat [data-tone="growth3"]{--heat-cell:var(--pb-cap-color-3)}#pbGrowthHeat [data-tone="growth4"]{--heat-cell:var(--pb-cap-color-4)}
-#pbGrowthHeat [data-tone="growth5"]{--heat-cell:var(--pb-cap-color-5)}#pbGrowthHeat [data-tone="zero"]{--heat-cell:#352c3a}
+#pbGrowthHeat .pb-heat-name[data-current="freeze"]{border-left:3px solid var(--heat-freeze)!important}
+#pbGrowthHeat [data-tone^="growth"]{--heat-text:var(--heat-ink);--heat-slot:#4E4282}
+#pbGrowthHeat [data-tone="growth1"]{--heat-cell:var(--heat-growth-1)}#pbGrowthHeat [data-tone="growth2"]{--heat-cell:var(--heat-growth-2)}
+#pbGrowthHeat [data-tone="growth3"]{--heat-cell:var(--heat-growth-3)}#pbGrowthHeat [data-tone="growth4"]{--heat-cell:var(--heat-growth-4)}
+#pbGrowthHeat [data-tone="growth5"]{--heat-cell:var(--heat-growth-5);--heat-text:#fff;--heat-slot:#E6D8F7}#pbGrowthHeat [data-tone="zero"]{--heat-cell:#352c3a}
 #pbGrowthHeat [data-tone="missing"]{--heat-cell:#34313a;--heat-text:#b7adbc}#pbGrowthHeat [data-tone="decrease"]{--heat-cell:#513528;--heat-text:#ffc296}
 #pbGrowthHeat .pb-heat-cell[data-tone="missing"]{background-image:repeating-linear-gradient(135deg,transparent 0 4px,#ffffff0a 4px 5px)}
 #pbGrowthHeat .pb-heat-cell[data-freeze]:not([data-tone="missing"]){background-image:none}
