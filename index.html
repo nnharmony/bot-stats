@@ -291,6 +291,7 @@ function pbBookSharedUcu(model){
 }
 window.pbBookSharedUcu=pbBookSharedUcu;
 window.pbBuildCvTimeline=pbBuildCvTimeline;window.pbCvTimelineInputs=buildReplayInputs;
+window.pbHistoricalMessageRange=messageRange;
 })();
 </script>
 <title>Stats</title>
@@ -26576,6 +26577,15 @@ function pbHeatDelta(now,before,key){
   const a=pbHeatExact(now,key),b=pbHeatExact(before,key);
   return a===null||b===null?null:a-b;
 }
+function pbHeatRoundedGrowth(now,before){
+  if(!now?.messagesApproximate&&!before?.messagesApproximate)return null;
+  const bounds=bot=>!bot||bot.stale||bot.messagesCarried||bot.messagesInferred?null:
+    window.pbHistoricalMessageRange(bot.messages,bot.messagesRaw,bot.messagesApproximate);
+  const a=bounds(now),b=bounds(before);
+  if(!a||!b)return null;
+  const min=a[0]-b[1],max=a[1]-b[0];
+  return Math.round((min+max)/2)||0;
+}
 function pbHeatMissingReason(now,before){
   if(!now||!before)return 'daily stand missing';
   if(now.stale||before.stale)return 'daily stand unavailable';
@@ -26690,16 +26700,18 @@ function pbHeatRow(index,overlay,cid,first,last){
   for(const [day,row] of data)if(day<=last&&!row.stale&&Number.isSafeInteger(row.messages)&&row.messages>=0)lastMessages=row.messages;
   for(let day=first;day<=last;day++){
     const current=data.get(day),previous=data.get(day-1),growth=pbHeatDelta(current,previous,'messages');
+    const roundedGrowth=growth===null?pbHeatRoundedGrowth(current,previous):null;
+    const displayGrowth=growth??roundedGrowth;
     const collectors=pbHeatDelta(current,previous,'collectors');
     const ranks=index.ranks.get(day),slot=ranks?.get(cid)??null;
     const recorded=periods.filter(p=>day>=p.first&&day<=p.last).reduce((a,p)=>!a||p.priority>a.priority?p:a,null);
     const confirmed=freezeZeroEvidence(data,day,slot);
     const hasFreeze=!!confirmed||!!recorded&&recorded.priority>=2;
     const reasons=confirmed?[confirmed.topSlot?'top slot + 0':'',confirmed.collectors>0?'+'+confirmed.collectors+' collectors · 0 messages':''].filter(Boolean):[];
-    const status=confirmed?'freeze confirmed · '+reasons.join(' · '):recorded?.label||(growth===0?'0 growth · no freeze evidence':growth===null?'no exact data':'not flagged');
-    if(growth!==null){sum+=growth;measured++;}
+    const status=confirmed?'freeze confirmed · '+reasons.join(' · '):recorded?.label||(growth===0?'0 growth · no freeze evidence':displayGrowth===null?'no data':'not flagged');
+    if(displayGrowth!==null){sum+=displayGrowth;measured++;}
     if(hasFreeze){freezeDays++;longest=Math.max(longest,++run);}else run=0;
-    cells.push({day,growth,collectors,slot,slotSaved:!!ranks,status,hasFreeze,missing:growth===null?pbHeatMissingReason(current,previous):''});
+    cells.push({day,growth,displayGrowth,rounded:roundedGrowth!==null,collectors,slot,slotSaved:!!ranks,status,hasFreeze,missing:displayGrowth===null?pbHeatMissingReason(current,previous):''});
   }
   return {cid,cells,lastMessages,sum,freezeDays,longest,measured};
 }
@@ -27393,7 +27405,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     const icon=el('span','pb-heat-status',kind==='freeze'?'❄︎':'Ⅱ');icon.dataset.current=kind;icon.setAttribute('aria-hidden','true');return icon;
   }
   const heatLegend=el('div','pb-heat-legend');
-  for(const [text,kind] of [['low → high growth','scale'],['0 growth','zero'],['current freeze','freeze'],['inactive','inactive'],['no exact data','missing'],['decrease','decrease'],['top slot','slot']]){
+  for(const [text,kind] of [['low → high growth','scale'],['0 growth','zero'],['current freeze','freeze'],['inactive','inactive'],['no data','missing'],['decrease','decrease'],['top slot','slot']]){
     const label=el('span'),chip=kind==='freeze'||kind==='inactive'?heatStatusIcon(kind):el('i');chip.setAttribute('aria-hidden','true');
     if(kind==='slot')chip.dataset.slot='';else if(kind!=='freeze'&&kind!=='inactive')chip.dataset.tone=kind;
     label.append(chip,document.createTextNode(text));heatLegend.append(label);
@@ -27423,7 +27435,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     const title=el('h3','',row.name);title.id='pbHeatDetailsTitle';
     const list=el('dl');
     for(const [label,value] of [
-      ['message growth',cell.growth===null?'— · '+cell.missing:heatNumber(cell.growth)],
+      ['message growth',cell.displayGrowth===null?'— · '+cell.missing:(cell.rounded?'≈':'')+heatNumber(cell.displayGrowth)],
       ['collector delta',cell.collectors>0?'+'+heatNumber(cell.collectors):heatNumber(cell.collectors)],
       ['top slot',cell.slot?'#'+cell.slot:cell.slotSaved?'not in slots':'not recorded'],
       ['freeze status',cell.status],['historical freeze days',heatNumber(row.freezeDays)],['latest update',row.currentStatus]
@@ -27484,12 +27496,12 @@ function pbBulkEventDraft(events,cid,date,tag){
       for(let i=start;i<stop;i++){
         const cell=heatCellAt(row,i),td=el('td');
         td.setAttribute('aria-colindex',String(i+2));
-        const text=pbHeatCellNumber(cell.growth,heatLayout.value==='compact');const button=el('button','pb-heat-cell',text);button.type='button';if(text.length>5)button.dataset.long='';
-        button.dataset.cellRow=String(r);button.dataset.cellCol=String(i);button.dataset.tone=pbHeatTone(cell.growth);
+        const text=(cell.rounded?'≈':'')+pbHeatCellNumber(cell.displayGrowth,heatLayout.value==='compact');const button=el('button','pb-heat-cell',text);button.type='button';if(text.length>5)button.dataset.long='';
+        button.dataset.cellRow=String(r);button.dataset.cellCol=String(i);button.dataset.tone=pbHeatTone(cell.displayGrowth);
         if(cell.slot)button.dataset.slot=String(cell.slot);
         if(cell.hasFreeze)button.dataset.freeze='';
         button.tabIndex=(focused?heatFocus.r===r&&heatFocus.i===i:r===0&&i===Math.max(start,block*heatGroup))?0:-1;
-        button.setAttribute('aria-label',row.name+' · '+heatDate(cell.day)+' · '+(cell.growth===null?cell.missing:heatNumber(cell.growth)+' messages')+(cell.slot?' · top slot '+cell.slot:'')+(cell.status==='not flagged'?'':' · '+cell.status));
+        button.setAttribute('aria-label',row.name+' · '+heatDate(cell.day)+' · '+(cell.displayGrowth===null?cell.missing:(cell.rounded?'about ':'')+heatNumber(cell.displayGrowth)+' messages')+(cell.slot?' · top slot '+cell.slot:'')+(cell.status==='not flagged'?'':' · '+cell.status));
         td.append(button);tr.append(td);
       }
       if(stop<count)pad(tr,'td');
@@ -27533,8 +27545,8 @@ function pbBulkEventDraft(events,cid,date,tag){
       if(heatFilter.value==='small'&&!(history.lastMessages!==null&&history.lastMessages<10000))return [];
       if(heatFilter.value==='freeze'&&!history.freezeDays)return [];
       const currentFreeze=!!current?.hasFreeze;
-      return [{...history,cells:visible,sum:visible.reduce((sum,c)=>sum+(c.growth??0),0),measured:visible.some(c=>c.growth!==null),name:heatName(cid),currentFreeze,
-        currentStatus:currentFreeze?'freeze':current?.growth===0?'0 growth':current?.growth==null?'no exact data':'not flagged'}];
+      return [{...history,cells:visible,sum:visible.reduce((sum,c)=>sum+(c.displayGrowth??0),0),measured:visible.some(c=>c.displayGrowth!==null),name:heatName(cid),currentFreeze,
+        currentStatus:currentFreeze?'freeze':current?.growth===0?'0 growth':current?.rounded?'rounded growth':current?.growth==null?'no data':'not flagged'}];
     });
     rows.sort((a,b)=>(heatOrder.value==='longest'?b.longest-a.longest||b.freezeDays-a.freezeDays:
       heatOrder.value==='freezes'?b.freezeDays-a.freezeDays||b.longest-a.longest:
