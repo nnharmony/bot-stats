@@ -20147,6 +20147,7 @@ function freezeZeroEvidence(data,day,rank){
   const collectors=pbHeatDelta(now,before,'collectors');
   return topSlot||collectors>0?{topSlot,collectors}:null;
 }
+const PB_FREEZE_HISTORY_START='2026-03-17';
 function freezeRegularGrowthBefore(data,day){
   let positive=0;
   for(let d=day-7;d<day;d++)if(pbHeatDelta(data?.get(d),data?.get(d-1),'messages')>0)positive++;
@@ -20155,7 +20156,8 @@ function freezeRegularGrowthBefore(data,day){
 function freezeZeroRun(data,day,rankOn){
   if(!Number.isInteger(day))return null;
   let run=null;
-  for(let d=day;pbHeatDelta(data?.get(d),data?.get(d-1),'messages')===0;d--){
+  const firstAllowed=pbHeatDayNumber(PB_FREEZE_HISTORY_START);
+  for(let d=day;d>=firstAllowed&&pbHeatDelta(data?.get(d),data?.get(d-1),'messages')===0;d--){
     const rank=rankOn(d),evidence=freezeZeroEvidence(data,d,rank);
     if(evidence&&(d===day||freezeRegularGrowthBefore(data,d)))
       run=run?{...run,first:d}:{...evidence,first:d,day:d,rank};
@@ -26690,12 +26692,14 @@ function pbHeatStoredVerificationDays(actions,latest){
   return found;
 }
 function pbHeatOverlay(lastDay,index){
-  const map=new Map();
+  const map=new Map(),historyStart=pbHeatDayNumber(PB_FREEZE_HISTORY_START);
   function add(cid,start,end,label,priority,exclusive=false){
-    const a=pbHeatDayNumber(start),b=end?pbHeatDayNumber(end):lastDay;
-    if(!cid||a===null||b===null||!Number.isFinite(b)||b<a)return;
+    const a=pbHeatDayNumber(start),endDay=end?pbHeatDayNumber(end):lastDay;
+    if(!cid||a===null||endDay===null||!Number.isFinite(endDay))return;
+    const first=Math.max(historyStart,a),last=Math.min(lastDay,endDay-(exclusive&&end?1:0));
+    if(last<first)return;
     const id=String(cid),list=map.get(id)||[];
-    list.push({first:a,last:b-(exclusive&&end?1:0),label,priority});
+    list.push({first,last,label,priority});
     map.set(id,list);
   }
   for(const item of freezePreviousConfirmedChecks()){
@@ -26730,6 +26734,10 @@ function pbHeatOverlay(lastDay,index){
     else if(manual.has(cid)){add(cid,manual.get(cid),row.date,'manual freeze',3,true);manual.delete(cid);}
   }
   manual.forEach((start,cid)=>add(cid,start,'','manual freeze',3));
+  // Older backfill can store a dated freeze tag without a persistent on/off status.
+  for(const row of eventsState.events||[]){
+    if(row.status?.freeze==null&&row.tags?.includes('freeze'))add(row.cid,row.date,row.date,'archived freeze tag',3);
+  }
   const groups=new Map();
   for(const row of freezeAutoState.events||[]){
     if(!row.cid||row.source==='manual')continue;
@@ -26797,8 +26805,7 @@ function pbSharedFreezeView(){
   if(pbFreezeViewCache?.refs.every((ref,i)=>ref===refs[i]))return pbFreezeViewCache;
   const index=pbHeatEvidenceIndex(pbHeatWithExactOverlap(source),slots);
   const overlay=index.last===undefined?new Map():pbHeatOverlay(index.last,index);
-  let first=index.first;
-  for(const periods of overlay.values())for(const period of periods)first=Math.min(first,period.first);
+  const first=pbHeatDayNumber(PB_FREEZE_HISTORY_START);
   const historyCache=new Map();
   return pbFreezeViewCache={refs,index,first,overlay,history(cid){
     cid=String(cid);
@@ -27523,6 +27530,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   let heatView=null,heatWindow=-1,heatFrame=0,heatFocus=null,heatLastRefs=null;
   const heatDateFormat=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
   const heatDate=day=>heatDateFormat.format(day*PB_HEAT_DAY);
+  const heatMonthDay=heatDate;
   const heatMonth=new Intl.DateTimeFormat('en-GB',{month:'long',timeZone:'UTC'});
   const heatNumber=n=>n===null?'—':fmt.format(n);
   function pbHeatCellNumber(n,compact){
@@ -27661,7 +27669,7 @@ function pbBulkEventDraft(events,cid,date,tag){
       heatOrder.value==='freezes'?b.freezeDays-a.freezeDays||b.longest-a.longest:
       (b.measured?b.sum:-Infinity)-(a.measured?a.sum:-Infinity))||a.name.localeCompare(b.name));
     heatRange.textContent=heatDate(first)+' – '+heatDate(last)+' · '+(heatOldest()?'oldest first':'newest first');
-    heatSummary.textContent=rows.length?rows.length+' characters · freeze counts cover all history':'no characters match this filter';
+    heatSummary.textContent=rows.length?rows.length+' characters · freeze history from '+heatMonthDay(historyStart):'no characters match this filter';
     heatScroll.hidden=!rows.length;
     heatView={rows,first,last};heatFocus=null;heatWindow=-1;
     if(options.reset)heatScroll.scrollLeft=0;
