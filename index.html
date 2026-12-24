@@ -4027,9 +4027,6 @@ body.dashboard-shell .stale{color:#e3b341 !important}
 /* Freeze center: compact research view without changing the other dashboards. */
 .freeze-center[hidden]{display:none !important}
 .freeze-center{display:block;min-width:0}
-.freeze-center-top{display:flex;justify-content:space-between;align-items:flex-start;gap:9px;margin:4px 0 12px}
-.freeze-center-top h2{margin:0;font-size:18px;letter-spacing:-.02em}
-.freeze-center-top small{display:block;margin-top:4px;color:var(--dash-muted);font-size:9px;line-height:1.4}
 .freeze-center-card{margin:9px 0;border:1px solid var(--dash-border);border-radius:14px;background:var(--dash-panel);padding:11px;min-width:0}
 .freeze-center-card>label{display:block;margin-bottom:5px;font-size:9px;color:var(--dash-muted)}
 #freezeCenterBot{width:100%;height:35px !important;min-height:35px !important;font-size:11px !important;padding:0 10px !important;border-radius:10px !important}
@@ -7836,10 +7833,6 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 </section>
 
 <section id="dashboardFreeze" class="freeze-center" data-dashboard-view="freeze" hidden>
-  <div class="freeze-center-top">
-    <div><h2>freeze center</h2><small>patterns · freeze history · actions · message verification</small></div>
-    <button type="button" class="freeze-center-small-button" data-open-dashboard-view="chart">graph ↗</button>
-  </div>
   <section class="freeze-center-card">
     <label for="freezeCenterBot">bot</label>
     <select id="freezeCenterBot" aria-label="filter freeze center by bot"><option value="">all bots</option></select>
@@ -25992,7 +25985,6 @@ body.dashboard-shell .pb-freeze-category{display:grid;grid-template-columns:repe
 body.dashboard-shell .pb-freeze-category [aria-pressed="true"]{border-color:#9c79a5;background:#45344c;color:#fff4fb}
 </style>
 <style id="pb-character-monitor-rows">
-body.dashboard-shell #dashboardFreeze .freeze-center-top{justify-content:flex-end;margin:0 0 7px}
 body.dashboard-shell #dashboardFreeze .pb-freeze-primary-tabs{
   grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0 0 9px;
 }
@@ -27563,8 +27555,6 @@ function pbBulkEventDraft(events,cid,date,tag){
   freezeFilters.id='pbFreezeStatusFilters';
   freezeToolbar.append(mountPicker(freezeDate,'date'),freezeSearch,resetFreezeTarget,freezeFilters);
 
-  const freezeHeading=freezeRoot.querySelector('.freeze-center-top');
-  freezeHeading.querySelector('h2')?.parentElement.remove();
   const researchPanel=el('section','pb-freeze-research');researchPanel.id='pbFreezeResearch';researchPanel.setAttribute('aria-label','research');
   const botPicker=$('freezeCenterBot').closest('.freeze-center-card');
   const activityPane=el('div','pb-research-pages'),patternPane=el('div','pb-research-pages'),historyPane=el('div','pb-research-pages'),verificationPane=el('div','pb-research-pages');
