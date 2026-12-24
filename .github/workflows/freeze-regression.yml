@@ -1,0 +1,20 @@
+name: Freeze regression checks
+on:
+  push:
+    paths:
+      - index.html
+      - tests/freeze-regression.cjs
+      - .github/workflows/freeze-regression.yml
+  pull_request:
+    paths:
+      - index.html
+      - tests/freeze-regression.cjs
+      - .github/workflows/freeze-regression.yml
+permissions:
+  contents: read
+jobs:
+  freeze-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tests/freeze-regression.cjs
