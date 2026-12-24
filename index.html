@@ -27629,7 +27629,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   }
   const heatFilter=heatChoice('characters',[['all','all characters'],['small','<10K'],['uncapped','uncapped'],['capped','capped'],['freeze','with freezes']]);
   const heatDates=heatChoice('order',[['newest','latest'],['oldest','oldest']]);
-  const heatOrder=heatChoice('sort by',[['growth','total growth'],['freezes','historical freeze days'],['longest','longest historical freeze']]);
+  const heatOrder=heatChoice('sort by',[['growth','total growth'],['creation','creation date'],['freezes','historical freeze days'],['longest','longest historical freeze']]);
   const heatPreference=(key,fallback)=>{try{return localStorage.getItem('pb-growth-heat-'+key)||fallback}catch(_){return fallback}};
   heatDates.value=heatPreference('dates','newest')==='oldest'?'oldest':'newest';
   const heatDateChoice={period:'all',from:'',to:''};
@@ -27846,7 +27846,12 @@ function pbBulkEventDraft(events,cid,date,tag){
       if(heatFilter.value==='freeze'&&!history.freezeDays&&!possibleFreeze)return [];
       return [{...history,freezeDates:history.cells.filter(c=>c.hasFreeze),cells:visible,sum:visible.reduce((sum,c)=>sum+(c.displayGrowth??0),0),measured:visible.some(c=>c.displayGrowth!==null),name:heatName(cid,records),removed:!roster.has(cid),currentFreeze,possibleFreeze,currentStatus,marks}];
     });
-    rows.sort((a,b)=>(heatOrder.value==='longest'?b.longest-a.longest||b.freezeDays-a.freezeDays:
+    const creationOrder=row=>{
+      const order=state.meta.get(row.cid)?.creation_order;
+      return Number.isSafeInteger(order)&&order>0?order:Number.MAX_SAFE_INTEGER;
+    };
+    rows.sort((a,b)=>(heatOrder.value==='creation'?creationOrder(a)-creationOrder(b):
+      heatOrder.value==='longest'?b.longest-a.longest||b.freezeDays-a.freezeDays:
       heatOrder.value==='freezes'?b.freezeDays-a.freezeDays||b.longest-a.longest:
       (b.measured?b.sum:-Infinity)-(a.measured?a.sum:-Infinity))||a.name.localeCompare(b.name));
     heatSummary.textContent=rows.length?'':'no characters match this filter';
@@ -27884,7 +27889,8 @@ function pbBulkEventDraft(events,cid,date,tag){
     }
   });
   if(typeof ResizeObserver==='function')new ResizeObserver(()=>heatDrawWindow()).observe(heatScroll);
-  heatFilter.onchange=heatOrder.onchange=()=>heatRender();
+  heatFilter.onchange=()=>heatRender();
+  heatOrder.onchange=()=>{heatScroll.scrollLeft=0;heatRender();};
   heatDates.onchange=()=>{
     try{localStorage.setItem('pb-growth-heat-dates',heatDates.value)}catch(_){}
     heatRender({reset:true});
