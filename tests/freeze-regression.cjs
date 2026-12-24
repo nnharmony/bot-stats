@@ -19,11 +19,11 @@ function run(source) {
   });
   const first = date('2026-03-17'), bot = 'fixture';
   const point = (day, messages, collectors = 1, flags = {}) => [first + day, {messages, collectors, ...flags}];
-  function replay(points, slots = [], saved = []) {
+  function replay(points, slots = [], saved = [], historicalThrough = NaN) {
     const last = Math.max(...points.map(([d]) => d), ...slots.map(d => first + d));
     const byCid = new Map([[bot, new Map(points)]]);
     const ranks = new Map(slots.map(d => [first + d, new Map([[bot, 1]])]));
-    return pbHeatRow({byCid,ranks},new Map([[bot,saved]]),bot,first,last);
+    return pbHeatRow({byCid,ranks,historicalThrough: first+historicalThrough},new Map([[bot,saved]]),bot,first,last);
   }
   let h = replay([point(0,191),point(1,191,2),point(2,191),point(3,192)]);
   assert.deepEqual(h.cells.map(x=>x.hasFreeze), [false,true,true,false]);
@@ -49,6 +49,13 @@ function run(source) {
   assert.equal(h.freezeDays,1,'an explicit end cuts the interval');
   h = replay([point(-1,191),point(0,191,2),point(1,191,2)]);
   assert.equal(h.freezeDays,2,'the baseline is inclusive but earlier days are not counted');
+  h = replay([point(1,2749.5,2,{messagesApproximate:true}),point(6,2849.5,2,{messagesApproximate:true}),point(9,2850)], [3], [], 6);
+  assert.equal(h.cells[0].displayGrowth,null,'no fabricated starting stand');
+  assert.equal(h.cells[2].displayGrowth,0,'a blank historical date inherits the last stand');
+  assert.equal(h.cells[5].displayGrowth,0,'the historical carry persists until the update');
+  assert.equal(h.cells[6].displayGrowth,100,'growth is assigned to the next recorded update');
+  assert.equal(h.cells[7].displayGrowth,null,'no carry into missing automated dates');
+  assert.equal(h.freezeDays,4,'a top slot confirms the backfill plateau');
   console.log('Freeze regression checks passed.');
 }
 if (require.main === module) run(fs.readFileSync(process.argv[2] || 'index.html','utf8'));
