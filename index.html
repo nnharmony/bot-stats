@@ -27725,11 +27725,14 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(growth>0)marks.push(['growth4','growth5'].includes(pbHeatTone(growth))?'high':'low');
     return marks;
   }
-  function paintHeatMarks(node,marks){
-    if(!marks.length)return;
-    const stops=marks.map((key,i)=>heatMarkColors[key]+' '+(i?100*i/marks.length+4:0)+'% '+(i<marks.length-1?100*(i+1)/marks.length-4:100)+'%');
-    node.dataset.highlight=marks.join(' ');
-    node.style.setProperty('--heat-mark-fill',marks.length===1?heatMarkColors[marks[0]]:'linear-gradient(to right,'+stops.join(',')+')');
+  const heatMarkPriority=['frozen','freeze','possible','recovered','high','low'];
+  function heatWinningMark(marks,active){
+    return heatMarkPriority.find(key=>active.has(key)&&marks.includes(key));
+  }
+  function paintHeatMark(node,key){
+    if(!key)return;
+    node.dataset.highlight=key;
+    node.style.setProperty('--heat-mark-fill',heatMarkColors[key]);
   }
   heatMarks.setAttribute('role','group');heatMarks.setAttribute('aria-label','highlight character columns');
   for(const [key,text] of Object.entries(heatMarkLabels)){
@@ -27861,13 +27864,13 @@ function pbBulkEventDraft(events,cid,date,tag){
     attachCol('var(--heat-name)');
     const thead=el('thead'),header=el('tr'),corner=el('th','pb-heat-name');
     corner.scope='col';corner.append(document.createTextNode('Date'),el('span','pb-heat-month',monthName));header.append(corner);
-    const highlighted=rows.map(row=>Object.keys(heatMarkColors).filter(key=>heatSelectedMarks.has(key)&&row.marks.includes(key)));
+    const highlighted=rows.map(row=>heatWinningMark(row.marks,heatSelectedMarks));
     rows.forEach((row,r)=>{
       attachCol(heatColWidth+'px');
       const label=el('th','pb-heat-character');
       label.scope='col';label.title=row.name+' · '+row.freezeDays+' historical freeze days · '+row.currentStatus;
-      paintHeatMarks(label,highlighted[r]);
-      if(highlighted[r].length)label.title+=' · '+highlighted[r].map(key=>heatMarkLabels[key]).join(' · ');
+      paintHeatMark(label,highlighted[r]);
+      if(highlighted[r])label.title+=' · '+heatMarkLabels[highlighted[r]];
       const title=el('span','pb-heat-row-title');title.append(el('span','pb-heat-bot-name',row.name));
       if(row.currentFreeze||row.possibleFreeze||row.currentStatus==='inactive'){
         const kind=row.currentFreeze?'freeze':row.possibleFreeze?'possible':'inactive';
@@ -27894,7 +27897,7 @@ function pbBulkEventDraft(events,cid,date,tag){
       date.title=heatDate(day);date.setAttribute('aria-label',date.title);date.scope='row';tr.append(date);
       rows.forEach((row,r)=>{
         const cell=heatCellAt(row,i),td=el('td');
-        paintHeatMarks(td,highlighted[r]);
+        paintHeatMark(td,highlighted[r]);
         const text=(cell.rounded?'≈':'')+heatNumber(cell.displayGrowth);const button=el('button','pb-heat-cell',text);button.type='button';
         button.dataset.cellRow=String(r);button.dataset.cellCol=String(i);button.dataset.tone=pbHeatTone(cell.displayGrowth);
         if(cell.slot)button.dataset.slot=String(cell.slot);
