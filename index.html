@@ -25989,10 +25989,11 @@ body.dashboard-shell .pb-restriction-link{
 body.dashboard-shell .pb-restriction-link.pb-restriction-freezes{color:#b4c9f1!important}
 body.dashboard-shell .pb-restriction-link.pb-restriction-bans{color:#a7abef!important}
 body.dashboard-shell .pb-restriction-link:focus-visible{outline:2px solid #c5b5e0;outline-offset:-2px}
-body.dashboard-shell .pb-freeze-category{display:flex;flex-wrap:wrap;gap:5px;width:100%}
+body.dashboard-shell .pb-freeze-category{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;width:100%}
 body.dashboard-shell .pb-freeze-category [aria-pressed="true"]{border-color:#9c79a5;background:#45344c;color:#fff4fb}
 </style>
 <style id="pb-character-monitor-rows">
+body.dashboard-shell #dashboardFreeze .freeze-center-top{justify-content:flex-end;margin:0 0 7px}
 body.dashboard-shell #dashboardFreeze .pb-freeze-primary-tabs{
   grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:0 0 9px;
 }
@@ -26044,7 +26045,7 @@ body.dashboard-shell #dashboardFreeze .pb-monitor-picker input::-webkit-calendar
 }
 body.dashboard-shell #dashboardFreeze .pb-freeze-research #actionsPanel{margin-bottom:0}
 body.dashboard-shell #dashboardFreeze .pb-freeze-category button{
-  width:auto;min-height:32px;padding:4px 7px;font-size:12px;
+  width:100%;min-width:0;min-height:34px;padding:4px;font-size:12px;
 }
 body.dashboard-shell #dashboardFreeze #pbSharedFreezeBots{
   max-height:none;overflow:visible;
@@ -27550,8 +27551,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   freezeToolbar.append(mountPicker(freezeDate,'date'),freezeSearch,resetFreezeTarget,freezeFilters);
 
   const freezeHeading=freezeRoot.querySelector('.freeze-center-top');
-  freezeHeading.querySelector('h2').textContent='freezes & bans';
-  freezeHeading.querySelector('small')?.remove();
+  freezeHeading.querySelector('h2')?.parentElement.remove();
   const researchPanel=el('section','pb-freeze-research');researchPanel.id='pbFreezeResearch';researchPanel.setAttribute('aria-label','research');
   const botPicker=$('freezeCenterBot').closest('.freeze-center-card');
   const activityPane=el('div','pb-research-pages'),patternPane=el('div','pb-research-pages'),historyPane=el('div','pb-research-pages'),verificationPane=el('div','pb-research-pages');
@@ -27814,9 +27814,8 @@ function pbBulkEventDraft(events,cid,date,tag){
   window.pbOpenFreezeResearch=(section='verification')=>{
     freezeTabs('research');researchTabs(section);
   };
-  let openFreezeCid='',freezeSaveBusy=false,freezeNotice='',targetFreezeCid='',monitorFilter='flagged';
-  const filterSet=[['flagged','flagged'],['all','all characters'],['freezes','freezes'],['bans','bans'],['violations','violations'],
-    ['partial','partial freeze'],['active','active'],['inactive','inactive']];
+  let openFreezeCid='',freezeSaveBusy=false,freezeNotice='',targetFreezeCid='',monitorFilter='all';
+  const filterSet=[['all','all'],['inactive','inactive'],['freezes','freezes'],['bans','bans']];
   for(const [key,label] of filterSet){
     const button=el('button','',label);button.type='button';button.dataset.pbFreezeFilter=key;
     button.addEventListener('click',()=>{
@@ -27842,13 +27841,10 @@ function pbBulkEventDraft(events,cid,date,tag){
   }
   function freezeMatches(key,{assessment,labels,evidence},data){
     if(key==='all')return true;
-    if(key==='flagged')return labels.length>0;
-    if(key==='freezes')return !!evidence.currentFreeze||!!evidence.possibleFreeze||data.active.freeze;
-    if(key==='violations')return labels.includes('violation');
-    if(key==='bans')return data.active.banned;
-    if(key==='active')return assessment.growth>0;
+    if(key==='freezes')return !!evidence.currentFreeze||!!evidence.possibleFreeze||data.active.freeze||pbFreezeFilterMatch('partial',assessment,data);
+    if(key==='bans')return data.active.banned||labels.includes('violation');
     if(key==='inactive')return evidence.currentStatus==='inactive'&&!data.active.freeze;
-    return pbFreezeFilterMatch(key,assessment,data);
+    return false;
   }
   pbRefreshSharedFreezes=()=>{
     if(!heatRoot.hidden){heatRefresh();return;}
@@ -27882,7 +27878,7 @@ function pbBulkEventDraft(events,cid,date,tag){
         </fieldset>`;
       }
       return sharedRow(bot,map,day,action,meta,editor);
-    }).join('')||`<li class="dashboard-empty">${filter==='flagged'?'no flagged characters for this date. use all characters to add a status.':'no characters in this selection.'}</li>`;
+    }).join('')||'<li class="dashboard-empty">no characters in this selection.</li>';
   };
   freezeTabs('monitoring');
   freezeDate.addEventListener('change',()=>{freezeNotice='';openFreezeCid='';pbRefreshSharedFreezes();});
