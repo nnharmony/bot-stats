@@ -7905,7 +7905,6 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
     <div id="freezeCenterTimeline" class="freeze-center-list"></div>
   </section>
   <section class="freeze-center-links"><button type="button" data-open-dashboard-view="backfill">historical backfill</button></section>
-  <p class="freeze-center-note">0 messages + a top slot or more collectors confirms a freeze. A flat day on its own does not.</p>
 </section>
 
 <section id="dashboardTopSlots" class="dashboard-slots" data-dashboard-view="slots" hidden>
@@ -26001,7 +26000,7 @@ body.dashboard-shell #dashboardFreeze .pb-freeze-primary-tabs button{
   white-space:normal;line-height:1.2;
 }
 body.dashboard-shell #dashboardFreeze .pb-freeze-tools{
-  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:7px;min-width:0;margin:0 0 8px;
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;min-width:0;margin:0 0 8px;
   align-items:stretch;
 }
 body.dashboard-shell #dashboardFreeze .pb-freeze-tools>:is(button,.pb-freeze-category){grid-column:1/-1}
@@ -26047,6 +26046,13 @@ body.dashboard-shell #dashboardFreeze .pb-freeze-research #actionsPanel{margin-b
 body.dashboard-shell #dashboardFreeze .pb-freeze-category button{
   width:100%;min-width:0;min-height:34px;padding:4px;font-size:12px;
 }
+body.dashboard-shell #dashboardFreeze .pb-freeze-primary-tabs button{border:1px solid #37304d;border-radius:10px;min-height:36px;background:#1f1b28;color:#e3ddf2;font-size:12px;box-shadow:none}
+body.dashboard-shell #dashboardFreeze .pb-freeze-primary-tabs button[aria-pressed="true"]{border-color:#554382;background:#281853;color:#ede5ff}
+body.dashboard-shell #dashboardFreeze .pb-freeze-monitoring .pb-freeze-tools :is(.pb-monitor-picker,input[type="search"]){border-color:#494170!important;background:#2c2748!important;color:#e9e2f5!important;height:34px!important;min-height:34px!important}
+body.dashboard-shell #dashboardFreeze .pb-freeze-monitoring .pb-monitor-picker span{font-size:13px}
+body.dashboard-shell #dashboardFreeze .pb-freeze-monitoring .pb-freeze-tools input[type="search"]::placeholder{color:#bfb5d0;opacity:1}
+body.dashboard-shell #dashboardFreeze .pb-freeze-monitoring .pb-freeze-category button{border-color:#494170;background:#2c2748;color:#e4ddf2;box-shadow:none}
+body.dashboard-shell #dashboardFreeze .pb-freeze-monitoring .pb-freeze-category button[aria-pressed="true"]{border-color:#645a96;background:#414070;color:#f7f2ff}
 body.dashboard-shell #dashboardFreeze #pbSharedFreezeBots{
   max-height:none;overflow:visible;
 }
@@ -27814,7 +27820,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   window.pbOpenFreezeResearch=(section='verification')=>{
     freezeTabs('research');researchTabs(section);
   };
-  let openFreezeCid='',freezeSaveBusy=false,freezeNotice='',targetFreezeCid='',monitorFilter='all';
+  let openFreezeCid='',freezeSaveBusy=false,freezeNotice='',targetFreezeCid='',monitorFilter='freezes';
   const filterSet=[['all','all'],['inactive','inactive'],['freezes','freezes'],['bans','bans']];
   for(const [key,label] of filterSet){
     const button=el('button','',label);button.type='button';button.dataset.pbFreezeFilter=key;
