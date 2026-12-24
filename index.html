@@ -26509,7 +26509,7 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 #pbGrowthHeat .pb-heat-cell{display:block;position:relative;box-sizing:border-box;width:100%;min-height:34px;height:34px;padding:0 2px;color:var(--heat-text,#f4eaf5);background:rgba(var(--heat-rgb,51,42,58),var(--heat-alpha));font:inherit;font-weight:500;font-variant-numeric:tabular-nums;border:0;border-radius:11px;white-space:nowrap;cursor:pointer}
 #pbGrowthHeat .pb-heat-cell[data-slot],#pbGrowthHeat i[data-slot]{--heat-alpha:.8}
 #pbGrowthHeat i[data-slot]{--heat-rgb:var(--heat-growth-3)}
-#pbGrowthHeat .pb-heat-month{display:block;color:#bea9c4;font-size:10px;font-weight:550;margin-bottom:3px}
+#pbGrowthHeat .pb-heat-month{display:block;color:#bea9c4;font-size:10px;font-weight:550;margin-top:3px}
 #pbGrowthHeat .pb-heat-legend i[data-tone="scale"]{width:42px;background:var(--heat-gradient)}
 #pbGrowthHeat .pb-heat-legend i[data-slot]{box-sizing:border-box}
 #pbGrowthHeat[data-layout="expanded"] .pb-heat-scroll{--heat-name:78px}
@@ -27535,8 +27535,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   const heatDateFormat=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
   const heatDate=day=>heatDateFormat.format(day*PB_HEAT_DAY);
   const heatMonthDay=heatDate;
-  const heatMonth=new Intl.DateTimeFormat('en-GB',{month:'long',timeZone:'UTC'});
-  const heatMonthShort=new Intl.DateTimeFormat('en-GB',{month:'short',timeZone:'UTC'});
+  const heatMonthShort=new Intl.DateTimeFormat('en-US',{month:'short',timeZone:'UTC'});
   const heatNumber=n=>n===null?'—':fmt.format(n);
   const heatName=(cid,records)=>state.meta.get(cid)?.name||[...(records?.values()||[])].findLast(bot=>bot.name)?.name||cvBotName(cid)||cid;
   function showHeatDetails(row,cell){
@@ -27573,7 +27572,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     const {rows,first,last}=heatView,count=last-first+1;
     const top=Math.max(0,heatScroll.scrollTop);
     const visibleIndex=Math.min(count-1,Math.floor(top/heatRowHeight));
-    const monthName=heatMonth.format(heatDayAt(visibleIndex)*PB_HEAT_DAY);
+    const monthName=heatMonthShort.format(heatDayAt(visibleIndex)*PB_HEAT_DAY);
     const block=Math.floor(visibleIndex/heatGroup);
     const start=Math.max(0,(block-1)*heatGroup);
     const stop=Math.min(count,(block+2)*heatGroup+Math.ceil(heatScroll.clientHeight/heatRowHeight));
@@ -27589,7 +27588,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     const attachCol=width=>{const col=el('col');col.style.width=width;columns.append(col);};
     attachCol('var(--heat-name)');
     const thead=el('thead'),header=el('tr'),corner=el('th','pb-heat-name');
-    corner.scope='col';corner.append(el('span','pb-heat-month',monthName),document.createTextNode('date'));header.append(corner);
+    corner.scope='col';corner.append(document.createTextNode('Date'),el('span','pb-heat-month',monthName));header.append(corner);
     const highlighted=rows.map(row=>row.marks.some(mark=>heatSelectedMarks.has(mark)));
     rows.forEach((row,r)=>{
       attachCol(heatColWidth+'px');
@@ -27617,7 +27616,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     const focused=heatFocus&&rows[heatFocus.r]&&heatFocus.i>=start&&heatFocus.i<stop;
     const nearCol=Math.max(0,Math.min(rows.length-1,Math.floor(heatScroll.scrollLeft/heatColWidth)));
     for(let i=start;i<stop;i++){
-      const day=heatDayAt(i),iso=pbHeatIso(day),tr=el('tr'),date=el('th','pb-heat-name pb-heat-date',iso.slice(8)+' '+heatMonthShort.format(day*PB_HEAT_DAY));
+      const day=heatDayAt(i),iso=pbHeatIso(day),tr=el('tr'),date=el('th','pb-heat-name pb-heat-date',String(Number(iso.slice(8))));
       tr.setAttribute('aria-rowindex',String(i+2));
       date.title=heatDate(day);date.setAttribute('aria-label',date.title);date.scope='row';tr.append(date);
       rows.forEach((row,r)=>{
