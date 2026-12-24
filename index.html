@@ -26528,7 +26528,7 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 #pbGrowthHeat .pb-heat-legend{display:flex;align-items:center;justify-content:space-between;gap:5px;margin:0;font-size:11px;color:#c3b9c9}
 #pbGrowthHeat .pb-heat-legend span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 #pbGrowthHeat .pb-heat-legend i{width:14px;height:14px;flex:none;border-radius:4px;background:rgba(var(--heat-rgb,41,38,45),var(--heat-alpha));display:inline-block}
-#pbGrowthHeat .pb-heat-scroll{--heat-name:34px;width:100%;max-width:100%;overflow:auto;max-height:max(210px,calc(100dvh - 152px - env(safe-area-inset-bottom,0px)));border:0;border-radius:13px;background:var(--heat-surface);overscroll-behavior-x:contain;touch-action:pan-x pan-y;overflow-anchor:none;scroll-snap-type:x mandatory;scroll-padding-inline-start:var(--heat-name)}
+#pbGrowthHeat .pb-heat-scroll{--heat-name:34px;width:100%;max-width:100%;overflow:auto;max-height:max(210px,calc(100dvh - 152px - env(safe-area-inset-bottom,0px)));border:0;border-radius:13px;background:var(--heat-surface);overscroll-behavior-x:contain;touch-action:pan-x pan-y;overflow-anchor:none}
 #pbGrowthHeat .pb-heat-grid{table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:11px;background:var(--heat-surface);margin:0}
 #pbGrowthHeat :is(th,td){padding:4px!important;border:0!important;box-sizing:border-box;text-align:center;height:36px}
 #pbGrowthHeat thead th{position:sticky;top:0;z-index:3;background:var(--heat-header);color:#ede2ee;font-weight:550;white-space:nowrap;height:38px;line-height:1.15}
@@ -26558,8 +26558,6 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 #pbGrowthHeat .pb-heat-mark[aria-pressed="true"]{background:#443151;color:#fff4ff;box-shadow:none}
 #pbGrowthHeat .pb-heat-grid thead th{height:51px}
 #pbGrowthHeat thead .pb-heat-name{padding-inline:4px!important}
-#pbGrowthHeat .pb-heat-character{scroll-snap-align:start}
-@media(pointer:coarse){#pbGrowthHeat .pb-heat-character:nth-child(3n+2){scroll-snap-stop:always}}
 #pbGrowthHeat .pb-heat-character .pb-heat-row-title{justify-content:center;min-height:23px}
 #pbGrowthHeat .pb-heat-bot-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;font-size:10px;line-height:1.15}
 #pbGrowthHeat .pb-heat-character small{display:block;color:#dac8de;font-size:9px;font-weight:400;margin-top:3px}
@@ -27930,7 +27928,48 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(options.reset){heatScroll.scrollTop=0;heatScroll.scrollLeft=0;}
     heatDrawWindow(true);
   }
+  // Native scrolling stays free. Align only after a deliberate sideways swipe settles.
+  let heatGesture=null,heatAlign=false,heatAlignTimer=0;
+  function cancelHeatAlignment(){
+    clearTimeout(heatAlignTimer);heatAlign=false;
+  }
+  function finishHeatAlignment(){
+    if(!heatAlign||heatGesture)return;
+    cancelHeatAlignment();
+    const left=heatScroll.scrollLeft,max=heatScroll.scrollWidth-heatScroll.clientWidth;
+    if(left<=0||left>=max)return;
+    heatScroll.scrollLeft=Math.min(max,Math.round(left/heatColWidth)*heatColWidth);
+  }
+  function queueHeatAlignment(){
+    if(!heatAlign||heatGesture)return;
+    clearTimeout(heatAlignTimer);
+    heatAlignTimer=setTimeout(finishHeatAlignment,150);
+  }
+  heatScroll.addEventListener('touchstart',event=>{
+    cancelHeatAlignment();
+    const p=event.touches[0];
+    heatGesture=event.touches.length===1?{x:p.clientX,y:p.clientY,left:heatScroll.scrollLeft,axis:''}:null;
+  },{passive:true});
+  heatScroll.addEventListener('touchmove',event=>{
+    if(event.touches.length!==1){heatGesture=null;return;}
+    if(!heatGesture||heatGesture.axis)return;
+    const p=event.touches[0],x=Math.abs(p.clientX-heatGesture.x),y=Math.abs(p.clientY-heatGesture.y);
+    if(Math.max(x,y)>12)heatGesture.axis=x>y*1.35?'x':'y';
+  },{passive:true});
+  heatScroll.addEventListener('touchend',()=>{
+    const g=heatGesture;heatGesture=null;
+    heatAlign=g?.axis==='x'&&Math.abs(heatScroll.scrollLeft-g.left)>2;
+    queueHeatAlignment();
+  },{passive:true});
+  heatScroll.addEventListener('touchcancel',()=>{heatGesture=null;cancelHeatAlignment();},{passive:true});
+  heatScroll.addEventListener('wheel',event=>{
+    if(Math.abs(event.deltaX)>Math.abs(event.deltaY)*1.35 || (event.shiftKey&&event.deltaY)){
+      heatAlign=true;queueHeatAlignment();
+    }else cancelHeatAlignment();
+  },{passive:true});
+  heatScroll.addEventListener('scrollend',finishHeatAlignment,{passive:true});
   heatScroll.addEventListener('scroll',()=>{
+    queueHeatAlignment();
     if(heatFrame)return;
     heatFrame=requestAnimationFrame(()=>{heatFrame=0;heatDrawWindow();});
   },{passive:true});
