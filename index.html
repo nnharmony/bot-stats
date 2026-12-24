@@ -26488,7 +26488,7 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 #pbGrowthHeat .pb-heat-legend{display:flex;flex-wrap:wrap;gap:3px 8px;margin:6px 0;font-size:10px}
 #pbGrowthHeat .pb-heat-legend span{display:inline-flex;align-items:center;gap:4px}
 #pbGrowthHeat .pb-heat-legend i{width:12px;height:12px;border-radius:3px;background:rgba(var(--heat-rgb,41,38,45),var(--heat-alpha));display:inline-block}
-#pbGrowthHeat .pb-heat-scroll{--heat-name:70px;width:100%;max-width:100%;overflow:auto;max-height:max(210px,calc(100dvh - 152px - env(safe-area-inset-bottom,0px)));border:0;border-radius:13px;overscroll-behavior-x:contain;touch-action:pan-x pan-y;overflow-anchor:none}
+#pbGrowthHeat .pb-heat-scroll{--heat-name:34px;width:100%;max-width:100%;overflow:auto;max-height:max(210px,calc(100dvh - 152px - env(safe-area-inset-bottom,0px)));border:0;border-radius:13px;overscroll-behavior-x:contain;touch-action:pan-x pan-y;overflow-anchor:none}
 #pbGrowthHeat .pb-heat-grid{table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:11px;background:var(--heat-surface);margin:0}
 #pbGrowthHeat :is(th,td){padding:4px!important;border:0!important;box-sizing:border-box;text-align:center;height:42px}
 #pbGrowthHeat thead th{position:sticky;top:0;z-index:3;background:var(--heat-header);color:#ede2ee;font-weight:550;white-space:nowrap;height:38px;line-height:1.15}
@@ -26500,7 +26500,6 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 #pbGrowthHeat .pb-heat-month{display:block;color:#bea9c4;font-size:10px;font-weight:550;margin-top:3px}
 #pbGrowthHeat .pb-heat-legend i[data-tone="scale"]{width:42px;background:var(--heat-gradient)}
 #pbGrowthHeat .pb-heat-legend i[data-slot]{box-sizing:border-box}
-#pbGrowthHeat[data-layout="expanded"] .pb-heat-scroll{--heat-name:78px}
 #pbGrowthHeat[data-layout="compact"] :is(th,td){height:38px}
 #pbGrowthHeat[data-layout="compact"] .pb-heat-cell{height:30px;min-height:30px;padding:0 2px;font-size:11px}
 #pbGrowthHeat [data-tone^="growth"]{--heat-text:#fff5fc}
@@ -26518,10 +26517,11 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 #pbGrowthHeat .pb-heat-mark{margin:0;min-height:33px;padding:4px 7px;border:0;border-radius:9px;background:var(--heat-header);color:#e2d7e8;font:inherit;font-size:11px;cursor:pointer}
 #pbGrowthHeat .pb-heat-mark[aria-pressed="true"]{background:#393753;color:#f3edff;box-shadow:inset 0 0 0 1px #71688b}
 #pbGrowthHeat .pb-heat-grid thead th{height:52px}
+#pbGrowthHeat thead .pb-heat-name{padding-inline:4px!important}
 #pbGrowthHeat .pb-heat-character .pb-heat-row-title{justify-content:center}
 #pbGrowthHeat .pb-heat-bot-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;line-height:1.15}
 #pbGrowthHeat .pb-heat-character small{display:block;color:#dac8de;font-size:9px;font-weight:400;margin-top:3px}
-#pbGrowthHeat .pb-heat-date{color:#dfcfe1;font-size:11px;font-weight:500;vertical-align:middle;padding-inline:9px!important}
+#pbGrowthHeat .pb-heat-date{color:#dfcfe1;font-size:11px;font-weight:500;vertical-align:middle;text-align:center;padding-inline:3px!important}
 #pbGrowthHeat .pb-heat-name .pb-heat-month{overflow:hidden;text-overflow:ellipsis}
 #pbGrowthHeat .pb-heat-grid td[data-highlight]{background:rgba(109,118,184,.24)}
 #pbGrowthHeat .pb-heat-character[data-highlight]{background:#393650}
@@ -27783,7 +27783,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(!button||!move||!heatView)return;event.preventDefault();
     const r=Math.max(0,Math.min(heatView.rows.length-1,Number(button.dataset.cellRow)+move[0]));
     const i=Math.max(0,Math.min(heatView.last-heatView.first,Number(button.dataset.cellCol)+move[1]));
-    const dateWidth=heatGrid.querySelector('.pb-heat-name')?.offsetWidth||70;
+    const dateWidth=heatGrid.querySelector('.pb-heat-name')?.offsetWidth||34;
     if(r*heatColWidth<heatScroll.scrollLeft)heatScroll.scrollLeft=r*heatColWidth;
     else if((r+1)*heatColWidth>heatScroll.scrollLeft+heatScroll.clientWidth-dateWidth)heatScroll.scrollLeft=(r+1)*heatColWidth-heatScroll.clientWidth+dateWidth;
     if(i*heatRowHeight<heatScroll.scrollTop)heatScroll.scrollTop=i*heatRowHeight;
