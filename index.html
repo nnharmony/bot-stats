@@ -26578,6 +26578,21 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 #pbGrowthHeat .pb-heat-summary:empty{display:none!important}
 body.dashboard-shell #dashboardFreeze:has(#pbGrowthHeat:not([hidden])) .pb-freeze-primary-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:12px}
 body.dashboard-shell #dashboardFreeze:has(#pbGrowthHeat:not([hidden])) .pb-freeze-primary-tabs button{min-height:37px;border-radius:9px}
+#pbHeatPick{box-sizing:border-box;width:min(380px,calc(100% - 24px));max-height:calc(100dvh - 26px);padding:14px;color:#f6edf6;background:#26212c;border:1px solid #494055;border-radius:13px}
+#pbHeatPick::backdrop{background:#0009}
+#pbHeatPick h3{margin:0 0 8px;font-size:15px}
+#pbHeatPick>input{box-sizing:border-box;width:100%;height:34px;margin:0;padding:0 10px;font-size:16px;color:#f6edf6;background:#3a3540;border:0;border-radius:8px}
+#pbHeatPick .pb-heat-pick-tools{display:flex;align-items:center;gap:6px;margin:8px 0}
+#pbHeatPick .pb-heat-pick-tools span{margin-left:auto;font-size:11px;color:#c3b9c9}
+#pbHeatPick .pb-heat-pick-list{max-height:min(41dvh,325px);overflow:auto;overscroll-behavior:contain}
+#pbHeatPick .pb-heat-pick-list label{box-sizing:border-box;display:flex;align-items:center;gap:9px;min-height:36px;margin:0;padding:5px 8px;color:#f4eaf5;font-size:13px;cursor:pointer}
+#pbHeatPick .pb-heat-pick-list label:nth-child(odd){background:#2c2634;border-radius:6px}
+#pbHeatPick .pb-heat-pick-list input{flex:none;width:15px;height:15px;margin:0;accent-color:#9666bf}
+#pbHeatPick .pb-heat-pick-list p{font-size:12px;padding:4px 8px;margin:0}
+#pbHeatPick .pb-heat-pick-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px}
+#pbHeatPick button{min-height:32px;margin:0;padding:4px 9px;border:0;border-radius:8px;background:#3a3143;color:#f4eaf5;font:inherit;font-size:12px}
+#pbHeatPick .pb-heat-pick-actions button:last-child{background:#563d6a}
+#pbHeatPick button:disabled{opacity:.5}
 </style>
 <script id="pb-linked-hub-upgrade">
 var pbSelectedBots=window.pbSelectedBots||new Set();
@@ -27627,7 +27642,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     choices.forEach(([value,name])=>select.add(new Option(name,value)));
     wrapper.append(select);heatTools.append(wrapper);return select;
   }
-  const heatFilter=heatChoice('characters',[['all','all characters'],['small','<10K'],['uncapped','uncapped'],['capped','capped'],['freeze','with freezes']]);
+  const heatFilter=heatChoice('characters',[['all','all characters'],['pick','select characters…'],['small','<10K'],['uncapped','uncapped'],['capped','capped'],['freeze','with freezes']]);
   const heatDates=heatChoice('order',[['newest','latest'],['oldest','oldest']]);
   const heatOrder=heatChoice('sort by',[['growth','total growth'],['creation','creation date'],['freezes','historical freeze days'],['longest','longest historical freeze']]);
   const heatPreference=(key,fallback)=>{try{return localStorage.getItem('pb-growth-heat-'+key)||fallback}catch(_){return fallback}};
@@ -27695,6 +27710,55 @@ function pbBulkEventDraft(events,cid,date,tag){
   heatRoot.setAttribute('aria-label','growth & freeze heatmap');
   heatRoot.append(heatTools,heatMarks,heatKeybar,heatSummary,heatScroll);
   const heatDetails=el('dialog');heatDetails.id='pbHeatDetails';heatDetails.setAttribute('aria-labelledby','pbHeatDetailsTitle');document.body.append(heatDetails);
+  const heatPick=el('dialog');heatPick.id='pbHeatPick';heatPick.setAttribute('aria-labelledby','pbHeatPickTitle');
+  const heatPickTitle=el('h3','','select characters');heatPickTitle.id='pbHeatPickTitle';heatPickTitle.tabIndex=-1;heatPickTitle.setAttribute('autofocus','');
+  const heatPickSearch=el('input');heatPickSearch.type='search';heatPickSearch.placeholder='search…';heatPickSearch.setAttribute('aria-label','search characters');
+  const heatPickTools=el('div','pb-heat-pick-tools'),heatPickList=el('div','pb-heat-pick-list'),heatPickActions=el('div','pb-heat-pick-actions');
+  heatPickList.setAttribute('role','group');heatPickList.setAttribute('aria-label','characters');
+  const pickButton=(label,action)=>{const b=el('button','',label);b.type='button';b.onclick=action;return b;};
+  let activeHeatFilter='all',heatPicked=new Set(),heatDraft=new Set(),heatPickRoster=[];
+  const heatPickAll=pickButton('select all',()=>{for(const bot of shownHeatPicks())heatDraft.add(bot.cid);drawHeatPicks();});
+  const heatPickClear=pickButton('clear',()=>{heatDraft.clear();drawHeatPicks();});
+  const heatPickCount=el('span');heatPickCount.setAttribute('aria-live','polite');
+  const heatPickCancel=pickButton('cancel',()=>heatPick.close());
+  const heatPickDone=pickButton('apply',()=>{
+    if(!heatDraft.size)return;
+    heatPicked=new Set(heatDraft);
+    if(!heatSelectedOption.parentNode)heatFilter.insertBefore(heatSelectedOption,heatFilter.options[2]);
+    heatSelectedOption.textContent=heatPicked.size+' selected';
+    heatFilter.value=activeHeatFilter='selected';
+    heatPick.close();heatScroll.scrollLeft=0;heatRender();
+  });
+  const heatSelectedOption=new Option('selected','selected');
+  heatPickTools.append(heatPickAll,heatPickClear,heatPickCount);heatPickActions.append(heatPickCancel,heatPickDone);
+  heatPick.append(heatPickTitle,heatPickSearch,heatPickTools,heatPickList,heatPickActions);document.body.append(heatPick);
+  function shownHeatPicks(){
+    const term=heatPickSearch.value.trim().toLocaleLowerCase();
+    return heatPickRoster.filter(bot=>bot.name.toLocaleLowerCase().includes(term));
+  }
+  function updateHeatPickCount(){
+    heatPickCount.textContent=heatDraft.size+' selected';heatPickDone.disabled=!heatDraft.size;
+    heatPickAll.disabled=shownHeatPicks().every(bot=>heatDraft.has(bot.cid));
+    heatPickClear.disabled=!heatDraft.size;
+  }
+  function drawHeatPicks(){
+    const shown=shownHeatPicks();
+    heatPickList.replaceChildren(...shown.map(bot=>{
+      const label=el('label'),check=el('input');check.type='checkbox';check.checked=heatDraft.has(bot.cid);
+      check.onchange=()=>{if(check.checked)heatDraft.add(bot.cid);else heatDraft.delete(bot.cid);updateHeatPickCount();};
+      label.append(check,el('span','',bot.name));return label;
+    }));
+    if(!shown.length)heatPickList.append(el('p','','no matching characters'));
+    updateHeatPickCount();
+  }
+  heatPickSearch.oninput=()=>{heatPickList.scrollTop=0;drawHeatPicks();};
+  function openHeatPick(){
+    heatPickRoster=[...state.meta.entries()].filter(([id])=>id&&!String(id).startsWith('__'))
+      .map(([id,bot])=>({cid:String(id),name:bot.name||String(id)}))
+      .sort((a,b)=>a.name.localeCompare(b.name));
+    heatDraft=new Set(heatPicked);heatPickSearch.value='';drawHeatPicks();
+    heatPick.showModal();heatPickList.scrollTop=0;
+  }
   let heatView=null,heatWindow=-1,heatFrame=0,heatFocus=null,heatLastRefs=null;
   const heatDateFormat=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
   const heatDate=day=>heatDateFormat.format(day*PB_HEAT_DAY);
@@ -27836,6 +27900,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     const roster=new Set([...state.meta.keys()].map(String).filter(cid=>cid&&!cid.startsWith('__')));
     const ids=new Set([...roster,...index.byCid.keys(),...overlay.keys()]);
     const rows=[...ids].flatMap(cid=>{
+      if(heatFilter.value==='selected'&&!heatPicked.has(cid))return [];
       if(capFilter&&cvIsCappedBy(cid,pbHeatIso(last))!==(heatFilter.value==='capped'))return [];
       const history=view.history(cid);
       const visible=history.cells.slice(first-historyStart,last-historyStart+1);
@@ -27889,7 +27954,10 @@ function pbBulkEventDraft(events,cid,date,tag){
     }
   });
   if(typeof ResizeObserver==='function')new ResizeObserver(()=>heatDrawWindow()).observe(heatScroll);
-  heatFilter.onchange=()=>heatRender();
+  heatFilter.onchange=()=>{
+    if(heatFilter.value==='pick'){heatFilter.value=activeHeatFilter;openHeatPick();return;}
+    activeHeatFilter=heatFilter.value;heatScroll.scrollLeft=0;heatRender();
+  };
   heatOrder.onchange=()=>{heatScroll.scrollLeft=0;heatRender();};
   heatDates.onchange=()=>{
     try{localStorage.setItem('pb-growth-heat-dates',heatDates.value)}catch(_){}
