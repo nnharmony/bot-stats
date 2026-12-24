@@ -1,0 +1,55 @@
+'use strict';
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+
+function run(source) {
+  function extract(start, end) {
+    const i = source.indexOf(start), j = source.indexOf(end, i + 1);
+    assert.ok(i >= 0 && j > i, start);
+    return source.slice(i, j);
+  }
+  const code = [
+    extract('function pbHeatDayNumber', 'function pbHeatSavedFreezeDay'),
+    extract('function freezeZeroEvidence', 'const PB_FREEZE_HISTORY_START'),
+    extract('function pbFreezeFlatPeriods', 'let pbFreezeViewCache')
+  ].join('\n');
+  const get = new Function('PB_HEAT_DAY', 'window', code + '\nreturn {pbHeatRow,pbHeatDayNumber,pbHeatRowMarks};');
+  const {pbHeatRow, pbHeatDayNumber: date, pbHeatRowMarks} = get(86_400_000, {
+    pbHistoricalMessageRange: (n) => Number.isFinite(n) ? [n, n] : null
+  });
+  const first = date('2026-03-17'), bot = 'fixture';
+  const point = (day, messages, collectors = 1, flags = {}) => [first + day, {messages, collectors, ...flags}];
+  function replay(points, slots = [], saved = []) {
+    const last = Math.max(...points.map(([d]) => d), ...slots.map(d => first + d));
+    const byCid = new Map([[bot, new Map(points)]]);
+    const ranks = new Map(slots.map(d => [first + d, new Map([[bot, 1]])]));
+    return pbHeatRow({byCid,ranks},new Map([[bot,saved]]),bot,first,last);
+  }
+  let h = replay([point(0,191),point(1,191,2),point(2,191),point(3,192)]);
+  assert.deepEqual(h.cells.map(x=>x.hasFreeze), [false,true,true,false]);
+  assert.equal(pbHeatRowMarks(h.cells,2).currentStatus,'freeze');
+  assert.equal(pbHeatRowMarks(h.cells,3).currentStatus,'growth after freeze');
+  h = replay([point(0,191),point(1,191),point(2,191)], [1]);
+  assert.equal(h.freezeDays,2,'a saved top slot independently confirms a flat period');
+  h = replay([point(0,191),point(1,191,2),point(2,191,2)], [1]);
+  assert.equal(h.freezeDays,2,'the signals do not double count');
+  h = replay([point(0,191),point(1,191),point(2,191)]);
+  assert.equal(h.freezeDays,0,'zero without a signal is not a confirmed freeze');
+  h = replay([point(3,191,1,{collectorsCarried:true}),point(27,191,2)]);
+  assert.equal(h.freezeDays,24,'historical endpoints restore the full supported span');
+  assert.equal(h.cells[10].displayGrowth,null,'no fabricated daily measurement');
+  h = replay([point(0,191),point(3,195)], [1,2]);
+  assert.equal(h.freezeDays,0,'a top slot alone between changed readings is not zero');
+  h = replay([point(0,1349.5,1,{messagesApproximate:true}),point(3,1349.5,1,{messagesApproximate:true})], [1]);
+  assert.equal(h.freezeDays,3);
+  assert.match(h.cells[1].status,/historical freeze/);
+  h = replay([point(0,191),point(1,191,2),point(2,191,2),point(3,191,2)],[],[
+    {first:first+2,last:first+2,label:'manual unfreeze',priority:1}
+  ]);
+  assert.equal(h.freezeDays,1,'an explicit end cuts the interval');
+  h = replay([point(-1,191),point(0,191,2),point(1,191,2)]);
+  assert.equal(h.freezeDays,2,'the baseline is inclusive but earlier days are not counted');
+  console.log('Freeze regression checks passed.');
+}
+if (require.main === module) run(fs.readFileSync(process.argv[2] || 'index.html','utf8'));
+module.exports = run;
