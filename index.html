@@ -26504,44 +26504,45 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 }
 </style>
 <style id="pb-growth-heat-css">
-#pbGrowthHeat{--heat-surface:#1b1720;--heat-header:#26212c;--heat-line:#403447;--heat-alpha:.5;--heat-growth-1:97,80,194;--heat-growth-2:124,75,189;--heat-growth-3:154,70,181;--heat-growth-4:181,71,164;--heat-growth-5:199,72,142;--heat-freeze:#a9c5e8;--heat-gradient:linear-gradient(90deg,rgba(var(--heat-growth-1),.5),rgba(var(--heat-growth-2),.5),rgba(var(--heat-growth-3),.5),rgba(var(--heat-growth-4),.5),rgba(var(--heat-growth-5),.5));min-width:0;max-width:100%;margin-top:8px;color:#f6edf6}
+#pbGrowthHeat{--heat-surface:#19151e;--heat-header:#26212c;--heat-alpha:.8;--heat-growth-1:102,61,174;--heat-growth-2:131,61,175;--heat-growth-3:156,54,164;--heat-growth-4:177,57,155;--heat-growth-5:191,63,143;--heat-freeze:#9d9cff;--heat-possible:#bf92f3;--heat-slot:#f7b2e2;min-width:0;max-width:100%;margin-top:8px;color:#f6edf6}
 #pbGrowthHeat[hidden]{display:none!important}
 #pbGrowthHeat h3{margin:0 0 8px;font-size:16px}
-#pbGrowthHeat .pb-heat-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
-#pbGrowthHeat .pb-heat-tools label{min-width:0;display:grid;gap:3px;font-size:11px;color:#d9cbdc}
-#pbGrowthHeat .pb-heat-tools select{box-sizing:border-box;width:100%;min-width:0;padding:4px;min-height:36px;font:inherit;color:#f6edf6;background:var(--heat-header);border:1px solid var(--heat-line);border-radius:7px}
+#pbGrowthHeat .pb-heat-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#pbGrowthHeat .pb-heat-tools label{min-width:0;display:grid;gap:4px;padding-top:1px;font-size:11px;color:#c3b9c9}
+#pbGrowthHeat .pb-heat-tools select{box-sizing:border-box;width:100%;min-width:0;padding:0 6px;min-height:32px;font:inherit;font-size:12px;color:#f6edf6;background:#3a3540;border:0;border-radius:8px}
 #pbGrowthHeat .pb-heat-range,#pbGrowthHeat .pb-heat-summary{font-size:11px;color:#dfcfe1;margin:7px 0}
-#pbGrowthHeat .pb-heat-legend{display:flex;flex-wrap:wrap;gap:3px 8px;margin:6px 0;font-size:10px}
+#pbGrowthHeat .pb-heat-legend{display:flex;flex-wrap:wrap;gap:5px 8px;margin:0;font-size:10px;color:#d1c7d7}
 #pbGrowthHeat .pb-heat-legend span{display:inline-flex;align-items:center;gap:4px}
-#pbGrowthHeat .pb-heat-legend i{width:12px;height:12px;border-radius:3px;background:rgba(var(--heat-rgb,41,38,45),var(--heat-alpha));display:inline-block}
-#pbGrowthHeat .pb-heat-scroll{--heat-name:34px;width:100%;max-width:100%;overflow:auto;max-height:max(210px,calc(100dvh - 152px - env(safe-area-inset-bottom,0px)));border:0;border-radius:13px;overscroll-behavior-x:contain;touch-action:pan-x pan-y;overflow-anchor:none}
+#pbGrowthHeat .pb-heat-legend i{width:10px;height:10px;flex:none;border-radius:3px;background:rgba(var(--heat-rgb,41,38,45),var(--heat-alpha));display:inline-block}
+#pbGrowthHeat .pb-heat-scroll{--heat-name:34px;width:100%;max-width:100%;overflow:auto;max-height:max(210px,calc(100dvh - 152px - env(safe-area-inset-bottom,0px)));border:0;border-radius:13px;background:var(--heat-surface);overscroll-behavior-x:contain;touch-action:pan-x pan-y;overflow-anchor:none}
 #pbGrowthHeat .pb-heat-grid{table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:11px;background:var(--heat-surface);margin:0}
-#pbGrowthHeat :is(th,td){padding:4px!important;border:0!important;box-sizing:border-box;text-align:center;height:42px}
+#pbGrowthHeat :is(th,td){padding:4px!important;border:0!important;box-sizing:border-box;text-align:center;height:38px}
 #pbGrowthHeat thead th{position:sticky;top:0;z-index:3;background:var(--heat-header);color:#ede2ee;font-weight:550;white-space:nowrap;height:38px;line-height:1.15}
 #pbGrowthHeat .pb-heat-name{position:sticky;left:0;z-index:2;background:var(--heat-header);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline:5px!important}
 #pbGrowthHeat thead .pb-heat-name{z-index:4}
-#pbGrowthHeat .pb-heat-cell{display:block;position:relative;box-sizing:border-box;width:100%;min-height:34px;height:34px;padding:0 2px;color:var(--heat-text,#f4eaf5);background:rgba(var(--heat-rgb,51,42,58),var(--heat-alpha));font:inherit;font-weight:500;font-variant-numeric:tabular-nums;border:0;border-radius:11px;white-space:nowrap;cursor:pointer}
-#pbGrowthHeat .pb-heat-cell[data-slot],#pbGrowthHeat i[data-slot]{--heat-alpha:.8}
-#pbGrowthHeat i[data-slot]{--heat-rgb:var(--heat-growth-3)}
+#pbGrowthHeat .pb-heat-cell{display:block;position:relative;box-sizing:border-box;width:100%;min-height:30px;height:30px;padding:0 2px;color:var(--heat-text,#f4eaf5);background:rgba(var(--heat-rgb,51,42,58),var(--heat-alpha));font:inherit;font-weight:500;font-variant-numeric:tabular-nums;border:0;border-radius:10px;white-space:nowrap;cursor:pointer}
+#pbGrowthHeat .pb-heat-cell[data-slot]::after{content:"";position:absolute;top:3px;right:4px;width:4px;height:4px;border-radius:50%;background:var(--heat-slot)}
+#pbGrowthHeat i[data-slot]{width:6px;height:6px;border-radius:50%;background:var(--heat-slot)}
 #pbGrowthHeat .pb-heat-month{display:block;color:#bea9c4;font-size:10px;font-weight:550;margin-top:3px}
-#pbGrowthHeat .pb-heat-legend i[data-tone="scale"]{width:42px;background:var(--heat-gradient)}
 #pbGrowthHeat .pb-heat-legend i[data-slot]{box-sizing:border-box}
-#pbGrowthHeat[data-layout="compact"] :is(th,td){height:38px}
-#pbGrowthHeat[data-layout="compact"] .pb-heat-cell{height:30px;min-height:30px;padding:0 2px;font-size:11px}
+#pbGrowthHeat[data-layout="compact"] :is(th,td){height:34px}
+#pbGrowthHeat[data-layout="compact"] .pb-heat-cell{height:26px;min-height:26px;padding:0 2px;font-size:11px}
 #pbGrowthHeat [data-tone^="growth"]{--heat-text:#fff5fc}
 #pbGrowthHeat .pb-heat-row-title{display:flex;align-items:center;gap:4px;min-width:0}
 #pbGrowthHeat .pb-heat-bot-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
 #pbGrowthHeat .pb-heat-status{flex:none;color:var(--heat-freeze);font-size:11px;line-height:1;font-family:Arial,sans-serif}
-#pbGrowthHeat .pb-heat-status[data-current="possible"]{color:#8e85b2}
+#pbGrowthHeat .pb-heat-status[data-current="possible"]{color:var(--heat-possible)}
 #pbGrowthHeat .pb-heat-status[data-current="inactive"]{color:#a397ae;font-size:9px}
-#pbGrowthHeat .pb-heat-legend .pb-heat-status{display:inline-block;text-align:center;min-width:12px}
+#pbGrowthHeat .pb-heat-status svg{display:block;width:10px;height:10px}
+#pbGrowthHeat .pb-heat-legend i[data-tone="freeze"]{background:#6155d6}
+#pbGrowthHeat .pb-heat-legend i[data-tone="possible"]{background:#8955c7}
 #pbGrowthHeat [data-tone="growth1"]{--heat-rgb:var(--heat-growth-1)}#pbGrowthHeat [data-tone="growth2"]{--heat-rgb:var(--heat-growth-2)}
 #pbGrowthHeat [data-tone="growth3"]{--heat-rgb:var(--heat-growth-3)}#pbGrowthHeat [data-tone="growth4"]{--heat-rgb:var(--heat-growth-4)}
-#pbGrowthHeat [data-tone="growth5"]{--heat-rgb:var(--heat-growth-5)}#pbGrowthHeat [data-tone="zero"]{--heat-rgb:14,18,137;--heat-text:#e9e9ff}
+#pbGrowthHeat [data-tone="growth5"]{--heat-rgb:var(--heat-growth-5)}#pbGrowthHeat [data-tone="zero"]{--heat-rgb:59,48,150;--heat-text:#e9e9ff}
 #pbGrowthHeat [data-tone="missing"]{--heat-rgb:52,49,58;--heat-text:#b7adbc}#pbGrowthHeat [data-tone="decrease"]{--heat-rgb:64,55,73;--heat-text:#ded2e4}
-#pbGrowthHeat .pb-heat-marks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:9px 0}
-#pbGrowthHeat .pb-heat-mark{margin:0;min-height:33px;padding:4px 7px;border:0;border-radius:9px;background:var(--heat-header);color:#e2d7e8;font:inherit;font-size:11px;cursor:pointer}
-#pbGrowthHeat .pb-heat-mark[aria-pressed="true"]{background:#393753;color:#f3edff;box-shadow:inset 0 0 0 1px #71688b}
+#pbGrowthHeat .pb-heat-marks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:8px 0}
+#pbGrowthHeat .pb-heat-mark{margin:0;min-height:32px;padding:4px 7px;border:0;border-radius:8px;background:var(--heat-header);color:#e2d7e8;font:inherit;font-size:11px;cursor:pointer}
+#pbGrowthHeat .pb-heat-mark[aria-pressed="true"]{background:#443151;color:#fff4ff;box-shadow:none}
 #pbGrowthHeat .pb-heat-grid thead th{height:52px}
 #pbGrowthHeat thead .pb-heat-name{padding-inline:4px!important}
 #pbGrowthHeat .pb-heat-character .pb-heat-row-title{justify-content:center}
@@ -26549,13 +26550,14 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 #pbGrowthHeat .pb-heat-character small{display:block;color:#dac8de;font-size:9px;font-weight:400;margin-top:3px}
 #pbGrowthHeat .pb-heat-date{color:#dfcfe1;font-size:11px;font-weight:500;vertical-align:middle;text-align:center;padding-inline:3px!important}
 #pbGrowthHeat .pb-heat-name .pb-heat-month{overflow:hidden;text-overflow:ellipsis}
-#pbGrowthHeat .pb-heat-grid td[data-highlight]{background:rgba(109,118,184,.24)}
-#pbGrowthHeat .pb-heat-character[data-highlight]{background:#393650}
+#pbGrowthHeat .pb-heat-grid td[data-highlight]{background:rgba(129,84,157,.19)}
+#pbGrowthHeat .pb-heat-character[data-highlight]{background:#392942}
 #pbGrowthHeat .pb-heat-spacer td{padding:0!important;line-height:0}
 @media(min-width:520px){#pbGrowthHeat .pb-heat-marks{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:600px){
   #pbGrowthHeat .pb-heat-scroll{margin-inline:-6px;width:calc(100% + 12px);max-width:none}
 }
+@media(max-width:350px){#pbGrowthHeat .pb-heat-tools select{font-size:11px;padding-inline:5px 3px}}
 #pbGrowthHeat button:focus-visible,#pbGrowthHeat select:focus-visible,#pbGrowthHeat .pb-heat-scroll:focus-visible{outline:2px solid #fdecff;outline-offset:-2px}
 #pbHeatDetails{box-sizing:border-box;width:min(360px,calc(100% - 24px));color:#f6edf6;background:#2c242f;border:1px solid #7d667f;border-radius:12px;padding:14px}
 #pbHeatDetails::backdrop{background:#0009}
@@ -26564,6 +26566,12 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 #pbHeatDetails dd{margin:0;text-align:right}#pbHeatDetails button{min-height:36px}
 #pbHeatDetails .pb-heat-counted{margin:8px 0 12px;font-size:12px}
 #pbHeatDetails .pb-heat-counted ul{max-height:30dvh;overflow:auto;padding-inline-start:18px}
+#pbGrowthHeat .pb-heat-keybar{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:5px 0 7px}
+#pbGrowthHeat .pb-heat-options-toggle{flex:none;min-width:28px;min-height:26px;margin:0;padding:0;border:0;border-radius:7px;background:var(--heat-header);color:#e2d7e8;line-height:1;font-size:13px}
+#pbGrowthHeat .pb-heat-tools[hidden],#pbGrowthHeat .pb-heat-range:empty,#pbGrowthHeat .pb-heat-summary:empty{display:none!important}
+#pbGrowthHeat .pb-heat-tools-extra{grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 8px}
+body.dashboard-shell #dashboardFreeze:has(#pbGrowthHeat:not([hidden])) .pb-freeze-primary-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+body.dashboard-shell #dashboardFreeze:has(#pbGrowthHeat:not([hidden])) .pb-freeze-primary-tabs button{min-height:35px;border-radius:9px}
 </style>
 <script id="pb-linked-hub-upgrade">
 var pbSelectedBots=window.pbSelectedBots||new Set();
@@ -27606,24 +27614,36 @@ function pbBulkEventDraft(events,cid,date,tag){
   researchPanel.querySelector('.pb-freeze-research-tabs').setAttribute('aria-label','research views');
   researchTabs('verification');
   const heatRoot=el('section');heatRoot.id='pbGrowthHeat';heatRoot.hidden=true;
-  const heatTools=el('div','pb-heat-tools'),heatRange=el('p','pb-heat-range');
+  const heatTools=el('div','pb-heat-tools');
   const heatSummary=el('p','pb-heat-summary');heatSummary.setAttribute('role','status');
   function heatChoice(label,choices){
     const wrapper=el('label','',label),select=el('select');select.setAttribute('aria-label',label);
     choices.forEach(([value,name])=>select.add(new Option(name,value)));
     wrapper.append(select);heatTools.append(wrapper);return select;
   }
+  const heatFilter=heatChoice('characters',[['all','all characters'],['small','<10K'],['uncapped','uncapped'],['capped','capped'],['freeze','with freezes']]);
+  const heatDates=heatChoice('order',[['newest','latest'],['oldest','oldest']]);
+  const heatOrder=heatChoice('sort by',[['growth','total growth'],['freezes','historical freeze days'],['longest','longest historical freeze']]);
   const heatDays=heatChoice('period',[['7','7 days'],['14','14 days'],['30','30 days'],['60','60 days'],['90','90 days'],['all','all history']]);
   heatDays.value='14';
-  const heatFilter=heatChoice('characters',[['all','all characters'],['small','<10K'],['uncapped','uncapped'],['capped','capped'],['freeze','with freezes']]);
-  const heatOrder=heatChoice('sort by',[['growth','total growth'],['freezes','historical freeze days'],['longest','longest historical freeze']]);
   const heatLayout=heatChoice('view',[['compact','compact'],['expanded','expanded']]);
-  const heatDates=heatChoice('date order',[['newest','newest first'],['oldest','oldest first']]);
+  const heatOptions=el('div','pb-heat-tools pb-heat-tools-extra');
+  heatOptions.id='pbHeatOptions';heatOptions.hidden=true;
+  heatOptions.append(heatDays.parentElement,heatLayout.parentElement);
   const heatPreference=(key,fallback)=>{try{return localStorage.getItem('pb-growth-heat-'+key)||fallback}catch(_){return fallback}};
   heatLayout.value=heatPreference('layout','compact')==='expanded'?'expanded':'compact';
   heatDates.value=heatPreference('dates','newest')==='oldest'?'oldest':'newest';
   function heatStatusIcon(kind){
-    const icon=el('span','pb-heat-status',kind==='inactive'?'Ⅱ':'❄︎');icon.dataset.current=kind;icon.setAttribute('aria-hidden','true');return icon;
+    const icon=el('span','pb-heat-status',kind==='inactive'?'Ⅱ':undefined);
+    icon.dataset.current=kind;icon.setAttribute('aria-hidden','true');
+    if(kind!=='inactive'){
+      const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+      svg.setAttribute('viewBox','0 0 16 16');svg.setAttribute('fill','none');
+      path.setAttribute('stroke','currentColor');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');path.setAttribute('stroke-width','1.3');
+      path.setAttribute('d','M8 1.5v13M2.4 4.75l11.2 6.5m0-6.5-11.2 6.5M6.3 2.8 8 4.5l1.7-1.7m-3.4 10.4L8 11.5l1.7 1.7M2.65 6.75l2.3-.6-.6-2.3m7.3 8.3-.6-2.3 2.3-.6m-11-.5 2.3.6-.6 2.3m7.3-8.3-.6 2.3 2.3.6');
+      svg.append(path);icon.append(svg);
+    }
+    return icon;
   }
   const heatMarks=el('div','pb-heat-marks'),heatSelectedMarks=new Set();
   heatMarks.setAttribute('role','group');heatMarks.setAttribute('aria-label','highlight character columns');
@@ -27636,19 +27656,25 @@ function pbBulkEventDraft(events,cid,date,tag){
     heatMarks.append(button);
   }
   const heatLegend=el('div','pb-heat-legend');
-  for(const [text,kind] of [['low → high growth','scale'],['0 growth','zero'],['no data','missing'],['decrease','decrease'],['top slot','slot']]){
-    const label=el('span'),chip=kind==='freeze'||kind==='inactive'?heatStatusIcon(kind):el('i');chip.setAttribute('aria-hidden','true');
-    if(kind==='slot')chip.dataset.slot='';else if(kind!=='freeze'&&kind!=='inactive')chip.dataset.tone=kind;
+  for(const [text,kind] of [['freezes','freeze'],['possible','possible'],['low','growth1'],['high','growth5'],['top slot','slot']]){
+    const label=el('span'),chip=el('i');chip.setAttribute('aria-hidden','true');
+    if(kind==='possible')label.title='possible freeze';
+    if(kind==='slot')chip.dataset.slot='';else chip.dataset.tone=kind;
     label.append(chip,document.createTextNode(text));heatLegend.append(label);
   }
   const heatScroll=el('div','pb-heat-scroll');heatScroll.tabIndex=0;heatScroll.setAttribute('role','region');heatScroll.setAttribute('aria-label','daily message growth by character, newest first');
   const heatGrid=el('table','pb-heat-grid');heatGrid.setAttribute('aria-label','growth & freeze heatmap');heatScroll.append(heatGrid);
-  heatRoot.append(el('h3','','growth & freeze heatmap'),heatTools,heatRange,heatMarks,heatLegend,heatSummary,heatScroll);
+  const heatKeybar=el('div','pb-heat-keybar'),heatOptionsButton=el('button','pb-heat-options-toggle','···');
+  heatOptionsButton.type='button';heatOptionsButton.setAttribute('aria-label','heatmap options (period & view)');
+  heatOptionsButton.setAttribute('aria-controls',heatOptions.id);heatOptionsButton.setAttribute('aria-expanded','false');
+  heatOptionsButton.onclick=()=>{heatOptions.hidden=!heatOptions.hidden;heatOptionsButton.setAttribute('aria-expanded',String(!heatOptions.hidden));};
+  heatKeybar.append(heatLegend,heatOptionsButton);
+  heatRoot.setAttribute('aria-label','growth & freeze heatmap');
+  heatRoot.append(heatTools,heatMarks,heatKeybar,heatOptions,heatSummary,heatScroll);
   const heatDetails=el('dialog');heatDetails.id='pbHeatDetails';heatDetails.setAttribute('aria-labelledby','pbHeatDetailsTitle');document.body.append(heatDetails);
   let heatView=null,heatWindow=-1,heatFrame=0,heatFocus=null,heatLastRefs=null;
   const heatDateFormat=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
   const heatDate=day=>heatDateFormat.format(day*PB_HEAT_DAY);
-  const heatMonthDay=heatDate;
   const heatMonthShort=new Intl.DateTimeFormat('en-US',{month:'short',timeZone:'UTC'});
   const heatNumber=n=>n===null?'—':fmt.format(n);
   const heatName=(cid,records)=>state.meta.get(cid)?.name||[...(records?.values()||[])].findLast(bot=>bot.name)?.name||cvBotName(cid)||cid;
@@ -27676,7 +27702,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     return row.freezeDays+' '+(row.freezeDays===1?'day':'days');
   }
   const heatGroup=10;
-  let heatColWidth=112,heatRowHeight=38;
+  let heatColWidth=80,heatRowHeight=34;
   const heatHeadHeight=52;
   const heatOldest=()=>heatDates.value==='oldest';
   const heatDayAt=i=>heatOldest()?heatView.first+i:heatView.last-i;
@@ -27760,17 +27786,17 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(options.refresh&&heatLastRefs?.every((ref,i)=>ref===refs[i]))return;
     heatLastRefs=refs;
     if(index.last===undefined){
-      heatSummary.textContent='no daily updates available';heatRange.textContent='';heatScroll.hidden=true;
+      heatSummary.textContent='no daily updates available';heatScroll.hidden=true;
       heatView=null;return;
     }
     const last=index.last,overlay=view.overlay,historyStart=view.first;
     const first=heatDays.value==='all'?historyStart:Math.max(historyStart,last-Number(heatDays.value)+1);
-    heatRoot.dataset.layout=heatLayout.value;heatColWidth=heatLayout.value==='expanded'?148:112;heatRowHeight=heatLayout.value==='expanded'?42:38;
+    heatRoot.dataset.layout=heatLayout.value;heatColWidth=heatLayout.value==='expanded'?110:80;heatRowHeight=heatLayout.value==='expanded'?38:34;
     heatScroll.setAttribute('aria-label','daily message growth by character, '+(heatOldest()?'oldest first':'newest first'));
     const capFilter=heatFilter.value==='capped'||heatFilter.value==='uncapped';
     if(capFilter&&eventsState.unlocked&&cvState.loaded)cvRefreshNativeCaps();
     if(capFilter&&!cvState.loaded){
-      heatSummary.textContent=eventsState.unlocked?'loading cap status':'unlock the tracker to load cap status';heatRange.textContent='';heatScroll.hidden=true;heatView=null;return;
+      heatSummary.textContent=eventsState.unlocked?'loading cap status':'unlock the tracker to load cap status';heatScroll.hidden=true;heatView=null;return;
     }
     const roster=new Set([...state.meta.keys()].map(String).filter(cid=>cid&&!cid.startsWith('__')));
     const ids=new Set([...roster,...index.byCid.keys(),...overlay.keys()]);
@@ -27788,8 +27814,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     rows.sort((a,b)=>(heatOrder.value==='longest'?b.longest-a.longest||b.freezeDays-a.freezeDays:
       heatOrder.value==='freezes'?b.freezeDays-a.freezeDays||b.longest-a.longest:
       (b.measured?b.sum:-Infinity)-(a.measured?a.sum:-Infinity))||a.name.localeCompare(b.name));
-    heatRange.textContent=heatDate(first)+' – '+heatDate(last)+' · '+(heatOldest()?'oldest first':'newest first');
-    heatSummary.textContent=rows.length?rows.length+' characters · freeze history from '+heatMonthDay(historyStart):'no characters match this filter';
+    heatSummary.textContent=rows.length?'':'no characters match this filter';
     heatScroll.hidden=!rows.length;
     heatView={rows,first,last};heatFocus=null;heatWindow=-1;
     if(options.reset){heatScroll.scrollTop=0;heatScroll.scrollLeft=0;}
