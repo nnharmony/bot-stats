@@ -26553,7 +26553,7 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 #pbGrowthHeat [data-tone="growth3"]{--heat-rgb:var(--heat-growth-3)}#pbGrowthHeat [data-tone="growth4"]{--heat-rgb:var(--heat-growth-4)}
 #pbGrowthHeat [data-tone="growth5"]{--heat-rgb:var(--heat-growth-5)}#pbGrowthHeat [data-tone="zero"]{--heat-rgb:59,48,150;--heat-text:#e9e9ff}
 #pbGrowthHeat [data-tone="missing"]{--heat-rgb:52,49,58;--heat-text:#b7adbc}#pbGrowthHeat [data-tone="decrease"]{--heat-rgb:64,55,73;--heat-text:#ded2e4}
-#pbGrowthHeat .pb-heat-marks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:12px 0}
+#pbGrowthHeat .pb-heat-marks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}
 #pbGrowthHeat .pb-heat-mark{margin:0;min-height:34px;padding:4px 7px;border:0;border-radius:8px;background:var(--heat-header);color:#e2d7e8;font:inherit;font-size:11px;cursor:pointer}
 #pbGrowthHeat .pb-heat-mark[aria-pressed="true"]{background:var(--heat-mark-fill,var(--heat-header));color:#fff4ff;box-shadow:none}
 #pbGrowthHeat .pb-heat-grid thead th{height:51px}
@@ -26565,8 +26565,6 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 #pbGrowthHeat .pb-heat-name .pb-heat-month{overflow:hidden;text-overflow:ellipsis}
 #pbGrowthHeat .pb-heat-grid :is(td,.pb-heat-character)[data-highlight]{background:var(--heat-mark-fill)}
 #pbGrowthHeat .pb-heat-spacer td{padding:0!important;line-height:0}
-@media(min-width:520px){#pbGrowthHeat .pb-heat-marks{grid-template-columns:repeat(4,minmax(0,1fr))}}
-
 @media(max-width:350px){#pbGrowthHeat .pb-heat-tools select{font-size:11px}#pbGrowthHeat .pb-heat-legend{font-size:10px;gap:4px}#pbGrowthHeat .pb-heat-legend i{width:12px;height:12px}}
 #pbGrowthHeat button:focus-visible,#pbGrowthHeat select:focus-visible,#pbGrowthHeat .pb-heat-scroll:focus-visible{outline:2px solid #fdecff;outline-offset:-2px}
 #pbHeatDetails{box-sizing:border-box;width:min(360px,calc(100% - 24px));color:#f6edf6;background:#2c242f;border:1px solid #7d667f;border-radius:12px;padding:14px}
@@ -27714,8 +27712,19 @@ function pbBulkEventDraft(events,cid,date,tag){
     return icon;
   }
   const heatMarks=el('div','pb-heat-marks'),heatSelectedMarks=new Set();
-  const heatMarkColors={'top-slot':'#422a3c',freeze:'#312653',inactive:'#393741',recovered:'#2c413f'};
-  const heatMarkLabels={'top-slot':'top slot',freeze:'freeze',inactive:'inactive',recovered:'growth after freeze'};
+  const heatMarkColors={frozen:'#28203f',freeze:'#312653',possible:'#39274b',recovered:'#2c413f',low:'#43274e',high:'#50283f'};
+  const heatMarkLabels={frozen:'frozen',freeze:'freeze',possible:'possible',recovered:'recovered',low:'low',high:'high'};
+  function heatIndicatorMarks(cell,state,taggedPossible){
+    if(!cell)return [];
+    const marks=[];
+    if(cell.frozen)marks.push('frozen');
+    else if(cell.hasFreeze)marks.push('freeze');
+    else if(state.possibleFreeze||taggedPossible)marks.push('possible');
+    if(state.marks.includes('recovered'))marks.push('recovered');
+    const growth=cell.displayGrowth;
+    if(growth>0)marks.push(['growth4','growth5'].includes(pbHeatTone(growth))?'high':'low');
+    return marks;
+  }
   function paintHeatMarks(node,marks){
     if(!marks.length)return;
     const stops=marks.map((key,i)=>heatMarkColors[key]+' '+(i?100*i/marks.length+4:0)+'% '+(i<marks.length-1?100*(i+1)/marks.length-4:100)+'%');
@@ -27723,7 +27732,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     node.style.setProperty('--heat-mark-fill',marks.length===1?heatMarkColors[marks[0]]:'linear-gradient(to right,'+stops.join(',')+')');
   }
   heatMarks.setAttribute('role','group');heatMarks.setAttribute('aria-label','highlight character columns');
-  for(const [key,text] of [['freeze','freeze'],['inactive','inactive'],['top-slot','top slot'],['recovered','growth after freeze']]){
+  for(const [key,text] of Object.entries(heatMarkLabels)){
     const button=el('button','pb-heat-mark',text);button.type='button';button.setAttribute('aria-pressed','false');
     button.style.setProperty('--heat-mark-fill',heatMarkColors[key]);
     button.onclick=()=>{
@@ -27919,6 +27928,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     }
     const overlay=view.overlay,historyStart=view.first;
     const {from:first,to:last}=heatDateBounds(historyStart,index.last);
+    const indicatorDay=Math.min(last,index.latestUpdate);
     const possibleDays=new Map();
     for(const entry of [...(freezeAutoState.events||[]),...(eventsState.events||[])]){
       if(!entry.cid||!entry.date||entry.kind==='ended'||(entry.freezeType!=='suspected'&&!entry.tags?.includes('suspected')))continue;
@@ -27940,7 +27950,10 @@ function pbBulkEventDraft(events,cid,date,tag){
       const visible=history.cells.slice(first-historyStart,last-historyStart+1);
       const records=index.byCid.get(cid);
       if(!roster.has(cid)&&!visible.some(cell=>cell.slot||cell.hasFreeze||pbHeatHasObservation(records?.get(cell.day))))return [];
-      const {currentFreeze,possibleFreeze,currentStatus,marks}=pbHeatRowMarks(history.cells,index.latestUpdate-historyStart);
+      const current=pbHeatRowMarks(history.cells,index.latestUpdate-historyStart);
+      const {currentFreeze,possibleFreeze,currentStatus}=current;
+      const i=indicatorDay-historyStart, anchor=history.cells[i];
+      const marks=anchor&&indicatorDay>=first?heatIndicatorMarks(anchor,indicatorDay===index.latestUpdate?current:pbHeatRowMarks(history.cells,i),possibleDays.get(cid)?.has(pbHeatIso(indicatorDay))):[];
       if(heatFilter.value==='small'&&!(history.lastMessages!==null&&history.lastMessages<10000))return [];
       if(heatFilter.value==='freeze'&&!history.freezeDays&&!possibleFreeze)return [];
       return [{...history,freezeDates:history.cells.filter(c=>c.hasFreeze),cells:visible,sum:visible.reduce((sum,c)=>sum+(c.displayGrowth??0),0),measured:visible.some(c=>c.displayGrowth!==null),name:heatName(cid,records),removed:!roster.has(cid),currentFreeze,possibleFreeze,currentStatus,marks}];
