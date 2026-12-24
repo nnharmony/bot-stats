@@ -25070,7 +25070,18 @@ const chromeStyle=document.createElement('style');chromeStyle.textContent=HOME_S
 .subscriber-dots .filled{opacity:1}
 .subscriber-meter .subscriber-step{position:relative;min-width:0;border:0;padding:0;border-radius:4px;background:transparent;touch-action:manipulation}
 .subscriber-step:focus-visible{outline:2px solid #c9accd;outline-offset:-2px}
-.bottom-nav{box-sizing:border-box}
+.bottom-nav{box-sizing:border-box;min-height:0;padding:5px 8px calc(5px + env(safe-area-inset-bottom,0px));gap:4px}
+.bottom-nav :is(a,button){box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:44px;margin:0;padding:2px 3px;border-radius:10px;font:inherit;font-size:10px;line-height:1.15}
+.bottom-nav :is(a,button) svg{width:17px;height:17px;flex:none}
+.bottom-nav button{background:#262626;color:#ededed;border:1px solid #515151;cursor:pointer}
+.bottom-nav button[aria-expanded=true]{background:#383838;border-color:#909090}
+.bottom-nav :is(a,button):focus-visible{outline:2px solid #bd9dcb;outline-offset:-3px}
+.bottom-nav .shared-date-row{position:absolute;inset:auto 8px calc(100% + 4px);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;box-sizing:border-box;padding:7px;border:1px solid #5b4862;border-radius:12px;background:#28212f;color:#efe9f1;font-family:"avenir medium local","preview open sans",Arial,sans-serif}
+.bottom-nav .shared-date-row[hidden]{display:none}
+.shared-date-row :is(select,label){position:relative;display:grid;place-items:center;min-height:34px;width:100%;min-width:0;padding:2px 6px;box-sizing:border-box;border:1px solid #5a4d64;border-radius:8px;background:#211b28;color:inherit;font:inherit;font-size:12px;text-align:center;white-space:nowrap;line-height:1.2}
+.shared-date-row input{position:absolute;inset:0;opacity:0;width:100%;height:100%;box-sizing:border-box;font-size:16px;cursor:pointer}
+.shared-date-row input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;cursor:pointer}
+.shared-date-row :is(label:focus-within,select:focus-visible){outline:2px solid #bd9dcb;outline-offset:1px}
 :host-context(body.cv-wheel-open) .bottom-nav,:host-context(body.pb-bots-screen-active) .bottom-nav{display:none!important}
 `;
 const homeSpacing=document.createElement('style');
@@ -25617,16 +25628,30 @@ navStyle.textContent=`
  .hub-button[aria-current=page]{background:color-mix(in srgb,var(--hub-accent,#9a929d) 44%,#262626)}
  .home-more-links{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
  .home-history-links{display:contents}
- .shared-date-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:8px;margin-top:8px;border:1px solid #3e3e3e;border-radius:12px;background:#1f1d24;color:#efe9f1;font-family:"avenir medium local","preview open sans",Arial,sans-serif}
- .shared-date-row select,.shared-date-row label{position:relative;display:grid;place-items:center;min-height:34px;width:100%;min-width:0;padding:2px 6px;box-sizing:border-box;border:1px solid #515151;border-radius:9px;background:#1b1921;color:inherit;font:inherit;font-size:12px;text-align:center;white-space:nowrap;line-height:1.2}
- .shared-date-row input{position:absolute;inset:0;opacity:0;width:100%;height:100%;box-sizing:border-box;font-size:16px;cursor:pointer}
- .shared-date-row input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;cursor:pointer}
- .shared-date-row :is(label:focus-within,select:focus-visible){outline:2px solid #b2b2b2;outline-offset:1px}
 `;
 const sharedDateRow=document.createElement('div');
 sharedDateRow.className='shared-date-row';sharedDateRow.setAttribute('role','group');sharedDateRow.setAttribute('aria-label','shared viewing period');
 sharedDateRow.innerHTML='<select aria-label="Tracker range"><option value="latest">latest</option><option value="1">24H</option><option value="7">7D</option><option value="30">30D</option><option value="all">all</option><option value="custom">custom</option></select><label><span aria-hidden="true">from</span><input type="date" aria-label="Tracker from date"></label><label><span aria-hidden="true">to</span><input type="date" aria-label="Tracker to date"></label>';
-navRoot.append(navStyle,$('.hub-grid'),sharedDateRow);
+navRoot.append(navStyle,$('.hub-grid'));
+sharedDateRow.id='pbToolbarDates';sharedDateRow.hidden=true;
+const dateButton=document.createElement('button');dateButton.type='button';
+dateButton.setAttribute('aria-controls',sharedDateRow.id);dateButton.setAttribute('aria-expanded','false');
+dateButton.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 3v4m10-4v4M3 9h18m-14 5h2m3 0h2m3 0h1m-11 3h2m3 0h2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><rect x="3" y="5" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/></svg><span>date</span>';
+const bottomLinks=new Map([...sharedBottom.querySelectorAll('a[data-action]')].map(a=>[a.dataset.action,a]));
+sharedBottom.replaceChildren(bottomLinks.get('bots'),bottomLinks.get('chart'),bottomLinks.get('events'),dateButton,bottomLinks.get('home'),sharedDateRow);
+function setSharedDateOpen(open,{restore=false}={}){
+ sharedDateRow.hidden=!open;dateButton.setAttribute('aria-expanded',String(open));
+ if(open)syncSharedDateInputs();
+ if(restore)dateButton.focus({preventScroll:true});
+}
+dateButton.addEventListener('click',()=>setSharedDateOpen(sharedDateRow.hidden));
+sharedBottom.addEventListener('click',event=>{if(event.target.closest('a[data-action]'))setSharedDateOpen(false)});
+sharedBottom.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&!sharedDateRow.hidden){event.preventDefault();setSharedDateOpen(false,{restore:true})}
+});
+document.addEventListener('pointerdown',event=>{
+ if(!sharedDateRow.hidden&&!event.composedPath().includes(sharedBottom))setSharedDateOpen(false);
+});
 const rangePicker=sharedDateRow.querySelector('select');
 const [rangeFrom,rangeTo]=sharedDateRow.querySelectorAll('input');
 function syncSharedDateInputs(){
@@ -25652,7 +25677,7 @@ window.pbSyncSharedDates=syncSharedDateInputs;
    syncSharedDateInputs();
   },
   focus(){
-   sharedDateRow.scrollIntoView({block:'center',behavior:'smooth'});
+   setSharedDateOpen(true);
    rangePicker.focus({preventScroll:true});
   }
  };
