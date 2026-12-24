@@ -26048,9 +26048,12 @@ body.dashboard-shell #dashboardFreeze .pb-freeze-category button{
 }
 body.dashboard-shell #dashboardFreeze .pb-freeze-primary-tabs button{border:1px solid #37304d;border-radius:10px;min-height:36px;background:#1f1b28;color:#e3ddf2;font-size:12px;box-shadow:none}
 body.dashboard-shell #dashboardFreeze .pb-freeze-primary-tabs button[aria-pressed="true"]{border-color:#554382;background:#281853;color:#ede5ff}
-body.dashboard-shell #dashboardFreeze .pb-freeze-monitoring .pb-freeze-tools :is(.pb-monitor-picker,input[type="search"]){border-color:#494170!important;background:#2c2748!important;color:#e9e2f5!important;height:34px!important;min-height:34px!important}
-body.dashboard-shell #dashboardFreeze .pb-freeze-monitoring .pb-monitor-picker span{font-size:13px}
-body.dashboard-shell #dashboardFreeze .pb-freeze-monitoring .pb-freeze-tools input[type="search"]::placeholder{color:#bfb5d0;opacity:1}
+body.dashboard-shell #dashboardFreeze #pbFreezeMonitoring .pb-freeze-tools :is(div.pb-monitor-picker,input[type="search"]){border-color:#494170!important;background:#2c2748!important;color:#e9e2f5!important;height:34px!important;min-height:34px!important}
+body.dashboard-shell #dashboardFreeze #pbFreezeMonitoring .pb-freeze-tools input[type="search"]{padding-inline:16px!important}
+body.dashboard-shell #dashboardFreeze #pbFreezeMonitoring .pb-monitor-picker span,
+body.dashboard-shell #dashboardFreeze #pbFreezeMonitoring .pb-freeze-tools input[type="search"]:not(:focus),
+body.dashboard-shell #dashboardFreeze #pbFreezeMonitoring .pb-freeze-tools input[type="search"]::placeholder{font-size:13px!important}
+body.dashboard-shell #dashboardFreeze #pbFreezeMonitoring .pb-freeze-tools input[type="search"]::placeholder{color:#bfb5d0;opacity:1}
 body.dashboard-shell #dashboardFreeze .pb-freeze-monitoring .pb-freeze-category button{border-color:#494170;background:#2c2748;color:#e4ddf2;box-shadow:none}
 body.dashboard-shell #dashboardFreeze .pb-freeze-monitoring .pb-freeze-category button[aria-pressed="true"]{border-color:#645a96;background:#414070;color:#f7f2ff}
 body.dashboard-shell #dashboardFreeze #pbSharedFreezeBots{
