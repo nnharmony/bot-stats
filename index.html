@@ -20151,22 +20151,6 @@ function freezeZeroEvidence(data,day,rank){
   return topSlot||collectors>0?{topSlot,collectors}:null;
 }
 const PB_FREEZE_HISTORY_START='2026-03-17';
-function freezeRegularGrowthBefore(data,day){
-  let positive=0;
-  for(let d=day-7;d<day;d++)if(pbHeatDelta(data?.get(d),data?.get(d-1),'messages')>0)positive++;
-  return positive>=3;
-}
-function freezeZeroRun(data,day,rankOn){
-  if(!Number.isInteger(day))return null;
-  let run=null;
-  const firstAllowed=pbHeatDayNumber(PB_FREEZE_HISTORY_START);
-  for(let d=day;d>=firstAllowed&&pbHeatDelta(data?.get(d),data?.get(d-1),'messages')===0;d--){
-    const rank=rankOn(d),evidence=freezeZeroEvidence(data,d,rank);
-    if(evidence&&(d===day||freezeRegularGrowthBefore(data,d)))
-      run=run?{...run,first:d}:{...evidence,first:d,day:d,rank};
-  }
-  return run;
-}
 function freezeConfirmedZeroPeriods(days,covered,activeDate){
   const periods=[], daySet=new Set(days);
   let activeStart=activeDate+1;
@@ -20191,18 +20175,18 @@ function freezeAssessmentForCid(cid,date=topSlotsDefaultDate(),options={}){
   const id=String(cid), day=pbHeatDayNumber(date);
   const rankOn=d=>{const i=topSlotsSnapshot(pbHeatIso(d)).findIndex(slot=>String(slot)===id);return i===-1?null:i+1;};
   const slotRank=day===null?null:rankOn(day);
-  const evidence=freezeSlotEvidence().get(id);
-  const confirmed=freezeZeroRun(evidence,day,rankOn);
-  if(confirmed){
-    const first=confirmed.first,reasons=[];
-    if(confirmed.day!==day)reasons.push('confirmed freeze continues · 0 messages');
-    if(confirmed.topSlot)reasons.push('top slot #'+confirmed.rank+' · 0 messages');
-    if(confirmed.collectors>0)reasons.push('+'+confirmed.collectors+' collectors · 0 messages');
-    return {...empty,status:'total',freezeType:'total',active:true,score:2,reasons,
-      signals:{automaticZero:true,topSlotStall:confirmed.topSlot,collectorSupport:confirmed.collectors>0},
-      growth:0,slotRank,sequence:[0],collectorGrowth:pbHeatDelta(evidence.get(day),evidence.get(day-1),'collectors'),
-      zeroStreak:day-first+1,confirmThreshold:1,startDate:pbHeatIso(first),
-      startMessages:pbHeatExact(evidence.get(first-1),'messages'),insufficient:false};
+  const view=window.pbCanonicalFreezeView?.();
+  const status=view&&pbSharedFreezeStatus(view,id,date);
+  if(status?.currentFreeze&&status.cell){
+    const {cell,history}=status;
+    let i=cell.day-view.first;
+    while(history.cells[i-1]?.hasFreeze)i--;
+    const first=history.cells[i].day;
+    return {...empty,status:'total',freezeType:'total',active:true,score:2,reasons:[cell.status],
+      signals:{automaticZero:cell.growth===0,topSlotStall:!!cell.slot,collectorSupport:cell.collectors>0},
+      growth:cell.growth,slotRank,sequence:cell.growth===null?[]:[cell.growth],collectorGrowth:cell.collectors,
+      zeroStreak:cell.day-first+1,confirmThreshold:1,startDate:pbHeatIso(first),
+      startMessages:pbHeatExact(view.index.byCid.get(id)?.get(first-1),'messages'),insufficient:false};
   }
   if(!current||current.date!==date)return empty;
   const prior=full.slice(0,-1).filter(row=>Number.isFinite(row.growth)&&row.growth>=0);
@@ -25482,9 +25466,9 @@ function news(){
  $('.news-columns').innerHTML=moments.map(r=>newsCard(r)).join('');
  $('#momentsTitle').closest('section').hidden=!moments.length;
  $('#buzz').innerHTML='<div class="kicker">the extended edition</div><h2 class="secondary-intro">behind the buzz.</h2><p class="secondary-caption">Events, milestones and your recorded personal bests.</p><div class="news-columns">'+(positive.length?positive.slice(0,24).map(r=>newsCard(r,false,true)).join(''):'<p class="empty-copy">No recorded news yet.</p>')+'</div><button class="text-link" data-action="events">all events '+icon('arrow')+'</button>';
- const day=getLatestEntry()?.date,checks=day?[...state.meta.keys()].map(cid=>freezeAssessmentForCid(cid,day)).filter(r=>['check','checking','total','watching'].includes(r.status)):[];
+ const day=getLatestEntry()?.date,checks=day?[...state.meta.keys()].map(cid=>freezeAssessmentForCid(cid,day)).filter(r=>r.status==='total'):[];
  const statusNews=lastNews.filter(r=>statusKinds.has(r.kind));
- $('#status-report').innerHTML='<div class="kicker">your characters at a glance</div><h2 class="secondary-intro">the status report.</h2><p class="secondary-caption">Your activity checks and recorded status events.</p>'+checks.map(r=>'<button class="status-item" data-freeze-cid="'+esc(r.cid)+'">'+icon('freeze')+'<div><h3>'+esc(nameFor(r.cid))+'</h3><p>'+esc(r.status==='total'?'freeze':r.status==='check'?'check activity':r.status)+'</p></div></button>').join('')+'<div class="news-columns">'+statusNews.slice(0,16).map(r=>newsCard(r)).join('')+'</div>'+(!checks.length&&!statusNews.length?'<p class="empty-copy">No recorded status alerts.</p>':'')+'<button class="text-link" data-action="freeze">open freeze center '+icon('arrow')+'</button>';
+ $('#status-report').innerHTML='<div class="kicker">your characters at a glance</div><h2 class="secondary-intro">the status report.</h2><p class="secondary-caption">Automatic freezes and recorded status events.</p>'+checks.map(r=>'<button class="status-item" data-freeze-cid="'+esc(r.cid)+'">'+icon('freeze')+'<div><h3>'+esc(nameFor(r.cid))+'</h3><p>'+esc('freeze')+'</p></div></button>').join('')+'<div class="news-columns">'+statusNews.slice(0,16).map(r=>newsCard(r)).join('')+'</div>'+(!checks.length&&!statusNews.length?'<p class="empty-copy">No recorded status alerts.</p>':'')+'<button class="text-link" data-action="freeze">open freeze center '+icon('arrow')+'</button>';
 }
 function rankingRows(){
  const categories=['top slots','top bots','new&hot','popular','leaderboard','breakout'];
@@ -26710,18 +26694,10 @@ function pbHeatOverlay(lastDay,index){
     map.set(id,list);
   }
   for(const item of freezePreviousConfirmedChecks()){
-    add(item.cid,item.start||item.confirmedDate,item.end,'freeze confirmed · activity check',4,true);
-    if(item.confirmedDate&&(!item.end||item.confirmedDate<item.end))add(item.cid,item.confirmedDate,item.confirmedDate,'freeze confirmed · activity check',4);
+    add(item.cid,item.start||item.confirmedDate,item.end,'recorded freeze · verified',4,true);
+    if(item.confirmedDate&&(!item.end||item.confirmedDate<item.end))add(item.cid,item.confirmedDate,item.confirmedDate,'recorded freeze · verified',4);
   }
   if(index){
-    const recorded=pbActivityHistory();
-    for(const [cid,item] of Object.entries(pbLoadActivityChecks())){
-      const day=pbHeatDayNumber(item?.date),series=index.byCid.get(cid);
-      if(day===null||!series||recorded.some(old=>String(old.cid)===cid&&old.start===item.date))continue;
-      if([day+1,day+2].some(d=>pbHeatDelta(series.get(d),series.get(d-1),'messages')!==0))continue;
-      const recovered=[...series.keys()].filter(d=>d>day+2&&pbHeatDelta(series.get(d),series.get(d-1),'messages')>0).sort((a,b)=>a-b)[0];
-      add(cid,pbHeatIso(day+1),recovered===undefined?'':pbHeatIso(recovered),'freeze confirmed · activity check',4,true);
-    }
     const latest=pbHeatIso(lastDay),actions=actionState.actions||[];
     const verified=pbHeatStoredVerificationDays(actions,latest);
     const ids=new Set(actions.map(row=>row.cid).filter(Boolean));
@@ -26762,9 +26738,45 @@ function pbHeatOverlay(lastDay,index){
   }
   return map;
 }
+// Grow a freeze episode from its own evidence, never from a minimum growth threshold.
+function pbFreezeFlatPeriods(data,rankOn,periods,first,last){
+  const found=new Map(), clears=periods.filter(p=>p.priority===1).map(p=>p.first);
+  const known=periods.filter(p=>p.priority>=2);
+  const points=[...data].filter(([day,b])=>day>=first-1&&day<=last&&!b.stale&&!b.messagesCarried&&!b.messagesInferred&&Number.isFinite(b.messages)&&b.messages>=0).sort((a,b)=>a[0]-b[0]);
+  const collector=(b,baseline=false)=>!b||b.collectorsApproximate||b.collectorsInferred||(!baseline&&b.collectorsCarried)||!Number.isSafeInteger(b.collectors)||b.collectors<0?null:b.collectors;
+  let p=0;
+  while(p+1<points.length){
+    const [left,initial]=points[p], rounded=Boolean(initial.messagesApproximate);
+    let q=p+1, priorCollectors=collector(initial,true);
+    const rises=new Map();
+    for(;q<points.length;q++){
+      const [d,b]=points[q],prevDay=points[q-1][0];
+      if(b.messages!==initial.messages||Boolean(b.messagesApproximate)!==rounded||
+        clears.some(c=>c>prevDay&&c<=d))break;
+      const next=collector(b);
+      if(next!==null){if(priorCollectors!==null&&next>priorCollectors)rises.set(d,next-priorCollectors);priorCollectors=next;}
+    }
+    if(q>p+1){
+      const end=points[q-1][0], start=Math.max(left+1,first);
+      let hasSlot=false;
+      for(let d=start;d<=end&&!hasSlot;d++)hasSlot=rankOn(d)>0;
+      if(hasSlot||rises.size||known.some(a=>a.first<=end&&a.last>=left)){
+        for(let d=start;d<=end;d++){
+          const reasons=[];
+          if(rankOn(d)>0)reasons.push('top slot');
+          if(rises.has(d))reasons.push('+'+rises.get(d)+' collectors');
+          found.set(d,{start,rounded,label:rounded?'historical freeze · unchanged reported stand':reasons.length?'freeze confirmed · '+reasons.join(' · ')+' · unchanged stand':'freeze period · unchanged stand'});
+        }
+      }
+    }
+    p=q;
+  }
+  return found;
+}
 function pbHeatRow(index,overlay,cid,first,last){
   const data=index.byCid.get(cid)||new Map(),periods=overlay.get(cid)||[],cells=[];
-  let sum=0,freezeDays=0,longest=0,run=0,measured=0,lastMessages=null,exactFreezeOpen=false,ongoingFrom=null;
+  const fromFlat=pbFreezeFlatPeriods(data,day=>index.ranks.get(day)?.get(cid)||0,periods,first,last);
+  let sum=0,freezeDays=0,longest=0,run=0,measured=0,lastMessages=null;
   for(const [day,row] of data)if(day<=last&&!row.stale&&Number.isSafeInteger(row.messages)&&row.messages>=0)lastMessages=row.messages;
   for(let day=first;day<=last;day++){
     const current=data.get(day),previous=data.get(day-1),growth=pbHeatDelta(current,previous,'messages');
@@ -26774,13 +26786,11 @@ function pbHeatRow(index,overlay,cid,first,last){
     const ranks=index.ranks.get(day),slot=ranks?.get(cid)??null;
     const recorded=periods.filter(p=>day>=p.first&&day<=p.last).reduce((a,p)=>!a||p.priority>a.priority?p:a,null);
     const confirmed=freezeZeroEvidence(data,day,slot);
-    const cleared=periods.some(p=>p.priority===1&&p.first===day);
-    if(growth!==0||cleared){exactFreezeOpen=false;ongoingFrom=null;}
-    if(confirmed&&freezeRegularGrowthBefore(data,day))exactFreezeOpen=true;
-    if(growth===0&&(confirmed||recorded?.priority>=2)&&ongoingFrom===null)ongoingFrom=day;
-    const hasFreeze=!!confirmed||exactFreezeOpen||!!recorded&&recorded.priority>=2;
+    const flat=fromFlat.get(day);
+    const hasFreeze=!!confirmed||!!flat||!!recorded&&recorded.priority>=2;
+    const ongoingFrom=flat?.start??null;
     const reasons=confirmed?[confirmed.topSlot?'top slot + 0':'',confirmed.collectors>0?'+'+confirmed.collectors+' collectors · 0 messages':''].filter(Boolean):[];
-    const status=confirmed?'freeze confirmed · '+reasons.join(' · '):(recorded?.priority>=2?recorded.label:null)||(exactFreezeOpen?'freeze continues · 0 messages':growth===0?'0 growth · no freeze evidence':displayGrowth===null?'no data':'not flagged');
+    const status=confirmed?'freeze confirmed · '+reasons.join(' · '):(recorded?.priority>=2?recorded.label:null)||flat?.label||(growth===0?'0 growth':displayGrowth===null?'no data':'not flagged');
     if(displayGrowth!==null){sum+=displayGrowth;measured++;}
     if(hasFreeze){freezeDays++;longest=Math.max(longest,++run);}else run=0;
     cells.push({day,growth,displayGrowth,rounded:roundedGrowth!==null,collectors,slot,slotSaved:!!ranks,status,hasFreeze,ongoingFrom,missing:displayGrowth===null?pbHeatMissingReason(current,previous):''});
@@ -26813,7 +26823,7 @@ function pbSharedFreezeView(){
   const source=graphSourceDays();
   const slots=topSlotsSavedDates().map(date=>[date,topSlotsSnapshot(date)]);
   const refs=[graphSourceCache?.days||source,JSON.stringify(slots),eventsState.unlocked,eventsState.events,
-    freezeAutoState.events,JSON.stringify(actionState.actions||[]),JSON.stringify(pbLoadActivityChecks())];
+    freezeAutoState.events,JSON.stringify(actionState.actions||[]),JSON.stringify(pbActivityHistory())];
   if(pbFreezeViewCache?.refs.every((ref,i)=>ref===refs[i]))return pbFreezeViewCache;
   const index=pbHeatEvidenceIndex(pbHeatWithExactOverlap(source),slots);
   const overlay=index.last===undefined?new Map():pbHeatOverlay(index.last,index);
@@ -26825,6 +26835,7 @@ function pbSharedFreezeView(){
     return historyCache.get(cid);
   }};
 }
+window.pbCanonicalFreezeView=pbSharedFreezeView;
 function pbSharedFreezeStatus(view,cid,date){
   const day=pbHeatDayNumber(date),history=view.history(cid),i=day-view.first,cell=history.cells[i];
   if(day===null||!cell)return {history,cell:null,marks:[]};
@@ -27513,7 +27524,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   const summarySection=el('section','freeze-center-card');
   summarySection.append($('freezeCenterSummary'));
   const boxFor=id=>$(id).closest('.freeze-center-card');
-  activityPane.append(summarySection,boxFor('freezeCenterGrowth'),boxFor('freezeCenterActive'),freezeRoot.querySelector('.freeze-center-note'));
+  activityPane.append(summarySection,boxFor('freezeCenterGrowth'),boxFor('freezeCenterActive'));
   patternPane.append(boxFor('freezeCenterPatterns'));
   const actionForm=$('actionsPanel');
   const actionFormCard=actionForm.closest('.freeze-center-card');
