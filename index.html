@@ -26563,8 +26563,8 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 #pbGrowthHeat .pb-heat-character small{display:block;color:#dac8de;font-size:9px;font-weight:400;margin-top:3px}
 #pbGrowthHeat .pb-heat-date{color:#dfcfe1;font-size:11px;font-weight:500;vertical-align:middle;text-align:center;padding-inline:3px!important}
 #pbGrowthHeat .pb-heat-name .pb-heat-month{overflow:hidden;text-overflow:ellipsis}
-#pbGrowthHeat .pb-heat-grid td[data-highlight]{background:rgba(129,84,157,.19)}
-#pbGrowthHeat .pb-heat-character[data-highlight]{background:#392942}
+#pbGrowthHeat .pb-heat-grid td[data-highlight]{background:var(--heat-mark-stripes),rgba(var(--heat-mark-rgb),.12)}
+#pbGrowthHeat .pb-heat-character[data-highlight]{background:var(--heat-mark-stripes),linear-gradient(rgba(var(--heat-mark-rgb),.21),rgba(var(--heat-mark-rgb),.21)),var(--heat-header)}
 #pbGrowthHeat .pb-heat-spacer td{padding:0!important;line-height:0}
 @media(min-width:520px){#pbGrowthHeat .pb-heat-marks{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
@@ -27715,6 +27715,15 @@ function pbBulkEventDraft(events,cid,date,tag){
     return icon;
   }
   const heatMarks=el('div','pb-heat-marks'),heatSelectedMarks=new Set();
+  const heatMarkColors={'top-slot':'var(--heat-slot-rgb)',freeze:'var(--heat-freeze-rgb)',inactive:'148,151,171',recovered:'100,158,150'};
+  const heatMarkLabels={'top-slot':'top slot',freeze:'freeze',inactive:'inactive',recovered:'growth after freeze'};
+  function paintHeatMarks(node,marks){
+    if(!marks.length)return;
+    const bands=marks.map((key,i)=>'rgba('+heatMarkColors[key]+',.85) '+(i*2)+'px '+((i+1)*2)+'px');
+    node.dataset.highlight=marks.join(' ');
+    node.style.setProperty('--heat-mark-rgb',heatMarkColors[marks[0]]);
+    node.style.setProperty('--heat-mark-stripes','linear-gradient(to right,'+bands.join(',')+',transparent '+(marks.length*2)+'px)');
+  }
   heatMarks.setAttribute('role','group');heatMarks.setAttribute('aria-label','highlight character columns');
   for(const [key,text] of [['freeze','freeze'],['inactive','inactive'],['top-slot','top slot'],['recovered','growth after freeze']]){
     const button=el('button','pb-heat-mark',text);button.type='button';button.setAttribute('aria-pressed','false');
@@ -27844,12 +27853,13 @@ function pbBulkEventDraft(events,cid,date,tag){
     attachCol('var(--heat-name)');
     const thead=el('thead'),header=el('tr'),corner=el('th','pb-heat-name');
     corner.scope='col';corner.append(document.createTextNode('Date'),el('span','pb-heat-month',monthName));header.append(corner);
-    const highlighted=rows.map(row=>row.marks.some(mark=>heatSelectedMarks.has(mark)));
+    const highlighted=rows.map(row=>Object.keys(heatMarkColors).filter(key=>heatSelectedMarks.has(key)&&row.marks.includes(key)));
     rows.forEach((row,r)=>{
       attachCol(heatColWidth+'px');
       const label=el('th','pb-heat-character');
       label.scope='col';label.title=row.name+' · '+row.freezeDays+' historical freeze days · '+row.currentStatus;
-      if(highlighted[r])label.dataset.highlight='';
+      paintHeatMarks(label,highlighted[r]);
+      if(highlighted[r].length)label.title+=' · '+highlighted[r].map(key=>heatMarkLabels[key]).join(' · ');
       const title=el('span','pb-heat-row-title');title.append(el('span','pb-heat-bot-name',row.name));
       if(row.currentFreeze||row.possibleFreeze||row.currentStatus==='inactive'){
         const kind=row.currentFreeze?'freeze':row.possibleFreeze?'possible':'inactive';
@@ -27876,7 +27886,7 @@ function pbBulkEventDraft(events,cid,date,tag){
       date.title=heatDate(day);date.setAttribute('aria-label',date.title);date.scope='row';tr.append(date);
       rows.forEach((row,r)=>{
         const cell=heatCellAt(row,i),td=el('td');
-        if(highlighted[r])td.dataset.highlight='';
+        paintHeatMarks(td,highlighted[r]);
         const text=(cell.rounded?'≈':'')+heatNumber(cell.displayGrowth);const button=el('button','pb-heat-cell',text);button.type='button';
         button.dataset.cellRow=String(r);button.dataset.cellCol=String(i);button.dataset.tone=pbHeatTone(cell.displayGrowth);
         if(cell.slot)button.dataset.slot=String(cell.slot);
