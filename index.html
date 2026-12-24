@@ -26851,9 +26851,13 @@ function pbHeatRowMarks(cells,i){
   const isMicro=cell=>cell?.growth>0&&cell.growth<=15;
   const before= cells[i-steadyDays];
   const stutter=recent.filter(c=>c.growth===0).length>=2&&recent.filter(isMicro).length>=2;
-  const priorFreeze=cells.slice(0,i).some(c=>c.hasFreeze);
+  const past=cells.slice(0,i);
+  const lastFreeze=past.findLastIndex(c=>c.hasFreeze);
+  const priorFreeze=lastFreeze>=0;
   const possibleFreeze=!currentFreeze&&steadyDays>=3&&((isMicro(before)&&before.collectors>0)||(priorFreeze&&stutter));
-  const inactive=!currentFreeze&&!possibleFreeze&&!priorFreeze&&steadyDays>=3;
+  // An old freeze does not block a new idle period after recorded growth.
+  const inactive=!currentFreeze&&!possibleFreeze&&steadyDays>=3&&
+    (!priorFreeze||past.slice(lastFreeze+1).some(c=>c.growth>0));
   if(currentFreeze||possibleFreeze||priorFreeze)marks.push('freeze');
   if(inactive)marks.push('inactive');
   if(recovered)marks.push('recovered');
@@ -27843,6 +27847,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(data.active.freeze)labels.push('manual freeze');
     if(data.prior.freeze&&!data.active.freeze)labels.push('freeze resolved');
     if(!labels.length&&assessment.recovered)labels.push('activity found');
+    if(!labels.length&&evidence.currentStatus==='inactive')labels.push('inactive');
     if(data.active.banned)labels.push('ban');
     if(data.prior.banned&&!data.active.banned)labels.push('unban');
     if(data.exact.some(e=>e.tags?.includes('violation')||e.status?.violation===true))labels.push('violation');
