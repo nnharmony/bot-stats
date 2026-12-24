@@ -26742,7 +26742,7 @@ function pbHeatOverlay(lastDay,index){
 function pbFreezeFlatPeriods(data,rankOn,periods,first,last){
   const found=new Map(), clears=periods.filter(p=>p.priority===1).map(p=>p.first);
   const known=periods.filter(p=>p.priority>=2);
-  const points=[...data].filter(([day,b])=>day>=first-1&&day<=last&&!b.stale&&!b.messagesCarried&&!b.messagesInferred&&Number.isFinite(b.messages)&&b.messages>=0).sort((a,b)=>a[0]-b[0]);
+  const points=[...data].filter(([day,b])=>day>=first-1&&day<=last&&!b.stale&&((!b.messagesCarried&&!b.messagesInferred)||b.messagesBackfillResolved)&&Number.isFinite(b.messages)&&b.messages>=0).sort((a,b)=>a[0]-b[0]);
   const collector=(b,baseline=false)=>!b||b.collectorsApproximate||b.collectorsInferred||(!baseline&&b.collectorsCarried)||!Number.isSafeInteger(b.collectors)||b.collectors<0?null:b.collectors;
   let p=0;
   while(p+1<points.length){
@@ -26773,19 +26773,51 @@ function pbFreezeFlatPeriods(data,rankOn,periods,first,last){
   }
   return found;
 }
+// Resolve the historical ledger's carry-forward convention only in the
+// derived freeze view. Never fill a failed or missing automated snapshot.
+function pbHeatResolveBackfill(rows,first,through){
+  if(!Number.isFinite(through))return rows;
+  const out=new Map(rows);
+  let messages=null;
+  const usable=b=>!!b&&!b.stale&&Number.isFinite(b.messages)&&b.messages>=0;
+  for(const [d,b] of [...rows].sort((a,b)=>a[0]-b[0])){
+    if(d>=first-1)break;
+    if(usable(b))messages=b;
+  }
+  for(let day=first-1;day<=through;day++){
+    const row=rows.get(day);
+    if(usable(row)){
+      messages=row;
+      if(row.messagesCarried||row.messagesInferred)out.set(day,{...row,messagesBackfillResolved:true});
+    }else if(!row?.stale&&messages){
+      out.set(day,{...row,messages:messages.messages,messagesApproximate:!!messages.messagesApproximate,
+        messagesRangeBase:messages.messagesRangeBase,messagesCarried:true,messagesBackfillResolved:true});
+    }
+  }
+  return out;
+}
+function pbHeatBackfillGrowth(now,before){
+  if(!now?.messagesBackfillResolved&&!before?.messagesBackfillResolved)return null;
+  const count=b=>b&&!b.stale&&Number.isFinite(b.messages)&&b.messages>=0&&
+    (!(b.messagesCarried||b.messagesInferred)||b.messagesBackfillResolved)?b.messages:null;
+  const a=count(now),b=count(before);
+  return a===null||b===null?null:Math.round(a-b)||0;
+}
 function pbHeatRow(index,overlay,cid,first,last){
-  const data=index.byCid.get(cid)||new Map(),periods=overlay.get(cid)||[],cells=[];
+  const data=pbHeatResolveBackfill(index.byCid.get(cid)||new Map(),first,Math.min(index.historicalThrough??NaN,last)),periods=overlay.get(cid)||[],cells=[];
   const fromFlat=pbFreezeFlatPeriods(data,day=>index.ranks.get(day)?.get(cid)||0,periods,first,last);
   let sum=0,freezeDays=0,longest=0,run=0,measured=0,lastMessages=null;
   for(const [day,row] of data)if(day<=last&&!row.stale&&Number.isSafeInteger(row.messages)&&row.messages>=0)lastMessages=row.messages;
   for(let day=first;day<=last;day++){
-    const current=data.get(day),previous=data.get(day-1),growth=pbHeatDelta(current,previous,'messages');
-    const roundedGrowth=growth===null?pbHeatRoundedGrowth(current,previous):null;
+    const current=data.get(day),previous=data.get(day-1),backfillGrowth=pbHeatBackfillGrowth(current,previous);
+    const approximate=!!(current?.messagesApproximate||previous?.messagesApproximate);
+    const growth=pbHeatDelta(current,previous,'messages')??(!approximate?backfillGrowth:null);
+    const roundedGrowth=growth===null?(backfillGrowth??pbHeatRoundedGrowth(current,previous)):null;
     const displayGrowth=growth??roundedGrowth;
     const collectors=pbHeatDelta(current,previous,'collectors');
     const ranks=index.ranks.get(day),slot=ranks?.get(cid)??null;
     const recorded=periods.filter(p=>day>=p.first&&day<=p.last).reduce((a,p)=>!a||p.priority>a.priority?p:a,null);
-    const confirmed=freezeZeroEvidence(data,day,slot);
+    const confirmed=freezeZeroEvidence(data,day,slot)??(backfillGrowth===0&&(slot||collectors>0)?{topSlot:!!slot,collectors}:null);
     const flat=fromFlat.get(day);
     const hasFreeze=!!confirmed||!!flat||!!recorded&&recorded.priority>=2;
     const ongoingFrom=flat?.start??null;
@@ -26793,7 +26825,7 @@ function pbHeatRow(index,overlay,cid,first,last){
     const status=confirmed?'freeze confirmed · '+reasons.join(' · '):(recorded?.priority>=2?recorded.label:null)||flat?.label||(growth===0?'0 growth':displayGrowth===null?'no data':'not flagged');
     if(displayGrowth!==null){sum+=displayGrowth;measured++;}
     if(hasFreeze){freezeDays++;longest=Math.max(longest,++run);}else run=0;
-    cells.push({day,growth,displayGrowth,rounded:roundedGrowth!==null,collectors,slot,slotSaved:!!ranks,status,hasFreeze,ongoingFrom,missing:displayGrowth===null?pbHeatMissingReason(current,previous):''});
+    cells.push({day,growth,displayGrowth,rounded:roundedGrowth!==null&&backfillGrowth!==0,backfillGrowth,collectors,slot,slotSaved:!!ranks,status,hasFreeze,ongoingFrom,missing:displayGrowth===null?pbHeatMissingReason(current,previous):''});
   }
   return {cid,cells,lastMessages,sum,freezeDays,longest,measured};
 }
@@ -26826,6 +26858,8 @@ function pbSharedFreezeView(){
     freezeAutoState.events,JSON.stringify(actionState.actions||[]),JSON.stringify(pbActivityHistory())];
   if(pbFreezeViewCache?.refs.every((ref,i)=>ref===refs[i]))return pbFreezeViewCache;
   const index=pbHeatEvidenceIndex(pbHeatWithExactOverlap(source),slots);
+  const firstAutomatic=(state.daily||[]).reduce((min,entry)=>Math.min(min,pbHeatDayNumber(entry.date)??Infinity),Infinity);
+  index.historicalThrough=Number.isFinite(firstAutomatic)?firstAutomatic-1:source.reduce((max,entry)=>entry.snapshot?.historical?Math.max(max,pbHeatDayNumber(entry.date)??-Infinity):max,-Infinity);
   const overlay=index.last===undefined?new Map():pbHeatOverlay(index.last,index);
   const first=pbHeatDayNumber(PB_FREEZE_HISTORY_START);
   const historyCache=new Map();
