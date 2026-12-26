@@ -9496,8 +9496,8 @@ function refreshGraphDateBounds(){
   }
 }
 
-function getGraphDays(){
-  let days=graphSourceDays();
+function getGraphDays(source=graphSourceDays()){
+  let days=source;
 
   const from=
     document.querySelector('#fromDate')?.value || '';
@@ -9563,32 +9563,32 @@ function shortGraphDate(date){
   return `${d.getDate()}/${d.getMonth()+1}/${String(d.getFullYear()).slice(-2)}`;
 }
 
-function dailyGrowthValueForCid(dayIndex,cid){
-  if(dayIndex<=0 || dayIndex>=state.daily.length) return null;
-
-  const current=state.daily[dayIndex]?.snapshot;
-  const previous=state.daily[dayIndex-1]?.snapshot;
+function dailyGrowthValueForCid(day,previous,cid){
+  if(!day?.snapshot || !previous?.snapshot) return null;
+  const current=day.snapshot,before=previous.snapshot;
+  const historical=!!(current.historical||before.historical);
+  const reading=bot=>analyticsReliableNumber(bot,'messages',true,true);
 
   if(cid==='__total__'){
-    const now=totalForSnapshot(current,'messages');
-    const before=totalForSnapshot(previous,'messages');
-    return {
-      growth:now-before,
-      now
-    };
+    if(!historical){
+      const now=totalForSnapshot(current,'messages');
+      return {now,growth:now-totalForSnapshot(before,'messages')};
+    }
+    const now=analyticsTotalAt(day,'messages');
+    const oldByCid=new Map(before.bots.map(bot=>[bot.cid,bot]));
+    let growth=0, matched=0;
+    for(const bot of current.bots){
+      if(!rankingsIsPublic(bot))continue;
+      const end=reading(bot),start=reading(oldByCid.get(bot.cid));
+      if(end===null||start===null)continue;
+      growth+=end-start;matched++;
+    }
+    return now!==null&&matched ? {now,growth} : null;
   }
 
-  const nowBot=snapshotBot(current,cid);
-  const beforeBot=snapshotBot(previous,cid);
-
-  if(!Number.isFinite(nowBot?.messages) || !Number.isFinite(beforeBot?.messages)){
-    return null;
-  }
-
-  return {
-    growth:nowBot.messages-beforeBot.messages,
-    now:nowBot.messages
-  };
+  const now=reading(snapshotBot(current,cid));
+  const start=reading(snapshotBot(before,cid));
+  return now===null||start===null ? null : {now,growth:now-start};
 }
 
 function renderDailyGrowth(){
@@ -9622,12 +9622,12 @@ function renderDailyGrowth(){
     : selected[0];
 
   const cid=select.value;
-  const visibleDates=new Set(getGraphDays().map(day=>day.date));
+  const source=analyticsSourceDays();
+  const byDate=new Map(source.map(day=>[day.date,day]));
 
   const dailyRows=[];
-  state.daily.forEach((day,index)=>{
-    if(!visibleDates.has(day.date)) return;
-    const value=dailyGrowthValueForCid(index,cid);
+  getGraphDays(source).forEach(day=>{
+    const value=dailyGrowthValueForCid(day,byDate.get(rankingsAddDays(day.date,-1)),cid);
     if(!value) return;
     dailyRows.push({
       date:day.date,
@@ -9643,9 +9643,9 @@ function renderDailyGrowth(){
         <tr>
           <td>${shortGraphDate(row.date)}</td>
           <td class="daily-growth-value ${row.growth>0?'positive':row.growth<0?'negative':''}">
-            ${row.growth>0?'+':''}${fmt.format(row.growth)}
+            ${row.growth>0?'+':''}${fmt.format(Math.round(row.growth))}
           </td>
-          <td>${fmt.format(row.now)}</td>
+          <td>${fmt.format(Math.round(row.now))}</td>
         </tr>
       `).join('')
     : `<tr><td colspan="3">no daily growth available</td></tr>`;
@@ -22841,8 +22841,14 @@ function pbTrackerPeriodStart(dates,to,period){
  return earlier.find(day=>day>=cutoff)||'';
 }
 function pbPortfolioDates(){return graphSourceDays().map(item=>item.date).filter(Boolean).sort();}
+function pbPortfolioStatsUsesBackfill(){
+ return dashboardCurrentView==='bots' && document.querySelector('#pbBotsView > .pb-bots-intro:not([hidden])')!==null;
+}
+function pbPortfolioEditDates(){
+ return pbPortfolioStatsUsesBackfill()?analyticsSourceDays().map(item=>item.date):pbPortfolioDates();
+}
 function pbPortfolioRange(){
- const dates=pbPortfolioDates(),last=dates.at(-1)||'';
+ const dates=pbPortfolioEditDates(),last=dates.at(-1)||'';
  const to=pbPortfolioUi.to||last;
  const priorIndex=dates.indexOf(to)-1;
  const from=pbPortfolioUi.from||dates[Math.max(0,priorIndex)]||to;
@@ -22853,7 +22859,7 @@ function pbPortfolioComparisonRange(){
   const picked=window.pbSharedHeaderBotRange();
   return {from:picked.baseline,to:picked.to,baseline:picked.baseline};
  }
- const range=pbPortfolioRange(),dates=pbPortfolioDates();
+ const range=pbPortfolioRange(),dates=pbPortfolioEditDates();
  // A multi-date range compares the two dates printed in the controls. Only a
  // same-date selection uses the previous observation to show that day's growth.
  const baseline=range.from===range.to
@@ -22861,26 +22867,27 @@ function pbPortfolioComparisonRange(){
    : range.from;
  return {...range,baseline};
 }
-function pbPortfolioRows({baseline,to,includeNew=true, launchFromZero=false}=pbPortfolioComparisonRange()){
- const source=graphSourceDays(),byDate=new Map(source.map(entry=>[entry.date,entry]));
+function pbPortfolioRows({baseline,to,includeNew=true, launchFromZero=false, historicalStats=false}=pbPortfolioComparisonRange()){
+ const source=historicalStats?analyticsSourceDays():graphSourceDays(),byDate=new Map(source.map(entry=>[entry.date,entry]));
  const start=byDate.get(baseline),end=byDate.get(to);
+ const historicalEnd=historicalStats&&end?.snapshot?.historical;
  const firstDays=launchFromZero&&includeNew?pbFirstMeasurementDates():null;
  const periodPair=includeNew?rankingsPeriodPairs(byDate):null;
  return [...state.meta.values()].map(meta=>{
   let a=trackerSafeBotAtEntry(start,meta.cid);
   const b=trackerSafeBotAtEntry(end,meta.cid);
   const firstDay=firstDays?.get(String(meta.cid));
-  const bm=analyticsReliableNumber(b,'messages',true);
+  const bm=analyticsReliableNumber(b,'messages',true,historicalStats);
   // Compare a new character from zero only when its first tracker entry falls
   // inside this range. Never use zero to hide a gap for an existing character.
-  const newBaseline=!a&&bm!==null&&start&&firstDay>baseline&&firstDay<=to;
+  const newBaseline=!historicalEnd&&!a&&bm!==null&&start&&firstDay>baseline&&firstDay<=to;
   // Retain the recorded start for existing characters and collector counts.
-  if(!a&&b&&periodPair){
+  if(!historicalEnd&&!a&&b&&periodPair){
    const pair=periodPair(baseline,to,meta.cid);
    if(pair?.partial)a=trackerSafeBotAtEntry(byDate.get(pair.from),meta.cid);
   }
-  const am=newBaseline?0:analyticsReliableNumber(a,'messages',true);
-  const ac=analyticsReliableNumber(a,'collectors'),bc=analyticsReliableNumber(b,'collectors');
+  const am=newBaseline?0:analyticsReliableNumber(a,'messages',true,historicalStats);
+  const ac=analyticsReliableNumber(a,'collectors',false,historicalStats),bc=analyticsReliableNumber(b,'collectors',false,historicalStats);
   return {cid:meta.cid,name:meta.name||meta.cid,url:meta.url,order:meta.creation_order??9999,isPublic:rankingsIsPublic({cid:meta.cid}),
    startMessages:am,messages:bm,collectors:bc,startCollectors:ac,
    growth:am!==null&&bm!==null&&bm>=am?bm-am:null,
@@ -22894,7 +22901,7 @@ function pbBotRangeInputs(){
  ])).filter(([el])=>el);
 }
 function pbPickDates(){
- const dates=pbPortfolioDates(),last=dates.at(-1)||'',prior=dates.at(-2)||last;
+ const dates=pbPortfolioEditDates(),last=dates.at(-1)||'',prior=dates.at(-2)||last;
  if(!pbPortfolioUi.to||!dates.includes(pbPortfolioUi.to))pbPortfolioUi.to=last;
  if(!pbPortfolioUi.from||!dates.includes(pbPortfolioUi.from))pbPortfolioUi.from=prior;
  for(const [el,key] of pbBotRangeInputs()){
@@ -23134,7 +23141,7 @@ function pbSharedBotGrowth(bot,growth,date,showBooster=true){
   (Number.isFinite(growth)?(growth>0?'+':'')+fmt.format(growth):'—');
 }
 function pbRenderBots(){if(!state.meta.size)return;
- pbPickDates();pbSyncBotDay();const allRows=pbPortfolioRows({...pbPortfolioComparisonRange(),launchFromZero:true}),rows=allRows.filter(r=>r.isPublic);pbPortfolioSummary(rows);pbPortfolioAchievements(rows);pbRenderSlots();
+ pbPickDates();pbSyncBotDay();const allRows=pbPortfolioRows({...pbPortfolioComparisonRange(),launchFromZero:true,historicalStats:pbPortfolioStatsUsesBackfill()}),rows=allRows.filter(r=>r.isPublic);pbPortfolioSummary(rows);pbPortfolioAchievements(rows);pbRenderSlots();
  const query=(document.getElementById('search')?.value||'').toLowerCase(),sort=document.getElementById('sort')?.value||'creation';
  const collectorMode=sort==='collectors';
  const displayedGrowth=bot=>collectorMode?bot.collectorGrowth:bot.growth;
