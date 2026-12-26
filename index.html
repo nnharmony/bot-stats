@@ -11854,11 +11854,41 @@ function analyticsEntryAtOrBefore(entries,date){
     .at(-1) || null;
 }
 
-function analyticsDayAtOrBefore(date){
-  return [...state.daily]
-    .filter(day=>day.date<=date)
-    .sort((a,b)=>a.date.localeCompare(b.date))
-    .at(-1) || null;
+// Analytics reads the same merged counters as Charts. Fill only between
+// historical observations, never before the first reading or across live gaps.
+function analyticsFillBackfillDays(source){
+  const lastHistorical=source.findLast(day=>day.snapshot?.historical)?.date || '';
+  if(!lastHistorical)return source;
+  const rows=[];
+  let previous=null;
+  for(const entry of source){
+    if(previous?.snapshot?.historical&&entry.date<=lastHistorical){
+      for(let date=rankingsAddDays(previous.date,1);date<entry.date;date=rankingsAddDays(date,1)){
+        const bots=previous.snapshot.bots.filter(bot=>!bot.stale).map(bot=>({
+          ...bot,
+          messagesCarried:Number.isFinite(bot.messages),
+          collectorsCarried:Number.isFinite(bot.collectors)
+        }));
+        rows.push({date,snapshot:{historical:true,bots}});
+      }
+    }
+    rows.push(entry);
+    previous=entry;
+  }
+  return rows;
+}
+var analyticsBackfillCache;
+function analyticsSourceDays(){
+  const source=graphSourceDays();
+  const key=graphSourceCache?.days;
+  if(key&&analyticsBackfillCache?.key===key)return analyticsBackfillCache.rows;
+  const rows=analyticsFillBackfillDays(source);
+  if(key&&key.length===source.length&&key[0]===source[0])analyticsBackfillCache={key,rows};
+  return rows;
+}
+
+function analyticsDayAtOrBefore(date,days=analyticsSourceDays()){
+  return days.findLast(day=>day.date<=date) || null;
 }
 
 function analyticsLatestDate(){
@@ -11957,31 +11987,28 @@ function analyticsRange(){
   };
 }
 
-function analyticsDayBaselineForRange(fromDate,toDate){
+function analyticsDayBaselineForRange(fromDate,toDate,days=analyticsSourceDays()){
   // When From and To are different dates, the selected From snapshot is the
   // baseline shown to the user. Only a same-date selection needs the previous
   // snapshot so that 10/11 → 10/11 can show the growth recorded on 10/11.
   if(String(fromDate||'')!==String(toDate||'')){
-    const selected=analyticsDayAtOrBefore(fromDate);
+    const selected=analyticsDayAtOrBefore(fromDate,days);
     if(selected) return selected;
   }
 
-  const before=[...state.daily]
-    .filter(day=>String(day.date||'')<String(fromDate||''))
-    .sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')))
-    .at(-1) || null;
+  const before=days.findLast(day=>day.date<fromDate);
   if(before) return before;
 
-  // At the beginning of the stored history there is no earlier observation.
-  // Use the first observation in range as the only honest available baseline.
-  return [...state.daily]
-    .filter(day=>day.date>=fromDate && day.date<=toDate)
-    .sort((a,b)=>a.date.localeCompare(b.date))[0] || null;
+  // If the selection starts at the first saved day, retain that first baseline.
+  return days.find(day=>day.date>=fromDate&&day.date<=toDate) || null;
 }
 
 function analyticsTotalAt(day,metric){
   if(!day?.snapshot) return null;
-  return totalForSnapshot(day.snapshot,metric);
+  if(!day.snapshot.historical)return totalForSnapshot(day.snapshot,metric);
+  const values=(day.snapshot.bots||[]).filter(rankingsIsPublic)
+    .map(bot=>analyticsReliableNumber(bot,metric,true,true)).filter(Number.isFinite);
+  return values.length ? values.reduce((sum,value)=>sum+value,0) : null;
 }
 
 function analyticsFirstCappedDate(cid){return cvCappedDate(cid);}
@@ -12013,11 +12040,9 @@ function analyticsCappedCurrentTotals(day){
 }
 
 function analyticsCappedGrowth(fromDate,toDate){
-  const days=[...state.daily]
-    .filter(day=>day.date>=fromDate && day.date<=toDate)
-    .sort((a,b)=>a.date.localeCompare(b.date));
-
-  const baseline=analyticsDayBaselineForRange(fromDate,toDate);
+  const source=analyticsSourceDays();
+  const days=source.filter(day=>day.date>=fromDate && day.date<=toDate);
+  const baseline=analyticsDayBaselineForRange(fromDate,toDate,source);
 
   const sequence=[];
 
@@ -12203,7 +12228,8 @@ function renderAnalyticsChart(){
   }
 
   const {from,to}=analyticsRange();
-  const history=graphSourceDays().filter(entry=>entry.snapshot?.historical);
+  const source=analyticsSourceDays();
+  const history=source.filter(entry=>entry.snapshot?.historical);
   const historicalByDate=new Map(history.map(entry=>[entry.date,entry]));
   const days=analyticsGraphDates(from,to,history);
   const selected=analyticsSelectedSeries();
@@ -12222,21 +12248,16 @@ function renderAnalyticsChart(){
   const cvEntries=analyticsCvEntriesAsc();
   const popularity=selected.includes('popularity')?analyticsLiveAnalysisData().popularity:null;
 
-  const historicalTotal=(entry,key)=>{
-    if(!entry)return null;
-    const values=(entry.snapshot?.bots||[]).filter(bot=>rankingsIsPublic(bot)&&!bot.stale&&!bot[key+'Inferred'])
-      .map(bot=>bot[key]).filter(Number.isFinite);
-    return values.length?values.reduce((sum,n)=>sum+n,0):null;
-  };
   const rows=days.map(item=>{
-    const day=analyticsDayAtOrBefore(item.date),past=historicalByDate.get(item.date);
+    const day=analyticsDayAtOrBefore(item.date,source),past=historicalByDate.get(item.date);
+    const live=day&&!day.snapshot?.historical ? day : null;
 
     return {
       date:item.date,
-      messages:day ? analyticsTotalAt(day,'messages') : null,
-      collectors:day ? analyticsTotalAt(day,'collectors') : null,
-      historicalMessages:day?null:historicalTotal(past,'messages'),
-      historicalCollectors:day?null:historicalTotal(past,'collectors'),
+      messages:analyticsTotalAt(live,'messages'),
+      collectors:analyticsTotalAt(live,'collectors'),
+      historicalMessages:analyticsTotalAt(past,'messages'),
+      historicalCollectors:analyticsTotalAt(past,'collectors'),
       subscribers:analyticsCarriedValue(subscriberDaily,item.date),
       cv:analyticsCarriedValue(cvEntries,item.date),
       popularity:popularity?popularity(item.date):null
@@ -12455,8 +12476,9 @@ function renderAnalyticsDashboard(){
   if(!panel) return;
 
   const range=analyticsRange();
-  const fromDay=analyticsDayBaselineForRange(range.from,range.to);
-  const toDay=analyticsDayAtOrBefore(range.to);
+  const days=analyticsSourceDays();
+  const fromDay=analyticsDayBaselineForRange(range.from,range.to,days);
+  const toDay=analyticsDayAtOrBefore(range.to,days);
 
   document.querySelector('#analyticsRangeLabel').textContent=range.label;
   const selectedPeriod=document.querySelector('#analyticsPeriod')?.value;
@@ -12520,7 +12542,7 @@ function renderAnalyticsDashboard(){
   const cvPercent=analyticsPercentChange(cvStats.current,(Number.isFinite(cvStats.current) && Number.isFinite(cvStats.delta)) ? cvStats.current-cvStats.delta : null);
 
   document.querySelector('#analyticsMessagesNow').textContent=
-    Number.isFinite(messageNow) ? fmt.format(messageNow) : '—';
+    Number.isFinite(messageNow) ? fmt.format(Math.round(messageNow)) : '—';
   setAnalyticsGrowth('#analyticsMessagesGrowth',messageGrowth,messagePercent);
 
   document.querySelector('#analyticsCappedNow').textContent=
@@ -19082,7 +19104,9 @@ function dashboardRenderAnalyticsStripPopularity(range,fromDay,toDay){
     rankingsLoad();
     // Analytics uses its selected comparison dates and the same message / coefficient
     // calculation as Popular. The independent Monday ranking cycle is untouched.
-    const result=rankingsHotForSpan(start,end,null,true);
+    const source=analyticsSourceDays();
+    const result=rankingsHotForSpan(start,end,{days:new Map(source.map(entry=>[entry.date,entry])),
+      bots:rankingsPublicBots(),allowBackfillCarry:true},true);
     if(!result.valid || !Number.isFinite(result.score)){
       el.title='No comparable popularity score for selected analytics period';
       return;
@@ -21845,12 +21869,12 @@ function rankingsPublication(bot){const cid=String(bot.cid),meta=rankingsBotMeta
 function rankingsReading(entry,cid){const b=snapshotBot(entry?.snapshot,cid);if(!b || b.stale || !Number.isFinite(b.messages)||b.messages<0)return null;return b.messages}
 // A character that started within the period uses its own first observed counter.
 // A gap for an older character is not a reset, and a missing reading is not zero.
-function rankingsPeriodPairs(days){
+function rankingsPeriodPairs(days,allowBackfillCarry=false){
   const byDate=days instanceof Map?days:new Map(days.map(entry=>[entry.date,entry]));
   const dates=[...byDate.keys()].sort();
   const history=new Map();
   const entryBot=(date,cid)=>snapshotBot(byDate.get(date)?.snapshot,cid);
-  const read=(date,cid)=>analyticsReliableNumber(entryBot(date,cid),"messages",true);
+  const read=(date,cid)=>analyticsReliableNumber(entryBot(date,cid),"messages",true,allowBackfillCarry);
   return (from,to,cid,published="")=>{
     if(!from||!to||from>=to||!byDate.has(from)||!byDate.has(to)||published>to)return null;
     let a=read(from,cid),b=read(to,cid),startDate=from;
@@ -21922,7 +21946,7 @@ function rankingsHotForSpan(start,end,prepared=null,includePartial=false){
   // Start/end observations suffice; missing midweek batches must NOT erase a week.
   const first=days.get(start),last=days.get(end),coef=Number(rankingsConfig.coef)||4000;
   const rows=[];let unknown=0,measured=0;
-  const periodPair=includePartial?rankingsPeriodPairs(days):null;
+  const periodPair=includePartial?rankingsPeriodPairs(days,prepared?.allowBackfillCarry===true):null;
   for(const bot of publicBots){
     const published=rankingsPublication(bot).date;
     if(published && published>end)continue;  // Future bot: not in this week's list.
@@ -22335,9 +22359,12 @@ function dashboardInit(){
 
 
 /* --- Compact 7D rolling summary and verified recorded peaks --- */
-function analyticsReliableNumber(bot,key,allowRounded=false){
+function analyticsReliableNumber(bot,key,allowRounded=false,allowBackfillCarry=false){
   const v=bot?.[key];
-  if(!bot || bot.stale || bot[`${key}Carried`] || bot[`${key}Inferred`] || (bot[`${key}Approximate`]&&!(allowRounded&&key==='messages')))return null;
+  if(!bot || bot.stale) return null;
+  const historicalCarry=allowBackfillCarry&&bot.historical===true;
+  if((bot[`${key}Carried`]||bot[`${key}Inferred`])&&!historicalCarry)return null;
+  if(bot[`${key}Approximate`]&&!(allowRounded&&key==='messages'))return null;
   return typeof v==='number' && Number.isFinite(v) && v>=0 ? v : null;
 }
 function analyticsRecordDates(date){
@@ -22370,7 +22397,7 @@ function analyticsSameDayLedgerDelta(entries,date){
   return latest.has(date)&&latest.has(prior) ? latest.get(date)-latest.get(prior) : null;
 }
 function analyticsLiveAnalysisData(){
-  const days=graphSourceDays(), byDate=new Map(days.map(d=>[d.date,d]));
+  const days=analyticsSourceDays(), byDate=new Map(days.map(d=>[d.date,d]));
   const bots=rankingsPublicBots();
   const publicCids=new Set(bots.map(b=>String(b.cid)));
   const botNames=new Map(bots.map(b=>[String(b.cid),b.name||b.cid]));
@@ -22380,7 +22407,7 @@ function analyticsLiveAnalysisData(){
   function popularity(date){
     if(popularityCache.has(date))return popularityCache.get(date);
     const start=rankingsAddDays(date,-7);
-    const result=rankingsHotForSpan(start,date,{days:byDate,bots},true);
+    const result=rankingsHotForSpan(start,date,{days:byDate,bots,allowBackfillCarry:true},true);
     const val=result.valid&&Number.isFinite(result.score)?result.score:null;
     popularityCache.set(date,val);
     return val;
@@ -22395,8 +22422,8 @@ function analyticsLiveAnalysisData(){
       for(const now of (current.snapshot?.bots||[])){
         if(!publicCids.has(String(now.cid)))continue;
         const old=past.get(String(now.cid));
-        const msgNow=analyticsReliableNumber(now,'messages',true),msgOld=analyticsReliableNumber(old,'messages',true);
-        const colNow=analyticsReliableNumber(now,'collectors'),colOld=analyticsReliableNumber(old,'collectors');
+        const msgNow=analyticsReliableNumber(now,'messages',true,true),msgOld=analyticsReliableNumber(old,'messages',true,true);
+        const colNow=analyticsReliableNumber(now,'collectors',false,true),colOld=analyticsReliableNumber(old,'collectors',false,true);
         const msgDelta=msgNow!==null&&msgOld!==null&&msgNow>=msgOld?msgNow-msgOld:null;
         const colDelta=colNow!==null&&colOld!==null?colNow-colOld:null;
         if(msgDelta!==null){mCount++;mSum+=msgDelta;}
