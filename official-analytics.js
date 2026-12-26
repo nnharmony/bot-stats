@@ -1,0 +1,259 @@
+(() => {
+'use strict';
+const fields=[['subscribers','Subscribers'],['messages','Messages'],['collectors','Collectors'],['comments','Comments'],['characters','Characters']];
+const key='pbOfficialAnalytics.v1', root=document.querySelector('#pbOfficialAnalytics');
+if(!root)return;
+const tracker=typeof analyticsSourceDays==='function';
+const h=(tag,value,attrs={})=>{const e=document.createElement(tag);if(value!=null)e.textContent=value;for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);return e;};
+const fmt=new Intl.NumberFormat('en-GB',{maximumFractionDigits:0});
+const num=/^(?:\d+(?:\.\d+)?[kmb]|\d+|\d{1,3}(?:,\d{3})+)$/i, pct=/^[+\-−]?\d+(?:\.\d+)?%$/;
+const supplied=(x)=>String(x??'').trim();
+const dateOK=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+function normalize(raw){
+  const date=supplied(raw?.date);if(!dateOK(date))throw Error('Use the Last updated date.');
+  const out={date,week:{},all:{},change:{}};
+  for(const period of ['week','all','change'])for(const [k,label] of fields){
+    if(period==='change'&&k==='characters')continue;
+    const v=supplied(raw[period]?.[k]);
+    if(v&&!(period==='change'?pct:k==='characters'?/^\d+$/:num).test(v))throw Error('Check '+label+' ('+(period==='week'?'7 days':period)+').');
+    if(v)out[period][k]=v;
+  }
+  if(!Object.keys(out.week).length&&!Object.keys(out.all).length)throw Error('Enter at least one analytics value.');
+  return out;
+}
+let rows=[], storageIssue=false;
+function reload(){try{const saved=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(saved))throw Error();rows=saved.map(normalize);storageIssue=false;}catch{storageIssue=true;}}
+reload();
+const summary=h('summary','PolyBuzz Analytics');root.append(summary);
+const inner=h('div',null,{class:'pboa-body'});root.append(inner);
+const status=h('div','',{role:'status',class:'pboa-status'});
+function message(s){status.textContent=s;}
+function save(next){
+  if(storageIssue)throw Error('Existing data could not be opened. No data was replaced.');
+  localStorage.setItem(key,JSON.stringify(next));rows=next;
+}
+function button(label,fn,attrs={}){const b=h('button',label,{type:'button',...attrs});b.addEventListener('click',fn);return b;}
+function input(type,attrs={}){return h('input',null,{type,...attrs});}
+const top=h('div',null,{class:'pboa-actions'});
+const upload=input('file',{accept:'image/*',multiple:'',hidden:''});
+const importer=input('file',{accept:'.json,application/json',hidden:''});
+top.append(button('Scan screenshots',()=>upload.click()),button('Import file',()=>importer.click()),button('Export file',exportFile),upload,importer);inner.append(top,status);
+if(tracker){const link=h('a','Open separately ↗',{href:'official-analytics.html'});inner.append(link);}
+const editor=h('details',null,{class:'pboa-editor'}), editorTitle=h('summary','Add entry'),form=h('form');
+const date=input('date',{required:''}),dateLabel=h('label','Last updated');dateLabel.append(date);form.append(dateLabel);
+const inputs={week:{},all:{},change:{}};
+for(const [period,heading] of [['week','7 Days'],['all','All']]){
+  const box=h('fieldset'), grid=h('div',null,{class:'pboa-fields'});box.append(h('legend',heading),grid);
+  for(const [k,label] of fields){const field=h('label',k==='characters'?(period==='week'?'Stats from characters':'Created characters'):label);const col=h('div',null,{class:'pboa-inputs'});
+    const el=input('text',{autocomplete:'off',spellcheck:'false',placeholder:k==='messages'?'e.g. 361.6K':'—'});inputs[period][k]=el;col.append(el);
+    if(period==='week'&&k!=='characters'){const c=input('text',{'aria-label':label+' change %',placeholder:'± %',autocomplete:'off'});inputs.change[k]=c;col.append(c);}
+    field.append(col);grid.append(field);
+  }
+  form.append(box);
+}
+const preview=h('details',null,{hidden:''}), previewImg=h('img',null,{alt:'PolyBuzz Analytics screenshot'});preview.append(h('summary','View screenshot'),previewImg);form.prepend(preview);
+let imageUrl='',editing='',pending=[],busy=false;
+const editActions=h('div',null,{class:'pboa-actions'}), storeBtn=h('button','Save entry',{type:'submit'});editActions.append(storeBtn,button('Cancel',()=>{editing='';clearDraft();editor.open=false;nextImage();}));form.append(editActions);
+editor.append(editorTitle,form);inner.append(editor);
+function clearDraft(){form.reset();preview.hidden=true;preview.open=false;if(imageUrl){URL.revokeObjectURL(imageUrl);imageUrl='';previewImg.removeAttribute('src');}editorTitle.textContent='Add entry';}
+function fill(row){date.value=row?.date||'';for(const scope of Object.keys(inputs))for(const [k,el] of Object.entries(inputs[scope]))el.value=row?.[scope]?.[k]||'';}
+function sorted(a=rows){return a.slice().sort((x,y)=>y.date.localeCompare(x.date));}
+const view=h('div',null,{class:'pboa-actions'}), select=h('select',null,{'aria-label':'Saved analytics date'}), scope=h('select',null,{'aria-label':'Analytics period'});
+scope.append(h('option','7 Days',{value:'week'}),h('option','All',{value:'all'}));view.append(select,scope,button('Edit',()=>{const r=rows.find(x=>x.date===select.value);if(!r||busy||pending.length||(!preview.hidden&&editor.open))return;clearDraft();editing=r.date;fill(r);editorTitle.textContent='Edit entry';editor.open=true;date.focus();}));
+const result=h('div'), history=h('details'), historyControls=h('div',null,{class:'pboa-actions'}), trendMetric=h('select',null,{'aria-label':'History metric'}), trend=h('div');
+for(const [k,label] of fields)trendMetric.append(h('option',label,{value:k}));trendMetric.value='messages';historyControls.append(trendMetric);history.append(h('summary','History'),historyControls,trend);
+inner.append(view,result,history);
+function table(headers,lines){const t=h('table'),head=h('thead'),titles=h('tr'),body=h('tbody');
+  for(const n of headers)titles.append(h('th',n,{scope:'col'}));
+  for(const line of lines){const row=h('tr');line.forEach((v,i)=>row.append(h(i?'td':'th',v,i?{}:{scope:'row'})));body.append(row);}
+  head.append(titles);t.append(head,body);return t;
+}
+function count(v){if(!v)return null;const m=v.match(/([kmb])$/i);return +v.replace(/[,kmb]/gi,'')*(m?{k:1e3,m:1e6,b:1e9}[m[1].toLowerCase()]:1);}
+function trackerMetrics(day,period){
+  const value={};if(!tracker)return value;
+  const source=analyticsSourceDays(), end=source.find(x=>x.date===day)?.snapshot;
+  const start=period==='week'?source.find(x=>x.date===rankingsAddDays(day,-7))?.snapshot:null;
+  const subs=analyticsSubscriberDaily();
+  const subOn=d=>{const r=subs.find(x=>x.date===d);return Number.isFinite(r?.total)?r.total:null;};
+  const b=subOn(day);
+  if(period==='all'&&b!=null)value.subscribers={n:b,approx: false};
+  for(const k of ['messages','collectors']){
+    if(!end||period==='week'&&!start)continue;
+    const before=new Map((start?.bots||[]).filter(rankingsIsPublic).map(x=>[String(x.cid),x]));
+    const all=(end.bots||[]).filter(rankingsIsPublic);
+    const list=all.flatMap(x=>{
+      const y=before.get(String(x.cid));
+      const n=analyticsReliableNumber(x,k,true,true), p=period==='week'?analyticsReliableNumber(y,k,true,true):0;
+      return n==null||p==null?[]:[{n:n-p,approx:!!(x[k+'Approximate']||y?.[k+'Approximate'])}];
+    });
+    if(list.length)value[k]={n:list.reduce((s,x)=>s+x.n,0),approx:list.some(x=>x.approx),bots:list.length,total:all.length};
+  }
+  return value;
+}
+function render(want=select.value){
+  const list=sorted(); select.replaceChildren(...list.map(r=>h('option',r.date,{value:r.date})));
+  if(list.some(x=>x.date===want))select.value=want;
+  view.hidden=history.hidden=!list.length;summary.textContent='PolyBuzz Analytics'+(list.length?' · '+list.length:'');
+  if(!list.length){result.replaceChildren(h('p','No entries yet.'));return;}
+  const r=list.find(x=>x.date===select.value)||list[0],period=scope.value, metric=trendMetric.value;
+  const observed=trackerMetrics(r.date,period);
+  const pretty=x=>(x.approx?'≈':'')+fmt.format(x.n);
+  const delta=(v,x)=>{const a=count(v);if(a==null||!x)return '—';const n=Math.round(a-x.n);return (/[kmb]$/i.test(v)||x.approx?'≈':'')+(n>0?'+':'')+fmt.format(n);};
+  const lines=fields.map(([k,label])=>{
+    const v=r[period][k],x=observed[k];const row=[label,v||'—'];
+    if(period==='week')row.push(r.change[k]||'—');
+    if(tracker)row.push(x?pretty(x):'—',delta(v,x));
+    return row;
+  });
+  const title=period==='week'?'7 Days · '+rankingsDate(r.date,-6)+' – '+r.date:'All · '+r.date;
+  const note=tracker&&period==='week'&&observed.messages?'Tracker: '+observed.messages.bots+' matched characters · difference = PolyBuzz − tracker':'';
+  result.replaceChildren(h('h3',title),table(['Metric','PolyBuzz',...(period==='week'?['Change']:[]),...(tracker?['Tracker','Difference']:[])],lines),...(note?[h('small',note)]:[]));
+  if(!history.open)return;
+  const historyLines=list.filter(x=>x[period][metric]).map(x=>{
+    const other=tracker?trackerMetrics(x.date,period)[metric]:null,v=x[period][metric];return [x.date,v,...(tracker?[other?pretty(other):'—',delta(v,other)]:[])];
+  });
+  trend.replaceChildren(table(['Date','PolyBuzz',...(tracker?['Tracker','Difference']:[])],historyLines));
+}
+function rankingsDate(d,n){const dt=new Date(d+'T12:00:00Z');dt.setUTCDate(dt.getUTCDate()+n);return dt.toISOString().slice(0,10);}
+history.addEventListener('toggle',()=>{if(history.open)render();});
+for(const x of [select,scope,trendMetric])x.addEventListener('change',()=>render());
+root.addEventListener('toggle',()=>{if(root.open){reload();render();}});
+form.addEventListener('submit',e=>{e.preventDefault();if(busy)return;
+  try{
+    reload();
+    const draft={date:date.value,week:{},all:{},change:{}};
+    for(const period of Object.keys(inputs))for(const [k,input] of Object.entries(inputs[period]))draft[period][k]=input.value;
+    const row=normalize(draft), existing=rows.find(x=>x.date===row.date);
+    if(existing&&row.date!==editing)throw Error('That date already exists. Open Edit to change the saved entry.');
+    save([...rows.filter(x=>x.date!==editing&&x.date!==row.date),row]);editing='';clearDraft();editor.open=false;render(row.date);message('Saved · '+row.date);nextImage();
+  }catch(err){message(err.message);}
+});
+function exportFile(){
+  reload();if(storageIssue){message('Stored data could not be opened.');return;}
+  const url=URL.createObjectURL(new Blob([JSON.stringify({format:'polybuzz-official-analytics',version:1,entries:sorted()},null,2)],{type:'application/json'}));const a=h('a',null,{href:url,download:'polybuzz-analytics.json'});a.click();setTimeout(()=>URL.revokeObjectURL(url),4000);
+}
+importer.addEventListener('change',async()=>{
+  const file=importer.files[0];importer.value='';if(!file)return;
+  try{const data=JSON.parse(await file.text());
+    if(data.format!=='polybuzz-official-analytics'||data.version!==1||!Array.isArray(data.entries))throw Error('Choose a PolyBuzz Analytics export.');
+    reload();const fresh=data.entries.map(normalize),map=new Map(rows.map(r=>[r.date,r]));let added=0,skipped=0;
+    for(const row of fresh){if(map.has(row.date)){skipped++;continue;}map.set(row.date,row);added++;}
+    if(added)save([...map.values()]);render();message(added+' imported · '+skipped+' existing dates kept');
+  }catch(err){message(err.message);}
+});
+function extract(tsv,dateText){
+  const words=tsv.trim().split('\n').slice(1).map(l=>l.split('\t')).filter(c=>c[0]==='5'&&c[11]?.trim()).map(c=>({x:+c[6],y:+c[7],w:+c[8],t:c[11].trim()}));
+  const later=(w,y)=>w.y>y+8;
+  const stamp=String(dateText).match(/(?:updated[^0-9]{0,20})?(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(20\d{2})/i);
+  const draft={date:stamp?stamp[3]+'-'+stamp[1].padStart(2,'0')+'-'+stamp[2].padStart(2,'0'):'',week:{},all:{},change:{}};
+  const anchors=words.filter(w=>/^subscribers$/i.test(w.t)).sort((a,b)=>a.y-b.y);
+  const values=(label,bottom,right)=>{
+    if(!label)return [];
+    return words.filter(w=>later(w,label.y)&&w.y<bottom&&(right?w.x>label.x-28:w.x>=label.x-28&&w.x<label.x+205))
+      .sort((a,b)=>a.y-b.y||a.x-b.x).map(w=>w.t.replace(/[–—]/g,'-'));
+  };
+  for(let i=0;i<Math.min(2,anchors.length);i++){
+    const anchor=anchors[i],period=i?'all':'week', lower=anchors[i+1]?.y??Infinity;
+    const within=words.filter(w=>w.y>=anchor.y-22&&w.y<lower);
+    const sub=within.find(w=>/^collectors$/i.test(w.t));
+    for(const [k,l] of fields.slice(0,4)){
+      const label=within.find(w=>w.t.toLowerCase()===l.toLowerCase());
+      const list=values(label,k==='messages'||k==='subscribers'?sub?.y??lower:lower,k==='messages'||k==='comments');
+      const v=list.find(x=>num.test(x));if(v)draft[period][k]=v;
+      const p=list.find(x=>pct.test(x));if(!i&&p)draft.change[k]=p;
+    }
+    const header=words.filter(w=>w.y<anchor.y&&w.y>anchor.y-230&&w.x>anchor.x+220);
+    const found=header.filter(w=>/^\d+$/.test(w.t)).sort((a,b)=>b.y-a.y)[0];if(found)draft[period].characters=found.t;
+  }
+  if(!dateOK(draft.date))draft.date='';
+  return draft;
+}
+let frame,channel,init,requestNo=0;
+function workerFrame(){
+  if(init)return init;
+  frame=h('iframe',null,{sandbox:'allow-scripts',hidden:'',title:'Local screenshot reader'});
+  channel=crypto.getRandomValues(new Uint32Array(4)).join('-');
+  const program=`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net; worker-src blob:; connect-src https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; img-src blob: data:"><script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"><\/script><script>
+    let worker;
+    onmessage=async e=>{
+      if(e.source!==parent||e.data?.channel!==${JSON.stringify(channel)}||!e.data.file)return;
+      const send=data=>parent.postMessage({channel:e.data.channel,id:e.data.id,...data},'*');
+      try{
+        const bmp=await createImageBitmap(e.data.file);
+        const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d',{willReadFrequently:true});
+        canvas.width=942;canvas.height=Math.round(bmp.height*942/bmp.width);
+        ctx.drawImage(bmp,0,0,canvas.width,canvas.height);bmp.close();
+        worker=worker||await Tesseract.createWorker('eng',1,{workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int',cacheMethod:'none',errorHandler:err=>send({error:String(err)})});
+        await worker.setParameters({tessedit_pageseg_mode:3});
+        const {data}=await worker.recognize(canvas,{}, {text:true,tsv:true});
+        const lower=document.createElement('canvas'),lc=lower.getContext('2d',{willReadFrequently:true});
+        lower.width=canvas.width;lower.height=Math.round(canvas.height*.31);
+        lc.drawImage(canvas,0,canvas.height-lower.height,lower.width,lower.height,0,0,lower.width,lower.height);
+        const pixels=lc.getImageData(0,0,lower.width,lower.height);
+        for(let i=0;i<pixels.data.length;i+=4){const v=pixels.data[i]>42?0:255;pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v;}
+        lc.putImageData(pixels,0,0);
+        await worker.setParameters({tessedit_pageseg_mode:11});
+        const stamp=await worker.recognize(lower);
+        send({tsv:data.tsv,dateText:stamp.data.text+' '+data.text});
+      }catch(err){send({error:String(err)});}
+    };
+    parent.postMessage({channel:${JSON.stringify(channel)},ready:true},'*');
+  <\/script>`;
+  init=new Promise((resolve,reject)=>{
+    const end=()=>{clearTimeout(timer);window.removeEventListener('message',on);};
+    const on=e=>{if(e.source===frame.contentWindow&&e.data?.channel===channel&&e.data.ready){end();resolve();}};
+    const timer=setTimeout(()=>{end();reject(Error('Reader unavailable'));},18000);window.addEventListener('message',on);
+  });
+  frame.srcdoc=program;root.append(frame);return init;
+}
+async function scan(file){
+  await workerFrame();
+  return new Promise((resolve,reject)=>{
+    const id=++requestNo;
+    const finish=()=>{clearTimeout(timer);window.removeEventListener('message',on);};
+    const on=e=>{const d=e.data;if(e.source!==frame.contentWindow||d?.channel!==channel||d?.id!==id)return;finish();
+      if(d.error)reject(Error(d.error));else resolve(extract(d.tsv,d.dateText));};
+    const timer=setTimeout(()=>{finish();reject(Error('Reader timed out'));},75000);window.addEventListener('message',on);
+    frame.contentWindow.postMessage({channel,id,file},'*');
+  });
+}
+async function nextImage(){
+  if(busy||!pending.length)return;
+  editing='';clearDraft();const file=pending.shift();busy=true;storeBtn.disabled=true;editor.open=true;editorTitle.textContent='Review screenshot';
+  imageUrl=URL.createObjectURL(file);previewImg.src=imageUrl;preview.hidden=false;
+  message('Reading screenshot…'+(pending.length?' · '+pending.length+' queued':''));
+  try{const row=await scan(file);fill(row);message('Review the date and values before saving.'+(pending.length?' · '+pending.length+' queued':''));}
+  catch(err){frame?.remove();frame=null;init=null;message('Could not read this screenshot. Open the image to enter the values.');console.warn('Analytics screenshot reader:',err.message);}
+  finally{busy=false;storeBtn.disabled=false;}
+}
+editActions.lastElementChild.addEventListener('click',e=>{if(busy)e.stopImmediatePropagation();},true);
+upload.addEventListener('change',()=>{pending.push(...Array.from(upload.files).filter(f=>f.type.startsWith('image/')&&f.size<25e6));upload.value='';if(!busy&&preview.hidden){if(editor.open&&(date.value||Array.from(form.querySelectorAll('input')).some(el=>el.value))){message('Save or cancel this entry to scan the queued screenshots.');}else nextImage();}});
+const style=h('style');
+style.textContent=`
+#pbOfficialAnalytics{color:#eaddeb;background:#251f29;border-radius:12px;padding:0 10px;margin:9px 0;min-width:0;font:inherit}
+#pbOfficialAnalytics summary{cursor:pointer;min-height:40px;padding:10px 0;font-weight:650;box-sizing:border-box}
+#pbOfficialAnalytics [hidden]{display:none!important}
+#pbOfficialAnalytics .pboa-body{padding-bottom:10px}
+#pbOfficialAnalytics .pboa-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:5px 0}
+#pbOfficialAnalytics :is(button,input,select){min-height:36px;border:1px solid #69566b;background:#302733;color:#f1e7f2;border-radius:8px;padding:4px 8px;box-sizing:border-box;font:inherit;margin:0}
+#pbOfficialAnalytics button{cursor:pointer}
+#pbOfficialAnalytics :is(a,small,.pboa-status){color:#d2bed6;font-size:12px}
+#pbOfficialAnalytics .pboa-status:empty{display:none}
+#pbOfficialAnalytics .pboa-editor{border-block:1px solid #483b4d;margin:7px 0}
+#pbOfficialAnalytics fieldset{margin:8px 0;padding:6px 0;border:0;min-inline-size:0}
+#pbOfficialAnalytics legend,#pbOfficialAnalytics h3{margin:4px 0;font-weight:650;font-size:13px}
+#pbOfficialAnalytics .pboa-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#pbOfficialAnalytics label{display:grid;gap:3px;font-size:12px;min-width:0}
+#pbOfficialAnalytics .pboa-inputs{display:flex;gap:4px}
+#pbOfficialAnalytics .pboa-inputs input{width:100%;min-width:0;font-size:16px}
+#pbOfficialAnalytics .pboa-inputs input+input{width:45%;flex-shrink:0;padding:3px}
+#pbOfficialAnalytics img{width:min(100%,360px);display:block;margin:auto}
+#pbOfficialAnalytics table{width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums}
+#pbOfficialAnalytics :is(th,td){text-align:right;padding:6px 2px;border-bottom:1px solid #443848;white-space:nowrap;font-weight:400}
+#pbOfficialAnalytics thead th{color:#d9c5dc;font-weight:650}
+#pbOfficialAnalytics tr :first-child{text-align:left}
+#pbOfficialAnalytics p{margin:8px 0;font-size:13px}
+`;document.head.append(style);
+window.addEventListener('storage',e=>{if(e.key===key){reload();render();}});
+render();
+})();
