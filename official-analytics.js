@@ -34,32 +34,83 @@ function save(next){
 }
 function button(label,fn,attrs={}){const b=h('button',label,{type:'button',...attrs});b.addEventListener('click',fn);return b;}
 function input(type,attrs={}){return h('input',null,{type,...attrs});}
-const top=h('div',null,{class:'pboa-actions'});
+const top=h('div',null,{class:'pboa-top'});
 const upload=input('file',{accept:'image/*',multiple:'',hidden:''});
 const importer=input('file',{accept:'.json,application/json',hidden:''});
-top.append(button('Scan screenshots',()=>upload.click()),button('Import file',()=>importer.click()),button('Export file',exportFile),upload,importer);inner.append(top,status);
-if(tracker){const link=h('a','Open separately ↗',{href:'official-analytics.html'});inner.append(link);}
-const editor=h('details',null,{class:'pboa-editor'}), editorTitle=h('summary','Add entry'),form=h('form');
-const date=input('date',{required:''}),dateLabel=h('label','Last updated');dateLabel.append(date);form.append(dateLabel);
+const fileMenu=h('details',null,{class:'pboa-files'});
+const fileActions=h('div',null,{class:'pboa-file-actions'});
+fileActions.append(button('Import file',()=>{fileMenu.open=false;importer.click();}),button('Export file',()=>{fileMenu.open=false;exportFile();}));
+if(tracker)fileActions.append(h('a','Open separately ↗',{href:'official-analytics.html'}));
+fileMenu.append(h('summary','Files'),fileActions);
+const scanButton=button('Scan screenshots',()=>{if(mode){openEditor();return;}upload.click();},{class:'pboa-primary'});
+const addButton=button('Add entry',()=>{if(mode){openEditor();return;}begin('add');});
+top.append(scanButton,addButton,fileMenu,upload,importer);inner.append(top,status);
+
+const editor=h('dialog',null,{class:'pboa-dialog','aria-labelledby':'pboaEditorTitle'}), form=h('form');
+const head=h('header',null,{class:'pboa-editor-head'}), editorTitle=h('h2','Add entry',{id:'pboaEditorTitle',tabindex:'-1',autofocus:''});
+const position=h('div','',{class:'pboa-position','aria-live':'polite'}), headerCopy=h('div');
+const pauseButton=button('×',()=>editor.close(),{'aria-label':'Close editor',class:'pboa-close'});
+headerCopy.append(editorTitle,position);head.append(headerCopy,pauseButton);
+const date=input('date',{required:'',id:'pboaLastUpdated'}), dateRow=h('div',null,{class:'pboa-date'});
+const preview=h('details',null,{hidden:'',class:'pboa-preview'}), previewImg=h('img',null,{alt:'PolyBuzz Analytics screenshot'});
+preview.append(h('summary','Screenshot'),previewImg);
+dateRow.append(h('label','Last updated',{for:'pboaLastUpdated'}),date);
+const scroll=h('div',null,{class:'pboa-scroll'}), scanHint=h('div','',{role:'status',class:'pboa-scan-hint'});
+const dateBlock=h('div',null,{class:'pboa-date-block'});dateBlock.append(dateRow,preview);
+scroll.append(dateBlock,scanHint);
+
 const inputs={week:{},all:{},change:{}};
-for(const [period,heading] of [['week','7 Days'],['all','All']]){
-  const box=h('fieldset'), grid=h('div',null,{class:'pboa-fields'});box.append(h('legend',heading),grid);
-  for(const [k,label] of fields){const field=h('label',k==='characters'?(period==='week'?'Stats from characters':'Created characters'):label);const col=h('div',null,{class:'pboa-inputs'});
-    const el=input('text',{autocomplete:'off',spellcheck:'false',placeholder:k==='messages'?'e.g. 361.6K':'—'});inputs[period][k]=el;col.append(el);
-    if(period==='week'&&k!=='characters'){const c=input('text',{'aria-label':label+' change %',placeholder:'± %',autocomplete:'off'});inputs.change[k]=c;col.append(c);}
-    field.append(col);grid.append(field);
+const grid=h('div',null,{class:'pboa-entry-grid'});
+const gridRow=()=>h('div',null,{class:'pboa-entry-row'});
+const gridHead=gridRow();gridHead.classList.add('pboa-entry-labels');
+for(const t of ['Metric','7 Days','Change','All'])gridHead.append(h('span',t));grid.append(gridHead);
+for(const [k,label] of fields){
+  const row=gridRow();row.append(h('span',label,{class:'pboa-metric'}));
+  for(const [scope,heading] of [['week','7 Days'],['change','Change'],['all','All']]){
+    if(scope==='change'&&k==='characters'){row.append(h('span','—',{class:'pboa-na','aria-hidden':'true'}));continue;}
+    const fieldLabel=k==='characters'?(scope==='week'?'Stats from characters':'Created characters'):label+' · '+heading;
+    const field=input('text',{autocomplete:'off',spellcheck:'false','aria-label':fieldLabel,placeholder:scope==='change'?'%':'—',...(['characters','subscribers','comments','collectors'].includes(k)&&scope!=='change'?{enterkeyhint:'next'}:{})});
+    inputs[scope][k]=field;row.append(field);
   }
-  form.append(box);
+  grid.append(row);
 }
-const preview=h('details',null,{hidden:''}), previewImg=h('img',null,{alt:'PolyBuzz Analytics screenshot'});preview.append(h('summary','View screenshot'),previewImg);form.prepend(preview);
-let imageUrl='',editing='',pending=[],busy=false;
-const editActions=h('div',null,{class:'pboa-actions'}), storeBtn=h('button','Save entry',{type:'submit'});editActions.append(storeBtn,button('Cancel',()=>{editing='';clearDraft();editor.open=false;nextImage();}));form.append(editActions);
-editor.append(editorTitle,form);inner.append(editor);
-function clearDraft(){form.reset();preview.hidden=true;preview.open=false;if(imageUrl){URL.revokeObjectURL(imageUrl);imageUrl='';previewImg.removeAttribute('src');}editorTitle.textContent='Add entry';}
+scroll.append(grid);
+let imageUrl='',editing='',pending=[],busy=false,mode='',batchTotal=0,batchIndex=0;
+const footer=h('footer',null,{class:'pboa-footer'}), storeBtn=h('button','Save entry',{type:'submit',class:'pboa-primary pboa-save'});
+const skipButton=button('Cancel',()=>finishDraft());
+footer.append(skipButton,storeBtn);form.append(head,scroll,footer);editor.append(form);root.append(editor);
+editor.addEventListener('close',()=>syncButtons());
+editor.addEventListener('cancel',e=>{e.preventDefault();editor.close();});
+function syncButtons(){scanButton.textContent=mode==='scan'?'Resume review':mode?'Resume entry':'Scan screenshots';}
+function openEditor(){
+  if(!editor.open){editor.showModal();editorTitle.focus({preventScroll:true});}
+  syncButtons();
+}
+function clearDraft(){
+  form.reset();preview.hidden=true;preview.open=false;
+  if(imageUrl){URL.revokeObjectURL(imageUrl);imageUrl='';previewImg.removeAttribute('src');}
+  scanHint.textContent='';position.textContent='';scroll.scrollTop=0;
+}
+function begin(next,row){
+  clearDraft();mode=next;editing=row?.date||'';
+  editorTitle.textContent=next==='scan'?'Review screenshot':next==='edit'?'Edit entry':'Add entry';
+  skipButton.textContent=next==='scan'?'Skip':'Cancel';
+  storeBtn.textContent=next==='scan'&&pending.length?'Save & next':'Save entry';
+  if(row)fill(row);
+  openEditor();
+}
+function finishDraft(){
+  if(busy)return;
+  if(pending.length){nextImage();return;}
+  mode='';editing='';clearDraft();editor.close();syncButtons();
+}
 function fill(row){date.value=row?.date||'';for(const scope of Object.keys(inputs))for(const [k,el] of Object.entries(inputs[scope]))el.value=row?.[scope]?.[k]||'';}
 function sorted(a=rows){return a.slice().sort((x,y)=>y.date.localeCompare(x.date));}
-const view=h('div',null,{class:'pboa-actions'}), select=h('select',null,{'aria-label':'Saved analytics date'}), scope=h('select',null,{'aria-label':'Analytics period'});
-scope.append(h('option','7 Days',{value:'week'}),h('option','All',{value:'all'}));view.append(select,scope,button('Edit',()=>{const r=rows.find(x=>x.date===select.value);if(!r||busy||pending.length||(!preview.hidden&&editor.open))return;clearDraft();editing=r.date;fill(r);editorTitle.textContent='Edit entry';editor.open=true;date.focus();}));
+const view=h('div',null,{class:'pboa-actions pboa-compare-controls'}), select=h('select',null,{'aria-label':'Saved analytics date'}), scope=h('select',null,{'aria-label':'Analytics period'});
+scope.append(h('option','7 Days',{value:'week'}),h('option','All',{value:'all'}));view.append(select,scope,button('Edit',()=>{
+  if(mode){openEditor();return;}
+  const r=rows.find(x=>x.date===select.value);if(r)begin('edit',r);
+}));
 const result=h('div'), history=h('details'), historyControls=h('div',null,{class:'pboa-actions'}), trendMetric=h('select',null,{'aria-label':'History metric'}), trend=h('div');
 for(const [k,label] of fields)trendMetric.append(h('option',label,{value:k}));trendMetric.value='messages';historyControls.append(trendMetric);history.append(h('summary','History'),historyControls,trend);
 inner.append(view,result,history);
@@ -132,8 +183,8 @@ form.addEventListener('submit',e=>{e.preventDefault();if(busy)return;
     for(const period of Object.keys(inputs))for(const [k,input] of Object.entries(inputs[period]))draft[period][k]=input.value;
     const row=normalize(draft), existing=rows.find(x=>x.date===row.date);
     if(existing&&row.date!==editing)throw Error('That date already exists. Open Edit to change the saved entry.');
-    save([...rows.filter(x=>x.date!==editing&&x.date!==row.date),row]);editing='';clearDraft();editor.open=false;render(row.date);message('Saved · '+row.date);nextImage();
-  }catch(err){message(err.message);}
+    save([...rows.filter(x=>x.date!==editing&&x.date!==row.date),row]);render(row.date);message('Saved · '+row.date);finishDraft();
+  }catch(err){scanHint.textContent=err.message;}
 });
 function exportFile(){
   reload();if(storageIssue){message('Stored data could not be opened.');return;}
@@ -226,40 +277,82 @@ async function scan(file){
 }
 async function nextImage(){
   if(busy||!pending.length)return;
-  editing='';clearDraft();const file=pending.shift();busy=true;storeBtn.disabled=true;editor.open=true;editorTitle.textContent='Review screenshot';
+  const file=pending.shift();batchIndex++;busy=true;storeBtn.disabled=true;skipButton.disabled=true;
+  begin('scan');
+  position.textContent=batchIndex+' / '+batchTotal;
   imageUrl=URL.createObjectURL(file);previewImg.src=imageUrl;preview.hidden=false;
-  message('Reading screenshot…'+(pending.length?' · '+pending.length+' queued':''));
-  try{const row=await scan(file);fill(row);message('Review the date and values before saving.'+(pending.length?' · '+pending.length+' queued':''));}
-  catch(err){frame?.remove();frame=null;init=null;message('Could not read this screenshot. Open the image to enter the values.');console.warn('Analytics screenshot reader:',err.message);}
-  finally{busy=false;storeBtn.disabled=false;}
+  scanHint.textContent='Reading screenshot…';grid.setAttribute('aria-busy','true');
+  dateRow.hidden=true;grid.hidden=true;
+  try{
+    const row=await scan(file);fill(row);reload();
+    scanHint.textContent=row.date&&rows.some(x=>x.date===row.date)?'This date is already saved.':!row.date?'Check Last updated.':'';
+  }catch(err){
+    frame?.remove();frame=null;init=null;scanHint.textContent='Could not read the screenshot. Tap Screenshot to see it.';console.warn('Analytics screenshot reader:',err.message);
+  }finally{busy=false;storeBtn.disabled=false;skipButton.disabled=false;grid.removeAttribute('aria-busy');dateRow.hidden=false;grid.hidden=false;}
 }
-editActions.lastElementChild.addEventListener('click',e=>{if(busy)e.stopImmediatePropagation();},true);
-upload.addEventListener('change',()=>{pending.push(...Array.from(upload.files).filter(f=>f.type.startsWith('image/')&&f.size<25e6));upload.value='';if(!busy&&preview.hidden){if(editor.open&&(date.value||Array.from(form.querySelectorAll('input')).some(el=>el.value))){message('Save or cancel this entry to scan the queued screenshots.');}else nextImage();}});
+upload.addEventListener('change',()=>{
+  pending=Array.from(upload.files).filter(f=>(f.type.startsWith('image/')||!f.type)&&f.size<25e6);upload.value='';
+  batchTotal=pending.length;batchIndex=0;
+  if(batchTotal)nextImage();else message('Choose a screenshot under 25 MB.');
+});
 const style=h('style');
 style.textContent=`
 #pbOfficialAnalytics{color:#eaddeb;background:#251f29;border-radius:12px;padding:0 10px;margin:9px 0;min-width:0;font:inherit}
-#pbOfficialAnalytics summary{cursor:pointer;min-height:40px;padding:10px 0;font-weight:650;box-sizing:border-box}
+#pbOfficialAnalytics summary{cursor:pointer;min-height:38px;box-sizing:border-box}
+#pbOfficialAnalytics>summary{padding:10px 0;font-weight:650}
 #pbOfficialAnalytics [hidden]{display:none!important}
 #pbOfficialAnalytics .pboa-body{padding-bottom:10px}
 #pbOfficialAnalytics .pboa-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:5px 0}
-#pbOfficialAnalytics :is(button,input,select){min-height:36px;border:1px solid #69566b;background:#302733;color:#f1e7f2;border-radius:8px;padding:4px 8px;box-sizing:border-box;font:inherit;margin:0}
+#pbOfficialAnalytics .pboa-top{display:grid;grid-template-columns:1.55fr 1fr .65fr;gap:6px;margin:4px 0 12px}
+#pbOfficialAnalytics :is(button,input,select,.pboa-files>summary){min-height:40px;border:1px solid #69566b;background:#302733;color:#f1e7f2;border-radius:9px;padding:4px 8px;box-sizing:border-box;font:inherit;margin:0}
 #pbOfficialAnalytics button{cursor:pointer}
-#pbOfficialAnalytics :is(a,small,.pboa-status){color:#d2bed6;font-size:12px}
+#pbOfficialAnalytics button.pboa-primary{background:#d9bddb;border-color:#d9bddb;color:#271c2a;font-weight:700}
+#pbOfficialAnalytics .pboa-file-actions a{color:#d2bed6;font-size:13px}
+#pbOfficialAnalytics :is(small,.pboa-status){color:#cab8ce;font-size:12px}
 #pbOfficialAnalytics .pboa-status:empty{display:none}
-#pbOfficialAnalytics .pboa-editor{border-block:1px solid #483b4d;margin:7px 0}
-#pbOfficialAnalytics fieldset{margin:8px 0;padding:6px 0;border:0;min-inline-size:0}
-#pbOfficialAnalytics legend,#pbOfficialAnalytics h3{margin:4px 0;font-weight:650;font-size:13px}
-#pbOfficialAnalytics .pboa-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-#pbOfficialAnalytics label{display:grid;gap:3px;font-size:12px;min-width:0}
-#pbOfficialAnalytics .pboa-inputs{display:flex;gap:4px}
-#pbOfficialAnalytics .pboa-inputs input{width:100%;min-width:0;font-size:16px}
-#pbOfficialAnalytics .pboa-inputs input+input{width:45%;flex-shrink:0;padding:3px}
-#pbOfficialAnalytics img{width:min(100%,360px);display:block;margin:auto}
+#pbOfficialAnalytics .pboa-files{position:relative;min-width:0}
+#pbOfficialAnalytics .pboa-files>summary{display:grid;place-items:center;list-style:none}
+#pbOfficialAnalytics .pboa-files>summary::-webkit-details-marker{display:none}
+#pbOfficialAnalytics .pboa-file-actions{position:absolute;z-index:2;right:0;min-width:145px;background:#302733;padding:6px;border:1px solid #69566b;border-radius:10px;display:grid;gap:5px;margin-top:3px}
+#pbOfficialAnalytics .pboa-file-actions a{padding:7px}
+#pbOfficialAnalytics .pboa-compare-controls{display:grid;grid-template-columns:1.2fr 1fr auto;gap:6px}
+#pbOfficialAnalytics .pboa-compare-controls>select{min-width:0;width:100%}
+#pbOfficialAnalytics h3{margin:8px 0;font-weight:650;font-size:13px}
+
+#pbOfficialAnalytics .pboa-dialog{box-sizing:border-box;width:min(460px,calc(100% - 16px));max-width:none;max-height:calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));padding:0;margin:auto;overflow:hidden;border:1px solid #6b5670;border-radius:18px;background:#241e28;color:#fbf2fc;color-scheme:dark;font:inherit}
+#pbOfficialAnalytics .pboa-dialog::backdrop{background:#100c14bd}
+#pbOfficialAnalytics .pboa-dialog[open] form{max-height:inherit;display:grid;grid-template-rows:auto minmax(0,1fr) auto;margin:0}
+#pbOfficialAnalytics .pboa-editor-head,#pbOfficialAnalytics .pboa-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:#27202c}
+#pbOfficialAnalytics .pboa-editor-head{border-bottom:1px solid #443549}
+#pbOfficialAnalytics .pboa-editor-head h2{margin:0;color:#fbf2fc;font-size:17px;font-weight:680;outline:none}
+#pbOfficialAnalytics .pboa-position{margin:3px 0 0;color:#d9c4dc;font-size:12px;font-variant-numeric:tabular-nums}
+#pbOfficialAnalytics .pboa-position:empty{display:none}
+#pbOfficialAnalytics .pboa-dialog .pboa-close{font-size:23px;border:0;background:#352a3a;width:40px;height:40px;padding:0;flex:none}
+#pbOfficialAnalytics .pboa-scroll{overflow:auto;overscroll-behavior:contain;padding:8px 12px 12px}
+#pbOfficialAnalytics .pboa-date-block{margin-bottom:8px}
+#pbOfficialAnalytics .pboa-date{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:center;gap:6px;min-height:46px;color:#eedbef;font-size:14px}
+#pbOfficialAnalytics .pboa-date input{width:100%;min-width:0;font-size:16px}
+#pbOfficialAnalytics .pboa-preview>summary{color:#dac0e0;min-height:30px;font-size:13px;padding:6px 0}
+#pbOfficialAnalytics img{width:min(100%,360px);display:block;margin:auto;border-radius:9px}
+#pbOfficialAnalytics .pboa-scan-hint:not(:empty){margin:6px 0 10px;color:#f0d7ef;font-size:13px}
+#pbOfficialAnalytics .pboa-entry-grid{display:grid;gap:4px}
+#pbOfficialAnalytics .pboa-entry-row{display:grid;grid-template-columns:minmax(83px,1.27fr) repeat(3,minmax(0,1fr));align-items:center;gap:5px}
+#pbOfficialAnalytics .pboa-entry-labels{color:#d9c6dc;font-size:11px;font-weight:650;margin-bottom:2px}
+#pbOfficialAnalytics .pboa-entry-labels span:not(:first-child),#pbOfficialAnalytics .pboa-na{text-align:center}
+#pbOfficialAnalytics .pboa-metric{font-size:13px;color:#f4e3f6}
+#pbOfficialAnalytics .pboa-entry-row input{width:100%;min-width:0;min-height:44px;padding:4px 3px;text-align:center;border-color:#5a4860;background:#32283a;color:#fff4ff;font-size:16px;font-variant-numeric:tabular-nums}
+#pbOfficialAnalytics .pboa-entry-row input::placeholder{color:#c1a8ca}
+#pbOfficialAnalytics .pboa-entry-row input:focus{outline:2px solid #ddc0e0;outline-offset:-2px}
+#pbOfficialAnalytics .pboa-footer{border-top:1px solid #443549}
+#pbOfficialAnalytics .pboa-footer button{min-height:44px}
+#pbOfficialAnalytics .pboa-save{flex:1}
+#pbOfficialAnalytics button:disabled{opacity:.55}
 #pbOfficialAnalytics table{width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums}
 #pbOfficialAnalytics :is(th,td){text-align:right;padding:6px 2px;border-bottom:1px solid #443848;white-space:nowrap;font-weight:400}
 #pbOfficialAnalytics thead th{color:#d9c5dc;font-weight:650}
 #pbOfficialAnalytics tr :first-child{text-align:left}
 #pbOfficialAnalytics p{margin:8px 0;font-size:13px}
+@media(max-width:350px){#pbOfficialAnalytics .pboa-top :is(button,summary){font-size:12px;padding-inline:4px}#pbOfficialAnalytics .pboa-scroll{padding-inline:9px}}
 `;document.head.append(style);
 window.addEventListener('storage',e=>{if(e.key===key){reload();render();}});
 render();
