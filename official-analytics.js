@@ -71,12 +71,16 @@ function table(headers,lines){const t=h('table'),head=h('thead'),titles=h('tr'),
 function count(v){if(!v)return null;const m=v.match(/([kmb])$/i);return +v.replace(/[,kmb]/gi,'')*(m?{k:1e3,m:1e6,b:1e9}[m[1].toLowerCase()]:1);}
 function trackerMetrics(day,period){
   const value={};if(!tracker)return value;
-  const source=analyticsSourceDays(), end=source.find(x=>x.date===day)?.snapshot;
-  const start=period==='week'?source.find(x=>x.date===rankingsAddDays(day,-7))?.snapshot:null;
+  // PolyBuzz labels the activity day; tracker snapshots label the following update.
+  const endDate=rankingsAddDays(day,1), startDate=rankingsAddDays(endDate,-7);
+  const source=analyticsSourceDays(), end=source.find(x=>x.date===endDate)?.snapshot;
+  const start=period==='week'?source.find(x=>x.date===startDate)?.snapshot:null;
   const subs=analyticsSubscriberDaily();
-  const subOn=d=>{const r=subs.find(x=>x.date===d);return Number.isFinite(r?.total)?r.total:null;};
-  const b=subOn(day);
-  if(period==='all'&&b!=null)value.subscribers={n:b,approx: false};
+  const subEnd=analyticsCarriedValue(subs,endDate);
+  const subStart=period==='week'?analyticsCarriedValue(subs,startDate):null;
+  if(subEnd!=null&&(period==='all'||subStart!=null)){
+    value.subscribers={n:period==='week'?subEnd-subStart:subEnd,approx:false};
+  }
   for(const k of ['messages','collectors']){
     if(!end||period==='week'&&!start)continue;
     const before=new Map((start?.bots||[]).filter(rankingsIsPublic).map(x=>[String(x.cid),x]));
@@ -106,7 +110,10 @@ function render(want=select.value){
     return row;
   });
   const title=period==='week'?'7 Days · '+rankingsDate(r.date,-6)+' – '+r.date:'All · '+r.date;
-  const note=tracker&&period==='week'&&observed.messages?'Tracker: '+observed.messages.bots+' matched characters · difference = PolyBuzz − tracker':'';
+  const note=tracker?[
+    'Tracker update: '+rankingsDate(r.date,1)+(period==='week'?' (baseline: '+rankingsDate(r.date,-6)+')':''),
+    ...(period==='week'&&observed.messages?[observed.messages.bots+' matched characters']:[])
+  ].join(' · '):'';
   result.replaceChildren(h('h3',title),table(['Metric','PolyBuzz',...(period==='week'?['Change']:[]),...(tracker?['Tracker','Difference']:[])],lines),...(note?[h('small',note)]:[]));
   if(!history.open)return;
   const historyLines=list.filter(x=>x[period][metric]).map(x=>{
