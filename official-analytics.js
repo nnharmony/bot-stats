@@ -86,18 +86,18 @@ scroll.addEventListener('touchend',e=>{
   if(Math.abs(dx)>=56&&Math.abs(dx)>Math.abs(dy)*1.6)setScreenshot(dx<0);
 },{passive:true});
 
-const inputs={week:{},all:{},change:{},allChange:{}};
+const inputs={week:{},all:{},change:{}};
 const grid=h('div',null,{class:'pboa-entry-grid'});
 function valueInput(scope,k,label,klass,placeholder='—'){
   const field=input('text',{autocomplete:'off',spellcheck:'false','aria-label':label,placeholder,class:klass});
   if(k==='characters')field.inputMode='numeric';
-  if(scope==='change'||scope==='allChange'){
+  if(scope==='change'){
     const tone=()=>{field.dataset.tone=/^[-−]/.test(field.value)?'down':/^\+/.test(field.value)?'up':'';};
     field.addEventListener('input',tone);field.addEventListener('change',tone);
   }
   inputs[scope][k]=field;return field;
 }
-for(const [scope,title,meta,ps] of [['week','7 Days','Stats from','change'],['all','All','Created','allChange']]){
+for(const [scope,title,meta] of [['week','7 Days','Stats from'],['all','All','Created']]){
   const panel=h('section',null,{class:'pboa-stat-card','aria-label':title});
   const header=h('div',null,{class:'pboa-stat-head'}), count=h('span',null,{class:'pboa-count'});
   const label=scope==='week'?'Stats from characters':'Created characters';
@@ -106,7 +106,8 @@ for(const [scope,title,meta,ps] of [['week','7 Days','Stats from','change'],['al
   const metrics=h('div',null,{class:'pboa-metrics'});
   for(const [k,label] of fields.slice(0,4)){
     const card=h('div',null,{class:'pboa-metric-card'});
-    card.append(h('span',label),valueInput(scope,k,label+' · '+title,'pboa-value'),valueInput(ps,k,label+' change · '+title,'pboa-percent','—%'));
+    card.append(h('span',label),valueInput(scope,k,label+' · '+title,'pboa-value'));
+    if(scope==='week')card.append(valueInput('change',k,label+' change · '+title,'pboa-percent','—%'));
     metrics.append(card);
   }
   panel.append(metrics);grid.append(panel);
@@ -218,7 +219,7 @@ root.addEventListener('toggle',()=>{if(root.open){reload();render();}});
 form.addEventListener('submit',e=>{e.preventDefault();if(busy)return;
   try{
     reload();
-    const draft={date:date.value,week:{},all:{},change:{},allChange:{}};
+    const draft={date:date.value,week:{},all:{},change:{},allChange:rows.find(x=>x.date===editing)?.allChange};
     for(const period of Object.keys(inputs))for(const [k,input] of Object.entries(inputs[period]))draft[period][k]=input.value;
     const row=normalize(draft), existing=rows.find(x=>x.date===row.date);
     if(existing&&row.date!==editing)throw Error('That date already exists. Open Edit to change the saved entry.');
