@@ -38,14 +38,16 @@ function input(type,attrs={}){return h('input',null,{type,...attrs});}
 const top=h('div',null,{class:'pboa-top'});
 const upload=input('file',{accept:'image/*',multiple:'',hidden:''});
 const importer=input('file',{accept:'.json,application/json',hidden:''});
+const correctionFile=input('file',{accept:'.json,application/json',hidden:''});
 const fileMenu=h('details',null,{class:'pboa-files'});
 const fileActions=h('div',null,{class:'pboa-file-actions'});
-fileActions.append(button('Import file',()=>{fileMenu.open=false;importer.click();}),button('Export file',()=>{fileMenu.open=false;exportFile();}));
+fileActions.append(button('Import file',()=>{fileMenu.open=false;importer.click();}),button('Import corrections',()=>{fileMenu.open=false;correctionFile.click();}),button('Export file',()=>{fileMenu.open=false;exportFile();}));
 if(tracker)fileActions.append(h('a','Open separately ↗',{href:'official-analytics.html'}));
 fileMenu.append(h('summary','Files'),fileActions);
 const scanButton=button('Scan screenshots',()=>{if(mode){openEditor();return;}upload.click();},{class:'pboa-primary'});
 const addButton=button('Add entry',()=>{if(mode){openEditor();return;}begin('add');});
-top.append(scanButton,addButton,fileMenu,upload,importer);inner.append(top,status);
+const correctionPreview=h('div',null,{class:'pboa-corrections',hidden:''});
+top.append(scanButton,addButton,fileMenu,upload,importer,correctionFile);inner.append(top,status,correctionPreview);
 
 const editor=h('dialog',null,{class:'pboa-dialog','aria-labelledby':'pboaEditorTitle'}), form=h('form');
 const head=h('header',null,{class:'pboa-editor-head'}), editorTitle=h('h2','Add entry',{id:'pboaEditorTitle',tabindex:'-1',autofocus:''});
@@ -239,6 +241,59 @@ importer.addEventListener('change',async()=>{
     if(added)save([...map.values()]);render();message(added+' imported · '+skipped+' existing dates kept');
   }catch(err){message(err.message);}
 });
+function planCorrections(current,fresh){
+  const next=new Map(current.map(row=>[row.date,row])),seen=new Set(),changed=[],dates=new Set(),added=[];
+  const labels={week:'7 Days',all:'All',change:'7 Days %',allChange:'All %'};
+  for(const row of fresh){
+    if(seen.has(row.date))throw Error('More than one entry for '+row.date+'. No changes applied.');
+    seen.add(row.date);
+    const previous=next.get(row.date);
+    if(!previous){next.set(row.date,row);added.push(row.date);continue;}
+    const updated={...previous};
+    for(const period of Object.keys(labels)){
+      for(const [k,label] of fields){
+        const after=row[period]?.[k],before=previous[period]?.[k];
+        if(!after||after===before)continue;
+        if(updated[period]===previous[period])updated[period]={...previous[period]};
+        updated[period][k]=after;
+        changed.push([row.date,labels[period]+' · '+label,before||'—',after]);
+        dates.add(row.date);
+      }
+    }
+    if(dates.has(row.date))next.set(row.date,updated);
+  }
+  return {next:[...next.values()],changed,dates,added};
+}
+function closeCorrections(){correctionPreview.hidden=true;correctionPreview.replaceChildren();}
+correctionFile.addEventListener('change',async()=>{
+  const file=correctionFile.files[0];correctionFile.value='';if(!file)return;
+  closeCorrections();message('');
+  try{
+    const data=JSON.parse(await file.text());
+    if(data.format!=='polybuzz-official-analytics'||data.version!==1||!Array.isArray(data.entries))throw Error('Choose a PolyBuzz Analytics export.');
+    const fresh=data.entries.map(normalize);
+    reload();if(storageIssue)throw Error('Existing data could not be opened.');
+    const snapshot=JSON.stringify(rows),{next,changed,dates,added}=planCorrections(rows,fresh);
+    if(!changed.length&&!added.length){message('No changes needed.');return;}
+    const heading=changed.length+' field changes across '+dates.size+' dates'+(added.length?' · '+added.length+' new dates':'');
+    const actions=h('div',null,{class:'pboa-correction-actions'});
+    actions.append(button('Cancel',closeCorrections),button('Apply corrections',()=>{
+      try{
+        reload();
+        if(storageIssue||JSON.stringify(rows)!==snapshot){closeCorrections();throw Error('Entries changed. Select the correction file again.');}
+        save(next);closeCorrections();render();message(changed.length+' fields updated'+(added.length?' · '+added.length+' dates added':''));
+      }catch(err){message(err.message);}
+    },{class:'pboa-primary'}));
+    const details=h('details',null,{class:'pboa-correction-list'});
+    details.append(h('summary','See changes'));
+    const lines=h('ul');
+    for(const [day,field,before,after] of changed)lines.append(h('li',day+' · '+field+': '+before+' → '+after));
+    for(const day of added)lines.append(h('li',day+' · New date'));
+    details.append(lines);
+    correctionPreview.append(h('strong',heading),details,actions);
+    correctionPreview.hidden=false;
+  }catch(err){message(err.message);}
+});
 function extract(tsv,dateText){
   const words=tsv.trim().split('\n').slice(1).map(l=>l.split('\t')).filter(c=>c[0]==='5'&&c[11]?.trim()).map(c=>({x:+c[6],y:+c[7],w:+c[8],t:c[11].trim()}));
   const later=(w,y)=>w.y>y+8;
@@ -350,6 +405,10 @@ style.textContent=`
 #pbOfficialAnalytics .pboa-file-actions a{color:#d2bed6;font-size:13px}
 #pbOfficialAnalytics :is(small,.pboa-status){color:#cab8ce;font-size:12px}
 #pbOfficialAnalytics .pboa-status:empty{display:none}
+#pbOfficialAnalytics .pboa-corrections{display:grid;gap:8px;margin:6px 0 10px;padding:10px;border-radius:10px;background:#302733;font-size:13px}
+#pbOfficialAnalytics .pboa-correction-actions{display:flex;gap:6px;flex-wrap:wrap}
+#pbOfficialAnalytics .pboa-correction-list ul{max-height:160px;overflow:auto;margin:5px 0;padding-left:22px}
+#pbOfficialAnalytics .pboa-correction-list li{padding-block:3px}
 #pbOfficialAnalytics .pboa-files{position:relative;min-width:0}
 #pbOfficialAnalytics .pboa-files>summary{display:grid;place-items:center;list-style:none}
 #pbOfficialAnalytics .pboa-files>summary::-webkit-details-marker{display:none}
