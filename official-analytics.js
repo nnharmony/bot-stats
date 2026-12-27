@@ -12,11 +12,12 @@ const dateOK=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&n
 function normalize(raw){
   const date=supplied(raw?.date);if(!dateOK(date))throw Error('Use the Last updated date.');
   const out={date,week:{},all:{},change:{}};
-  for(const period of ['week','all','change'])for(const [k,label] of fields){
-    if(period==='change'&&k==='characters')continue;
+  for(const period of ['week','all','change','allChange'])for(const [k,label] of fields){
+    const percent=period==='change'||period==='allChange';
+    if(percent&&k==='characters')continue;
     const v=supplied(raw[period]?.[k]);
-    if(v&&!(period==='change'?pct:k==='characters'?/^\d+$/:num).test(v))throw Error('Check '+label+' ('+(period==='week'?'7 days':period)+').');
-    if(v)out[period][k]=v;
+    if(v&&!(percent?pct:k==='characters'?/^\d+$/:num).test(v))throw Error('Check '+label+' ('+(period==='week'?'7 days':period)+').');
+    if(v)(out[period]??={})[k]=v;
   }
   if(!Object.keys(out.week).length&&!Object.keys(out.all).length)throw Error('Enter at least one analytics value.');
   return out;
@@ -59,20 +60,30 @@ const scroll=h('div',null,{class:'pboa-scroll'}), scanHint=h('div','',{role:'sta
 const dateBlock=h('div',null,{class:'pboa-date-block'});dateBlock.append(dateRow,preview);
 scroll.append(dateBlock,scanHint);
 
-const inputs={week:{},all:{},change:{}};
+const inputs={week:{},all:{},change:{},allChange:{}};
 const grid=h('div',null,{class:'pboa-entry-grid'});
-const gridRow=()=>h('div',null,{class:'pboa-entry-row'});
-const gridHead=gridRow();gridHead.classList.add('pboa-entry-labels');
-for(const t of ['Metric','7 Days','Change','All'])gridHead.append(h('span',t));grid.append(gridHead);
-for(const [k,label] of fields){
-  const row=gridRow();row.append(h('span',label,{class:'pboa-metric'}));
-  for(const [scope,heading] of [['week','7 Days'],['change','Change'],['all','All']]){
-    if(scope==='change'&&k==='characters'){row.append(h('span','—',{class:'pboa-na','aria-hidden':'true'}));continue;}
-    const fieldLabel=k==='characters'?(scope==='week'?'Stats from characters':'Created characters'):label+' · '+heading;
-    const field=input('text',{autocomplete:'off',spellcheck:'false','aria-label':fieldLabel,placeholder:scope==='change'?'%':'—',...(['characters','subscribers','comments','collectors'].includes(k)&&scope!=='change'?{enterkeyhint:'next'}:{})});
-    inputs[scope][k]=field;row.append(field);
+function valueInput(scope,k,label,klass,placeholder='—'){
+  const field=input('text',{autocomplete:'off',spellcheck:'false','aria-label':label,placeholder,class:klass});
+  if(k==='characters')field.inputMode='numeric';
+  if(scope==='change'||scope==='allChange'){
+    const tone=()=>{field.dataset.tone=/^[-−]/.test(field.value)?'down':/^\+/.test(field.value)?'up':'';};
+    field.addEventListener('input',tone);field.addEventListener('change',tone);
   }
-  grid.append(row);
+  inputs[scope][k]=field;return field;
+}
+for(const [scope,title,meta,ps] of [['week','7 Days','Stats from','change'],['all','All','Created','allChange']]){
+  const panel=h('section',null,{class:'pboa-stat-card','aria-label':title});
+  const header=h('div',null,{class:'pboa-stat-head'}), count=h('span',null,{class:'pboa-count'});
+  const label=scope==='week'?'Stats from characters':'Created characters';
+  count.append(h('span',meta),valueInput(scope,'characters',label,'pboa-count-value'),h('span','characters'));
+  header.append(h('h3',title),count);panel.append(header);
+  const metrics=h('div',null,{class:'pboa-metrics'});
+  for(const [k,label] of fields.slice(0,4)){
+    const card=h('div',null,{class:'pboa-metric-card'});
+    card.append(h('span',label),valueInput(scope,k,label+' · '+title,'pboa-value'),valueInput(ps,k,label+' change · '+title,'pboa-percent','—%'));
+    metrics.append(card);
+  }
+  panel.append(metrics);grid.append(panel);
 }
 scroll.append(grid);
 let imageUrl='',editing='',pending=[],busy=false,mode='',batchTotal=0,batchIndex=0;
@@ -87,7 +98,7 @@ function openEditor(){
   syncButtons();
 }
 function clearDraft(){
-  form.reset();preview.hidden=true;preview.open=false;
+  form.reset();form.querySelectorAll('.pboa-percent').forEach(el=>{el.dataset.tone='';});preview.hidden=true;preview.open=false;
   if(imageUrl){URL.revokeObjectURL(imageUrl);imageUrl='';previewImg.removeAttribute('src');}
   scanHint.textContent='';position.textContent='';scroll.scrollTop=0;
 }
@@ -104,7 +115,7 @@ function finishDraft(){
   if(pending.length){nextImage();return;}
   mode='';editing='';clearDraft();editor.close();syncButtons();
 }
-function fill(row){date.value=row?.date||'';for(const scope of Object.keys(inputs))for(const [k,el] of Object.entries(inputs[scope]))el.value=row?.[scope]?.[k]||'';}
+function fill(row){date.value=row?.date||'';for(const scope of Object.keys(inputs))for(const [k,el] of Object.entries(inputs[scope])){el.value=row?.[scope]?.[k]||'';if(el.classList.contains('pboa-percent'))el.dispatchEvent(new Event('change'));}}
 function sorted(a=rows){return a.slice().sort((x,y)=>y.date.localeCompare(x.date));}
 const view=h('div',null,{class:'pboa-actions pboa-compare-controls'}), select=h('select',null,{'aria-label':'Saved analytics date'}), scope=h('select',null,{'aria-label':'Analytics period'});
 scope.append(h('option','7 Days',{value:'week'}),h('option','All',{value:'all'}));view.append(select,scope,button('Edit',()=>{
@@ -154,9 +165,11 @@ function render(want=select.value){
   const observed=trackerMetrics(r.date,period);
   const pretty=x=>(x.approx?'≈':'')+fmt.format(x.n);
   const delta=(v,x)=>{const a=count(v);if(a==null||!x)return '—';const n=Math.round(a-x.n);return (/[kmb]$/i.test(v)||x.approx?'≈':'')+(n>0?'+':'')+fmt.format(n);};
+  const percent=period==='week'?r.change:r.allChange;
+  const showChange=period==='week'||Boolean(percent&&Object.keys(percent).length);
   const lines=fields.map(([k,label])=>{
     const v=r[period][k],x=observed[k];const row=[label,v||'—'];
-    if(period==='week')row.push(r.change[k]||'—');
+    if(showChange)row.push(percent?.[k]||'—');
     if(tracker)row.push(x?pretty(x):'—',delta(v,x));
     return row;
   });
@@ -165,7 +178,7 @@ function render(want=select.value){
     'Tracker update: '+rankingsDate(r.date,1)+(period==='week'?' (baseline: '+rankingsDate(r.date,-6)+')':''),
     ...(period==='week'&&observed.messages?[observed.messages.bots+' matched characters']:[])
   ].join(' · '):'';
-  result.replaceChildren(h('h3',title),table(['Metric','PolyBuzz',...(period==='week'?['Change']:[]),...(tracker?['Tracker','Difference']:[])],lines),...(note?[h('small',note)]:[]));
+  result.replaceChildren(h('h3',title),table(['Metric','PolyBuzz',...(showChange?['Change']:[]),...(tracker?['Tracker','Difference']:[])],lines),...(note?[h('small',note)]:[]));
   if(!history.open)return;
   const historyLines=list.filter(x=>x[period][metric]).map(x=>{
     const other=tracker?trackerMetrics(x.date,period)[metric]:null,v=x[period][metric];return [x.date,v,...(tracker?[other?pretty(other):'—',delta(v,other)]:[])];
@@ -179,7 +192,7 @@ root.addEventListener('toggle',()=>{if(root.open){reload();render();}});
 form.addEventListener('submit',e=>{e.preventDefault();if(busy)return;
   try{
     reload();
-    const draft={date:date.value,week:{},all:{},change:{}};
+    const draft={date:date.value,week:{},all:{},change:{},allChange:{}};
     for(const period of Object.keys(inputs))for(const [k,input] of Object.entries(inputs[period]))draft[period][k]=input.value;
     const row=normalize(draft), existing=rows.find(x=>x.date===row.date);
     if(existing&&row.date!==editing)throw Error('That date already exists. Open Edit to change the saved entry.');
@@ -335,14 +348,25 @@ style.textContent=`
 #pbOfficialAnalytics .pboa-preview>summary{color:#dac0e0;min-height:30px;font-size:13px;padding:6px 0}
 #pbOfficialAnalytics img{width:min(100%,360px);display:block;margin:auto;border-radius:9px}
 #pbOfficialAnalytics .pboa-scan-hint:not(:empty){margin:6px 0 10px;color:#f0d7ef;font-size:13px}
-#pbOfficialAnalytics .pboa-entry-grid{display:grid;gap:4px}
-#pbOfficialAnalytics .pboa-entry-row{display:grid;grid-template-columns:minmax(83px,1.27fr) repeat(3,minmax(0,1fr));align-items:center;gap:5px}
-#pbOfficialAnalytics .pboa-entry-labels{color:#d9c6dc;font-size:11px;font-weight:650;margin-bottom:2px}
-#pbOfficialAnalytics .pboa-entry-labels span:not(:first-child),#pbOfficialAnalytics .pboa-na{text-align:center}
-#pbOfficialAnalytics .pboa-metric{font-size:13px;color:#f4e3f6}
-#pbOfficialAnalytics .pboa-entry-row input{width:100%;min-width:0;min-height:44px;padding:4px 3px;text-align:center;border-color:#5a4860;background:#32283a;color:#fff4ff;font-size:16px;font-variant-numeric:tabular-nums}
-#pbOfficialAnalytics .pboa-entry-row input::placeholder{color:#c1a8ca}
-#pbOfficialAnalytics .pboa-entry-row input:focus{outline:2px solid #ddc0e0;outline-offset:-2px}
+#pbOfficialAnalytics .pboa-entry-grid{display:grid;gap:8px}
+#pbOfficialAnalytics .pboa-stat-card{margin:0;padding:0 10px 3px;border-radius:12px;background:#302637;min-width:0}
+#pbOfficialAnalytics .pboa-stat-head{display:flex;justify-content:space-between;align-items:center;gap:4px;padding-block:4px;border-bottom:1px solid #534158}
+#pbOfficialAnalytics .pboa-stat-head h3{margin:0;color:#fff4ff;font-size:16px;flex-shrink:0}
+#pbOfficialAnalytics .pboa-count{display:flex;align-items:center;justify-content:flex-end;gap:4px;color:#dac6dd;font-size:11px;white-space:nowrap;min-width:0}
+#pbOfficialAnalytics .pboa-stat-card input{margin:0;border:1px solid transparent;border-radius:6px;min-width:0;min-height:0;color:#fff1ff;background:#382b40;text-align:left;padding:2px 6px;font-size:16px;font-variant-numeric:tabular-nums}
+#pbOfficialAnalytics .pboa-stat-card input:focus{outline:2px solid #ddc0e0;outline-offset:-2px}
+#pbOfficialAnalytics .pboa-stat-card input::placeholder{color:#c7afce;opacity:1}
+#pbOfficialAnalytics .pboa-stat-card .pboa-count-value{width:3ch;box-sizing:content-box;text-align:center;padding:1px 3px;min-height:30px;color:#ead0ef}
+#pbOfficialAnalytics .pboa-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#pbOfficialAnalytics .pboa-metric-card{display:grid;justify-items:start;gap:1px;padding:6px 6px 5px 0;min-width:0}
+#pbOfficialAnalytics .pboa-metric-card:nth-child(even){padding-left:9px;border-left:1px solid #4a3b50}
+#pbOfficialAnalytics .pboa-metric-card:nth-child(n+3){border-top:1px solid #4a3b50}
+#pbOfficialAnalytics .pboa-metric-card>span{font-size:12px;color:#e3cee7}
+#pbOfficialAnalytics .pboa-stat-card .pboa-value{width:100%;max-width:9ch;height:32px;font-size:18px;font-weight:650}
+#pbOfficialAnalytics .pboa-stat-card .pboa-percent{width:100%;max-width:9ch;height:28px;color:#dfc4e3;background:transparent}
+#pbOfficialAnalytics .pboa-stat-card .pboa-percent[data-tone="up"]{color:#9fe0c6}
+#pbOfficialAnalytics .pboa-stat-card .pboa-percent[data-tone="down"]{color:#f0aebb}
+#pbOfficialAnalytics .pboa-date input{display:block;max-width:100%;-webkit-appearance:none;appearance:none}
 #pbOfficialAnalytics .pboa-footer{border-top:1px solid #443549}
 #pbOfficialAnalytics .pboa-footer button{min-height:44px}
 #pbOfficialAnalytics .pboa-save{flex:1}
