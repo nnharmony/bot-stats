@@ -366,6 +366,10 @@ style.textContent=`
 #pbOfficialAnalytics .pboa-stat-card .pboa-percent{width:100%;max-width:9ch;height:28px;color:#dfc4e3;background:transparent}
 #pbOfficialAnalytics .pboa-stat-card .pboa-percent[data-tone="up"]{color:#9fe0c6}
 #pbOfficialAnalytics .pboa-stat-card .pboa-percent[data-tone="down"]{color:#f0aebb}
+/* Missing source values should stand out; All percentages are optional. */
+#pbOfficialAnalytics .pboa-stat-card :is(.pboa-value,.pboa-count-value):placeholder-shown,
+#pbOfficialAnalytics .pboa-stat-card[aria-label="7 Days"] .pboa-percent:placeholder-shown,
+#pbOfficialAnalytics .pboa-date input:invalid{border-color:#cf6496}
 #pbOfficialAnalytics .pboa-date input{display:block;max-width:100%;-webkit-appearance:none;appearance:none}
 #pbOfficialAnalytics .pboa-footer{border-top:1px solid #443549}
 #pbOfficialAnalytics .pboa-footer button{min-height:44px}
