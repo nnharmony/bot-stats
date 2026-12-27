@@ -59,6 +59,32 @@ dateRow.append(h('label','Last updated',{for:'pboaLastUpdated'}),date);
 const scroll=h('div',null,{class:'pboa-scroll'}), scanHint=h('div','',{role:'status',class:'pboa-scan-hint'});
 const dateBlock=h('div',null,{class:'pboa-date-block'});dateBlock.append(dateRow,preview);
 scroll.append(dateBlock,scanHint);
+const previewToggle=preview.querySelector('summary');
+previewImg.draggable=false;
+let swipe=null, entryScroll=0, wasPreviewOpen=false;
+function setScreenshot(open){
+  if(preview.hidden||preview.open===open)return;
+  if(open)entryScroll=scroll.scrollTop;
+  preview.open=open;
+}
+previewToggle.addEventListener('click',e=>{e.preventDefault();setScreenshot(!preview.open);});
+preview.addEventListener('toggle',()=>{
+  previewToggle.textContent=preview.open?'Back to entry':'Screenshot';
+  if(preview.open){scroll.scrollTop=0;wasPreviewOpen=true;}
+  else if(wasPreviewOpen){scroll.scrollTop=entryScroll;wasPreviewOpen=false;}
+});
+scroll.addEventListener('touchstart',e=>{
+  if(e.touches.length!==1||preview.hidden||e.target.closest('input, button, summary, select, a, textarea')){swipe=null;return;}
+  const t=e.touches[0];swipe=t.clientX<20||t.clientX>innerWidth-20?null:{id:t.identifier,x:t.clientX,y:t.clientY};
+},{passive:true});
+scroll.addEventListener('touchmove',e=>{if(e.touches.length!==1)swipe=null;},{passive:true});
+scroll.addEventListener('touchcancel',()=>{swipe=null;},{passive:true});
+scroll.addEventListener('touchend',e=>{
+  const origin=swipe;swipe=null;if(!origin||preview.hidden||e.touches.length)return;
+  const t=Array.from(e.changedTouches).find(x=>x.identifier===origin.id);if(!t)return;
+  const dx=t.clientX-origin.x,dy=t.clientY-origin.y;
+  if(Math.abs(dx)>=56&&Math.abs(dx)>Math.abs(dy)*1.6)setScreenshot(dx<0);
+},{passive:true});
 
 const inputs={week:{},all:{},change:{},allChange:{}};
 const grid=h('div',null,{class:'pboa-entry-grid'});
@@ -100,7 +126,7 @@ function openEditor(){
 function clearDraft(){
   form.reset();form.querySelectorAll('.pboa-percent').forEach(el=>{el.dataset.tone='';});preview.hidden=true;preview.open=false;
   if(imageUrl){URL.revokeObjectURL(imageUrl);imageUrl='';previewImg.removeAttribute('src');}
-  scanHint.textContent='';position.textContent='';scroll.scrollTop=0;
+  scanHint.textContent='';position.textContent='';entryScroll=0;wasPreviewOpen=false;scroll.scrollTop=0;
 }
 function begin(next,row){
   clearDraft();mode=next;editing=row?.date||'';
@@ -341,10 +367,11 @@ style.textContent=`
 #pbOfficialAnalytics .pboa-position{margin:3px 0 0;color:#d9c4dc;font-size:12px;font-variant-numeric:tabular-nums}
 #pbOfficialAnalytics .pboa-position:empty{display:none}
 #pbOfficialAnalytics .pboa-dialog .pboa-close{font-size:23px;border:0;background:#352a3a;width:40px;height:40px;padding:0;flex:none}
-#pbOfficialAnalytics .pboa-scroll{overflow:auto;overscroll-behavior:contain;padding:8px 12px 12px}
+#pbOfficialAnalytics .pboa-scroll{overflow:auto;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;padding:8px 12px 12px}
 #pbOfficialAnalytics .pboa-date-block{margin-bottom:8px}
 #pbOfficialAnalytics .pboa-date{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:center;gap:6px;min-height:46px;color:#eedbef;font-size:14px}
 #pbOfficialAnalytics .pboa-date input{width:100%;min-width:0;font-size:16px}
+#pbOfficialAnalytics .pboa-scroll:has(.pboa-preview[open]:not([hidden])) :is(.pboa-entry-grid,.pboa-scan-hint,.pboa-date){display:none}
 #pbOfficialAnalytics .pboa-preview>summary{color:#dac0e0;min-height:30px;font-size:13px;padding:6px 0}
 #pbOfficialAnalytics img{width:min(100%,360px);display:block;margin:auto;border-radius:9px}
 #pbOfficialAnalytics .pboa-scan-hint:not(:empty){margin:6px 0 10px;color:#f0d7ef;font-size:13px}
