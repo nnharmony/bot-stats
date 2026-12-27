@@ -47,7 +47,7 @@ fileMenu.append(h('summary','Files'),fileActions);
 const scanButton=button('Scan screenshots',()=>{if(mode){openEditor();return;}upload.click();},{class:'pboa-primary'});
 const addButton=button('Add entry',()=>{if(mode){openEditor();return;}begin('add');});
 const correctionPreview=h('div',null,{class:'pboa-corrections',hidden:''});
-top.append(scanButton,addButton,fileMenu,upload,importer,correctionFile);inner.append(top,status,correctionPreview);
+top.append(scanButton,fileMenu,upload,importer,correctionFile);inner.append(top,status,correctionPreview);
 
 const editor=h('dialog',null,{class:'pboa-dialog','aria-labelledby':'pboaEditorTitle'}), form=h('form');
 const head=h('header',null,{class:'pboa-editor-head'}), editorTitle=h('h2','Add entry',{id:'pboaEditorTitle',tabindex:'-1',autofocus:''});
@@ -114,7 +114,7 @@ for(const [scope,title,meta] of [['week','7 Days','Stats from'],['all','All','Cr
   panel.append(metrics);grid.append(panel);
 }
 scroll.append(grid);
-let imageUrl='',editing='',pending=[],busy=false,mode='',batchTotal=0,batchIndex=0;
+let imageUrl='',draftImage=null,editing='',pending=[],busy=false,mode='',batchTotal=0,batchIndex=0;
 const footer=h('footer',null,{class:'pboa-footer'}), storeBtn=h('button','Save entry',{type:'submit',class:'pboa-primary pboa-save'});
 const skipButton=button('Cancel',()=>finishDraft());
 const footerActions=h('div',null,{class:'pboa-footer-actions'});
@@ -127,7 +127,7 @@ function openEditor(){
   syncButtons();
 }
 function clearDraft(){
-  form.reset();form.querySelectorAll('.pboa-percent').forEach(el=>{el.dataset.tone='';});preview.hidden=true;preview.open=false;
+  draftImage=null;form.reset();form.querySelectorAll('.pboa-percent').forEach(el=>{el.dataset.tone='';});preview.hidden=true;preview.open=false;
   if(imageUrl){URL.revokeObjectURL(imageUrl);imageUrl='';previewImg.removeAttribute('src');}
   scanHint.textContent='';position.textContent='';entryScroll=0;wasPreviewOpen=false;scroll.scrollTop=0;
 }
@@ -146,27 +146,40 @@ function finishDraft(){
 }
 function fill(row){date.value=row?.date||'';for(const scope of Object.keys(inputs))for(const [k,el] of Object.entries(inputs[scope])){el.value=row?.[scope]?.[k]||'';if(el.classList.contains('pboa-percent'))el.dispatchEvent(new Event('change'));}}
 function sorted(a=rows){return a.slice().sort((x,y)=>y.date.localeCompare(x.date));}
-const view=h('div',null,{class:'pboa-actions pboa-compare-controls'}), select=h('select',null,{'aria-label':'Saved analytics date'}), scope=h('select',null,{'aria-label':'Analytics period'});
-scope.append(h('option','7 Days',{value:'week'}),h('option','All',{value:'all'}));view.append(select,scope,button('Edit',()=>{
+const select=h('select',null,{'aria-label':'Saved analytics date'});
+const view=h('div',null,{class:'pboa-date-select'});
+const screenshotButton=button('Screenshot',()=>showSavedScreenshot(select.value),{class:'pboa-shot-link'});
+view.append(screenshotButton,h('label','Last updated',{for:'pboaSavedDate'}),select);select.id='pboaSavedDate';
+const result=h('div'), dashboard=h('section',null,{class:'pboa-dashboard','aria-label':'Analytics overview'});
+const scope=h('select',null,{'aria-label':'History period'});
+scope.append(h('option','7 Days',{value:'week'}),h('option','All totals',{value:'all'}));
+const history=h('section',null,{class:'pboa-history',hidden:'','aria-label':'History'}), historyControls=h('div',null,{class:'pboa-history-controls'});
+const trendMetric=h('select',null,{'aria-label':'History metric'}), filterMode=h('select',null,{'aria-label':'History range'}), month=h('select',null,{'aria-label':'History month'}), dayFilter=input('date',{'aria-label':'History date'}), sortDates=h('select',null,{'aria-label':'History date order'}), trend=h('div',null,{class:'pboa-history-table'});
+for(const [k,label] of fields)trendMetric.append(h('option',label,{value:k}));trendMetric.value='messages';
+for(const [k,label] of [['all','All dates'],['month','Month'],['day','Date']])filterMode.append(h('option',label,{value:k}));filterMode.value='month';
+for(const [k,label] of [['latest','Latest first'],['oldest','Oldest first']])sortDates.append(h('option',label,{value:k}));
+historyControls.append(trendMetric,scope,filterMode,month,dayFilter,sortDates);history.append(historyControls,trend);
+const editButton=button('Edit',()=>{
   if(mode){openEditor();return;}
   const r=rows.find(x=>x.date===select.value);if(r)begin('edit',r);
-}));
-const result=h('div'), history=h('details'), historyControls=h('div',null,{class:'pboa-actions'}), trendMetric=h('select',null,{'aria-label':'History metric'}), trend=h('div');
-for(const [k,label] of fields)trendMetric.append(h('option',label,{value:k}));trendMetric.value='messages';historyControls.append(trendMetric);history.append(h('summary','History'),historyControls,trend);
-inner.append(view,result,history);
+});
+const historyButton=button('History',()=>{history.hidden=!history.hidden;historyButton.setAttribute('aria-expanded',String(!history.hidden));if(!history.hidden)render();},{'aria-expanded':'false'});
+const dashboardActions=h('div',null,{class:'pboa-dashboard-actions'});
+dashboardActions.append(editButton,addButton,historyButton);
+dashboard.append(view,result,dashboardActions,history);inner.append(dashboard);
 function table(headers,lines){const t=h('table'),head=h('thead'),titles=h('tr'),body=h('tbody');
   for(const n of headers)titles.append(h('th',n,{scope:'col'}));
-  for(const line of lines){const row=h('tr');line.forEach((v,i)=>row.append(h(i?'td':'th',v,i?{}:{scope:'row'})));body.append(row);}
+  for(const line of lines){const row=h('tr');line.forEach((v,i)=>{const cell=h(i?'td':'th',typeof v==='string'?v:null,i?{}:{scope:'row'});if(v instanceof Node)cell.append(v);row.append(cell);});body.append(row);}
   head.append(titles);t.append(head,body);return t;
 }
 function count(v){if(!v)return null;const m=v.match(/([kmb])$/i);return +v.replace(/[,kmb]/gi,'')*(m?{k:1e3,m:1e6,b:1e9}[m[1].toLowerCase()]:1);}
-function trackerMetrics(day,period){
+function trackerMetrics(day,period,ctx){
   const value={};if(!tracker)return value;
   // PolyBuzz labels the activity day; tracker snapshots label the following update.
   const endDate=rankingsAddDays(day,1), startDate=rankingsAddDays(endDate,-7);
-  const source=analyticsSourceDays(), end=source.find(x=>x.date===endDate)?.snapshot;
-  const start=period==='week'?source.find(x=>x.date===startDate)?.snapshot:null;
-  const subs=analyticsSubscriberDaily();
+  const end=ctx.days.get(endDate);
+  const start=period==='week'?ctx.days.get(startDate):null;
+  const subs=ctx.subs;
   const subEnd=analyticsCarriedValue(subs,endDate);
   const subStart=period==='week'?analyticsCarriedValue(subs,startDate):null;
   if(subEnd!=null&&(period==='all'||subStart!=null)){
@@ -181,52 +194,160 @@ function trackerMetrics(day,period){
       const n=analyticsReliableNumber(x,k,true,true), p=period==='week'?analyticsReliableNumber(y,k,true,true):0;
       return n==null||p==null?[]:[{n:n-p,approx:!!(x[k+'Approximate']||y?.[k+'Approximate'])}];
     });
-    if(list.length)value[k]={n:list.reduce((s,x)=>s+x.n,0),approx:list.some(x=>x.approx),bots:list.length,total:all.length};
+    if(list.length)value[k]={n:list.reduce((s,x)=>s+x.n,0),approx:list.some(x=>x.approx),bots:list.length,total:all.length,positive:list.filter(x=>x.n>0).length};
   }
   return value;
 }
-function render(want=select.value){
-  const list=sorted(); select.replaceChildren(...list.map(r=>h('option',r.date,{value:r.date})));
-  if(list.some(x=>x.date===want))select.value=want;
-  view.hidden=history.hidden=!list.length;summary.textContent='PolyBuzz Analytics'+(list.length?' · '+list.length:'');
-  if(!list.length){result.replaceChildren(h('p','No entries yet.'));return;}
-  const r=list.find(x=>x.date===select.value)||list[0],period=scope.value, metric=trendMetric.value;
-  const observed=trackerMetrics(r.date,period);
-  const pretty=x=>(x.approx?'≈':'')+fmt.format(x.n);
-  const delta=(v,x)=>{const a=count(v);if(a==null||!x)return '—';const n=Math.round(a-x.n);return (/[kmb]$/i.test(v)||x.approx?'≈':'')+(n>0?'+':'')+fmt.format(n);};
-  const percent=period==='week'?r.change:r.allChange;
-  const showChange=period==='week'||Boolean(percent&&Object.keys(percent).length);
-  const lines=fields.map(([k,label])=>{
-    const v=r[period][k],x=observed[k];const row=[label,v||'—'];
-    if(showChange)row.push(percent?.[k]||'—');
-    if(tracker)row.push(x?pretty(x):'—',delta(v,x));
-    return row;
-  });
-  const title=period==='week'?'7 Days · '+rankingsDate(r.date,-6)+' – '+r.date:'All · '+r.date;
-  const note=tracker?[
-    'Tracker update: '+rankingsDate(r.date,1)+(period==='week'?' (baseline: '+rankingsDate(r.date,-6)+')':''),
-    ...(period==='week'&&observed.messages?[observed.messages.bots+' matched characters']:[])
-  ].join(' · '):'';
-  result.replaceChildren(h('h3',title),table(['Metric','PolyBuzz',...(showChange?['Change']:[]),...(tracker?['Tracker','Difference']:[])],lines),...(note?[h('small',note)]:[]));
-  if(!history.open)return;
-  const historyLines=list.filter(x=>x[period][metric]).map(x=>{
-    const other=tracker?trackerMetrics(x.date,period)[metric]:null,v=x[period][metric];return [x.date,v,...(tracker?[other?pretty(other):'—',delta(v,other)]:[])];
-  });
-  trend.replaceChildren(table(['Date','PolyBuzz',...(tracker?['Tracker','Difference']:[])],historyLines));
+const compactNumber=new Intl.NumberFormat('en-GB',{notation:'compact',maximumFractionDigits:1});
+const percentage=new Intl.NumberFormat('en-GB',{maximumFractionDigits:1,signDisplay:'exceptZero'});
+const monthLabel=new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
+const openPanels=new Map([['week',true],['all',true]]);
+function showPanel(key,label,content,tail){
+  const block=h('details',null,{class:'pboa-dash-section pboa-panel-'+key});
+  block.open=!!openPanels.get(key);
+  const title=h('summary'), name=h('strong',label);
+  title.append(name);if(tail)title.append(tail);
+  block.append(title,content);
+  block.addEventListener('toggle',()=>{if(block.isConnected)openPanels.set(key,block.open);});
+  return block;
 }
+function raw(n){return n==null?'—':fmt.format(n);}
+function compact(n){return n==null?'—':compactNumber.format(n);}
+function signed(n,short=false){return n==null?'—':(n>0?'+':'')+(short?compact(n):raw(n));}
+function ratio(n,base){return n!=null&&base>0?percentage.format(n/base*100)+'%':'—';}
+function fraction(text){return h('span',text||'',{class:'pboa-dash-pct','data-tone':/^[-−]/.test(text)?'down':/^\+/.test(text)?'up':''});}
+function stat(label,value,pct){
+  const cell=h('div',null,{class:'pboa-dash-stat'}), row=h('div',null,{class:'pboa-dash-number'});
+  row.append(h('span',value||'—'));if(pct)row.append(fraction(pct));
+  cell.append(h('span',label),row);return cell;
+}
+function group(klass,...cells){const pane=h('div',null,{class:klass});pane.append(...cells);return pane;}
 function rankingsDate(d,n){const dt=new Date(d+'T12:00:00Z');dt.setUTCDate(dt.getUTCDate()+n);return dt.toISOString().slice(0,10);}
-history.addEventListener('toggle',()=>{if(history.open)render();});
-for(const x of [select,scope,trendMetric])x.addEventListener('change',()=>render());
+function render(want=select.value){
+  const list=sorted();
+  if(select.options.length!==list.length||select.options[0]?.value!==list[0]?.date||!list.some(x=>x.date===want)||select.options[0]?.dataset.version!==list.map(x=>x.date).join(',')){
+    select.replaceChildren(...list.map(r=>h('option',r.date.split('-').reverse().join('/'),{value:r.date})));
+    if(select.options[0])select.options[0].dataset.version=list.map(x=>x.date).join(',');
+  }
+  if(list.some(x=>x.date===want))select.value=want;
+  view.hidden=dashEmpty(!list.length);
+  summary.textContent='PolyBuzz Analytics'+(list.length?' · '+list.length:'');
+  if(!list.length){result.replaceChildren(h('p','No entries yet.'));trend.replaceChildren();return;}
+  const r=list.find(x=>x.date===select.value)||list[0];
+  const ctx=tracker?{days:new Map(analyticsSourceDays().map(x=>[x.date,x.snapshot])),subs:analyticsSubscriberDaily()}:null;
+  const memo=new Map();
+  const metrics=(d,p)=>{const id=d+p;if(!memo.has(id))memo.set(id,trackerMetrics(d,p,ctx));return memo.get(id);};
+  const w=metrics(r.date,'week'),a=metrics(r.date,'all'),prev=metrics(rankingsDate(r.date,-7),'week');
+  const msg=count(r.week.messages), registered=w.messages?.n, gap=msg!=null&&registered!=null?registered-msg:null;
+  const approx=(v,x)=>x?.approx||/[kmb]$/i.test(v||'');
+  const compared=(v,x,short=false)=>{
+    const y=count(v);return y==null||x==null?'—':(approx(v,x)?'≈':'')+signed(x.n-y,short);
+  };
+  const counted=(label,n,tail)=>{const line=h('span',null,{class:'pboa-dash-count'});line.append(label+' ',h('b',n??'—'),tail);return line;};
+  const msgDetails=group('pboa-dash-info',
+    h('p','PolyBuzz: '+(r.week.messages||'—')+(msg==null?'':' ('+(approx(r.week.messages)?'≈':'')+raw(msg)+')')+' · Registered: '+(w.messages?.approx?'≈':'')+raw(registered)),
+    tracker?h('p','Tracker: '+rankingsDate(r.date,-6)+' → '+rankingsDate(r.date,1)+(w.messages?' · '+w.messages.bots+' characters compared':'')):h('p','PolyBuzz totals'));
+  const detailTable=(period,tracked,keys)=>table(['Metric','PolyBuzz',...(tracker?['Registered','Difference']:[])],keys.map(k=>{
+    const v=r[period][k],x=tracked[k];
+    return [fields.find(([id])=>id===k)[1],v||'—',...(tracker?[x?(x.approx?'≈':'')+raw(x.n):'—',compared(v,x)]:[])];
+  }));
+  const counts=counted('Stats from',r.week.characters,' characters');
+  const statsHead=group('pboa-dash-head-counts',counts);
+  if(w.messages)statsHead.append(counted('•',w.messages.positive,' with growth'));
+  const both=group('pboa-dash-grid pboa-cols-2',stat('Messages',r.week.messages,r.change.messages));
+  if(tracker)both.append(stat('Registered',compact(registered),registered==null||prev.messages==null?'':ratio(registered-prev.messages.n,prev.messages.n)));
+  const diffLabel=group('pboa-dash-difference',h('strong',gap==null?'—':(approx(r.week.messages,w.messages)?'≈':'')+signed(gap,true)),fraction(gap==null?'—':ratio(gap,msg)));
+  const weekBody=group('pboa-dash-section-body',both);
+  if(tracker)weekBody.append(showPanel('difference','Difference',msgDetails,diffLabel));
+  weekBody.append(group('pboa-dash-grid pboa-cols-3',
+    stat('Subscribers',r.week.subscribers,r.change.subscribers),stat('Collectors',r.week.collectors,r.change.collectors),stat('Comments',r.week.comments,r.change.comments)));
+  weekBody.append(showPanel('other','Other stats',group('pboa-dash-info',detailTable('week',w,['subscribers','collectors']),h('p','Comments · '+(r.week.comments||'—')))));
+  const allBody=group('pboa-dash-section-body',
+    group('pboa-dash-grid pboa-cols-2',stat('Subscribers',r.all.subscribers),stat('Messages',r.all.messages),stat('Collectors',r.all.collectors),stat('Comments',r.all.comments)),
+    showPanel('all-stats','All stats',group('pboa-dash-info',detailTable('all',a,['subscribers','messages','collectors']),h('p','Comments · '+(r.all.comments||'—')))));
+  result.replaceChildren(showPanel('week','7 days',weekBody,statsHead),
+    showPanel('all','All',allBody,counted('Created',r.all.characters,' characters')));
+  if(history.hidden)return;
+  const m=trendMetric.value,p=scope.value;
+  const months=[...new Set(list.map(x=>x.date.slice(0,7)))],chosen=month.value||r.date.slice(0,7);
+  month.replaceChildren(...months.map(m=>h('option',monthLabel.format(new Date(m+'-01T12:00:00Z')),{value:m})));
+  if(months.includes(chosen))month.value=chosen;
+  if(!dayFilter.value)dayFilter.value=r.date;
+  month.hidden=filterMode.value!=='month';dayFilter.hidden=filterMode.value!=='day';
+  const display=list.filter(x=>filterMode.value==='all'||(filterMode.value==='month'?x.date.startsWith(month.value):x.date===dayFilter.value));
+  if(sortDates.value==='oldest')display.reverse();
+  const showTracker=tracker&&(m!=='comments')&&(m!=='characters'||p==='week');
+  const heading=['Date','PolyBuzz',...(showTracker?['Registered',...(m==='characters'?[]:['Difference'])]:[]),'View'];
+  const historyLines=display.filter(x=>x[p][m]).map(x=>{
+    const met=showTracker?metrics(x.date,p):null,v=x[p][m];
+    const other=m==='characters'&&met?.messages?{n:met.messages.positive}:met?.[m];
+    return [filterMode.value==='month'?x.date.slice(8):x.date.slice(8)+'/'+x.date.slice(5,7)+'/'+x.date.slice(2,4),v,
+      ...(showTracker?[compact(other?.n),...(m==='characters'?[]:[compared(v,other,true)])]:[]),
+      button('›',()=>{openPanels.set(p,true);render(x.date);view.scrollIntoView({block:'nearest'});},{class:'pboa-view-entry','aria-label':'View '+x.date})];
+  });
+  trend.replaceChildren(historyLines.length?table(heading,historyLines):h('p','No entries for this selection.'));
+}
+function dashEmpty(empty){editButton.hidden=historyButton.hidden=empty;if(empty)history.hidden=true;return empty;}
+for(const x of [select,scope,trendMetric,filterMode,month,dayFilter,sortDates])x.addEventListener('change',()=>render());
 root.addEventListener('toggle',()=>{if(root.open){reload();render();}});
-form.addEventListener('submit',e=>{e.preventDefault();if(busy)return;
+form.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;
+  busy=true;storeBtn.disabled=true;skipButton.disabled=true;
+  let saved=false;
   try{
     reload();
     const draft={date:date.value,week:{},all:{},change:{},allChange:rows.find(x=>x.date===editing)?.allChange};
     for(const period of Object.keys(inputs))for(const [k,input] of Object.entries(inputs[period]))draft[period][k]=input.value;
     const row=normalize(draft), existing=rows.find(x=>x.date===row.date);
     if(existing&&row.date!==editing)throw Error('That date already exists. Open Edit to change the saved entry.');
-    save([...rows.filter(x=>x.date!==editing&&x.date!==row.date),row]);render(row.date);message('Saved · '+row.date);finishDraft();
+    if(draftImage)await photoAccess(row.date,draftImage);
+    else if(editing&&editing!==row.date){const oldShot=await photoAccess(editing);if(oldShot)await photoAccess(row.date,oldShot);}
+    reload();if(rows.some(x=>x.date===row.date)&&row.date!==editing)throw Error('That date already exists. Open Edit to change the saved entry.');
+    save([...rows.filter(x=>x.date!==editing&&x.date!==row.date),row]);render(row.date);message('Saved · '+row.date);saved=true;
   }catch(err){scanHint.textContent=err.message;}
+  finally{busy=false;storeBtn.disabled=false;skipButton.disabled=false;if(saved)finishDraft();}
+});
+let photoDb,shotUrl='',shotDate='',shotRequest=0;
+function photoAccess(day,file){
+  const opened=photoDb??=(new Promise((resolve,reject)=>{
+    const req=indexedDB.open('pbOfficialAnalyticsScreenshots',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('screenshots');
+    req.onsuccess=()=>{req.result.onversionchange=()=>{req.result.close();photoDb=null;};resolve(req.result);};
+    req.onerror=req.onblocked=()=>reject(Error('Screenshot storage could not be opened.'));
+  }).catch(err=>{photoDb=null;throw err;}));
+  return opened.then(db=>new Promise((resolve,reject)=>{
+    const tx=db.transaction('screenshots',file?'readwrite':'readonly'),store=tx.objectStore('screenshots');
+    const req=file?store.put(file,day):store.get(day);
+    tx.oncomplete=()=>resolve(file?undefined:req.result);
+    tx.onerror=tx.onabort=()=>reject(Error('Screenshot could not be '+(file?'saved':'opened')+'.'));
+  }));
+}
+const shotDialog=h('dialog',null,{class:'pboa-dialog pboa-shot-dialog','aria-labelledby':'pboaShotTitle'});
+const shotTitle=h('h2','Screenshot',{id:'pboaShotTitle'}), shotInfo=h('div',null,{class:'pboa-shot-info','aria-live':'polite'});
+const shotImage=h('img',null,{alt:'Saved PolyBuzz Analytics screenshot',hidden:''});
+const attachFile=input('file',{accept:'image/*',hidden:''});
+const attachButton=button('Attach screenshot',()=>attachFile.click(),{class:'pboa-primary',hidden:''});
+const shotClose=button('×',()=>shotDialog.close(),{'aria-label':'Close screenshot',class:'pboa-close'});
+shotDialog.append(group('pboa-editor-head',shotTitle,shotClose),group('pboa-shot-content',shotInfo,shotImage,attachButton,attachFile));root.append(shotDialog);
+function clearShotUrl(){if(shotUrl){URL.revokeObjectURL(shotUrl);shotUrl='';}shotImage.removeAttribute('src');shotImage.hidden=true;}
+shotDialog.addEventListener('close',()=>{shotRequest++;clearShotUrl();});
+async function showSavedScreenshot(day){
+  const request=++shotRequest;shotDate=day;clearShotUrl();shotTitle.textContent='Screenshot · '+day.split('-').reverse().join('/');
+  shotInfo.textContent='';attachButton.hidden=true;
+  if(!shotDialog.open)shotDialog.showModal();
+  try{
+    const file=await photoAccess(day);
+    if(request!==shotRequest||!shotDialog.open)return;
+    if(file){shotUrl=URL.createObjectURL(file);shotImage.src=shotUrl;shotImage.hidden=false;}
+    else {shotInfo.textContent='No screenshot attached.';attachButton.hidden=false;}
+  }catch(err){if(request===shotRequest)shotInfo.textContent=err.message;}
+}
+attachFile.addEventListener('change',async()=>{
+  const file=attachFile.files[0],day=shotDate;attachFile.value='';if(!file||!day)return;
+  if((file.type&&!file.type.startsWith('image/'))||file.size>=25e6){shotInfo.textContent='Choose a screenshot under 25 MB.';return;}
+  attachButton.disabled=true;
+  try{await photoAccess(day,file);if(shotDialog.open&&shotDate===day)await showSavedScreenshot(day);}
+  catch(err){if(shotDate===day)shotInfo.textContent=err.message;}
+  finally{attachButton.disabled=false;}
 });
 function exportFile(){
   reload();if(storageIssue){message('Stored data could not be opened.');return;}
@@ -375,7 +496,7 @@ async function nextImage(){
   const file=pending.shift();batchIndex++;busy=true;storeBtn.disabled=true;skipButton.disabled=true;
   begin('scan');
   position.textContent=batchIndex+' / '+batchTotal;
-  imageUrl=URL.createObjectURL(file);previewImg.src=imageUrl;preview.hidden=false;
+  draftImage=file;imageUrl=URL.createObjectURL(file);previewImg.src=imageUrl;preview.hidden=false;
   scanHint.textContent='Reading screenshot…';grid.setAttribute('aria-busy','true');
   dateRow.hidden=true;grid.hidden=true;
   try{
@@ -398,7 +519,7 @@ style.textContent=`
 #pbOfficialAnalytics [hidden]{display:none!important}
 #pbOfficialAnalytics .pboa-body{padding-bottom:10px}
 #pbOfficialAnalytics .pboa-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:5px 0}
-#pbOfficialAnalytics .pboa-top{display:grid;grid-template-columns:1.55fr 1fr .65fr;gap:6px;margin:4px 0 12px}
+#pbOfficialAnalytics .pboa-top{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:6px;margin:4px 0 12px}
 #pbOfficialAnalytics :is(button,input,select,.pboa-files>summary){min-height:40px;border:1px solid #69566b;background:#302733;color:#f1e7f2;border-radius:9px;padding:4px 8px;box-sizing:border-box;font:inherit;margin:0}
 #pbOfficialAnalytics button{cursor:pointer}
 #pbOfficialAnalytics button.pboa-primary{background:#d9bddb;border-color:#d9bddb;color:#271c2a;font-weight:700}
@@ -414,7 +535,46 @@ style.textContent=`
 #pbOfficialAnalytics .pboa-files>summary::-webkit-details-marker{display:none}
 #pbOfficialAnalytics .pboa-file-actions{position:absolute;z-index:2;right:0;min-width:145px;background:#302733;padding:6px;border:1px solid #69566b;border-radius:10px;display:grid;gap:5px;margin-top:3px}
 #pbOfficialAnalytics .pboa-file-actions a{padding:7px}
-#pbOfficialAnalytics .pboa-compare-controls{display:grid;grid-template-columns:1.2fr 1fr auto;gap:6px}
+#pbOfficialAnalytics .pboa-dashboard{--dash-violet:#6342ad;--dash-rule:#332a3c;--dash-accent:#ac92f2;--dash-muted:#c6b5cd;border:1px solid var(--dash-violet);background:#100d13;color:#ede0f0;border-radius:20px;min-width:0}
+#pbOfficialAnalytics .pboa-date-select{display:flex;align-items:center;justify-content:flex-end;gap:5px;padding:8px 10px 0;color:var(--dash-muted);font-size:11px}
+#pbOfficialAnalytics .pboa-date-select select{background:transparent;border-color:transparent;padding:3px 4px;min-height:32px;font-size:12px;max-width:60%}
+#pbOfficialAnalytics .pboa-dash-section{border-bottom:1px solid var(--dash-rule)}
+#pbOfficialAnalytics .pboa-dash-section>summary{display:flex;align-items:center;justify-content:space-between;gap:5px 8px;list-style:none;padding:10px 11px;font-size:16px}
+#pbOfficialAnalytics .pboa-dash-section>summary::-webkit-details-marker{display:none}
+#pbOfficialAnalytics .pboa-dash-section>summary:after{content:'›';font-size:16px;color:var(--dash-accent);margin-left:auto}
+#pbOfficialAnalytics .pboa-dash-section[open]>summary:after{transform:rotate(90deg)}
+#pbOfficialAnalytics .pboa-dash-section>summary>*{min-width:0}
+#pbOfficialAnalytics .pboa-dash-section>summary>strong{flex-shrink:0}
+#pbOfficialAnalytics .pboa-dash-count{color:var(--dash-muted);font-size:11px}
+#pbOfficialAnalytics .pboa-dash-count b{color:var(--dash-accent);font-weight:650}
+#pbOfficialAnalytics .pboa-panel-week>summary{display:grid;grid-template-columns:1fr auto;row-gap:5px}
+#pbOfficialAnalytics .pboa-panel-week>summary:after{grid-column:2;grid-row:1}
+#pbOfficialAnalytics .pboa-dash-head-counts{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}
+#pbOfficialAnalytics .pboa-dash-grid{display:grid;border-top:1px solid var(--dash-rule)}
+#pbOfficialAnalytics .pboa-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+#pbOfficialAnalytics .pboa-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+#pbOfficialAnalytics .pboa-dash-stat{padding:10px 8px;min-width:0;display:grid;gap:5px;color:var(--dash-muted);font-size:12px}
+#pbOfficialAnalytics .pboa-cols-2 .pboa-dash-stat:nth-child(even),#pbOfficialAnalytics .pboa-cols-3 .pboa-dash-stat:not(:first-child){border-left:1px solid var(--dash-rule)}
+#pbOfficialAnalytics .pboa-cols-2 .pboa-dash-stat:nth-child(n+3){border-top:1px solid var(--dash-rule)}
+#pbOfficialAnalytics .pboa-dash-number,#pbOfficialAnalytics .pboa-dash-difference{display:flex;align-items:baseline;gap:3px 7px;flex-wrap:wrap;justify-content:space-between;color:#f5eaf7;font-size:16px;font-variant-numeric:tabular-nums}
+#pbOfficialAnalytics .pboa-dash-pct{font-size:11px;color:var(--dash-muted);white-space:nowrap}
+#pbOfficialAnalytics .pboa-dash-pct[data-tone="up"]{color:#a7d888}
+#pbOfficialAnalytics .pboa-dash-pct[data-tone="down"]{color:#f478a1}
+#pbOfficialAnalytics .pboa-dash-section-body>.pboa-dash-section{border-bottom:0;border-top:1px solid var(--dash-rule)}
+#pbOfficialAnalytics .pboa-dash-section-body>.pboa-dash-section>summary{font-size:12px;color:var(--dash-muted)}
+#pbOfficialAnalytics .pboa-dash-info{padding:0 10px 8px;overflow-x:auto}
+#pbOfficialAnalytics .pboa-dashboard-actions{padding:8px 8px 10px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#pbOfficialAnalytics :is(.pboa-dashboard-actions,.pboa-history) button{border-color:var(--dash-violet);background:transparent;font-size:12px;padding-inline:3px}
+#pbOfficialAnalytics .pboa-dashboard-actions button[aria-expanded="true"]{background:#26183d}
+#pbOfficialAnalytics .pboa-date-select .pboa-shot-link{margin-right:auto;border-color:transparent;background:transparent;min-height:36px;color:#cbb6f2;font-size:12px;padding-inline:0}
+#pbOfficialAnalytics .pboa-history{border-top:1px solid var(--dash-rule);padding:8px}
+#pbOfficialAnalytics .pboa-history-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-bottom:6px}
+#pbOfficialAnalytics .pboa-history-controls :is(select,input){width:100%;min-width:0;font-size:12px;min-height:34px;background:#20162f;border-color:#463169}
+#pbOfficialAnalytics .pboa-history-table{overflow:auto;max-height:420px}
+#pbOfficialAnalytics .pboa-history-table thead th{position:sticky;top:0;background:#100d13;z-index:1}
+#pbOfficialAnalytics .pboa-history-table button{min-width:34px;min-height:32px}
+#pbOfficialAnalytics .pboa-shot-content{overflow:auto;max-height:calc(100dvh - 100px);padding:10px}
+#pbOfficialAnalytics .pboa-shot-info:not(:empty){margin-bottom:8px;font-size:13px}
 #pbOfficialAnalytics .pboa-compare-controls>select{min-width:0;width:100%}
 #pbOfficialAnalytics h3{margin:8px 0;font-weight:650;font-size:13px}
 
