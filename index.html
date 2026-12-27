@@ -25126,6 +25126,7 @@ const homeSpacing=document.createElement('style');
 homeSpacing.textContent='.phone{padding-top:0}.edition-line{gap:7px;flex-wrap:wrap} .shared-last-update{margin-left:auto;white-space:nowrap}.shared-update-status{display:inline-block;margin-inline-end:.28em;font-weight:700}.shared-update-status[data-state="partial"]{color:#efc575}.desk-events{background:var(--card-soft);border:var(--border);border-radius:var(--radius-card);padding:12px}.desk-events h3{font-size:15px;margin-bottom:9px}.desk-event-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.desk-event-actions button{min-height:44px;background:#262626;border:1px solid #515151;border-radius:8px;color:#ededed;text-align:center;padding:5px;font-size:12px}';
 root.append(homeSpacing);
 const chromeTop=document.createElement('div');chromeTop.className='shared-chrome-top';
+const navSlot=document.createElement('slot');navSlot.name='shared-hub-nav';
 const quickRail=document.createElement('div');quickRail.id='pbSharedQuickRail';sharedChrome.before(quickRail);
 const quickRoot=quickRail.attachShadow({mode:'open'});
 const quickStyle=document.createElement('style');quickStyle.textContent=HOME_STYLE+`
@@ -25152,7 +25153,7 @@ window.addEventListener('scroll',queueQuickRail,{passive:true});
 window.addEventListener('resize',queueQuickRail,{passive:true});
 if(window.ResizeObserver){const watcher=new ResizeObserver(queueQuickRail);watcher.observe(quickRail);watcher.observe(quickInner)}
 queueQuickRail();
-chromeTop.append(root.querySelector('.profile'));
+chromeTop.append(root.querySelector('.profile'),navSlot);
 const sharedBottom=root.querySelector('.bottom-nav');
 chromeRoot.append(chromeStyle,root.querySelector('svg').cloneNode(true),chromeTop,sharedBottom);
 document.body.classList.add('pb-shared-tracker-chrome');
@@ -25626,28 +25627,27 @@ function handleHomeNavigation(event){
 root.addEventListener('click',handleHomeNavigation);
 chromeRoot.addEventListener('click',handleHomeNavigation);
 quickRoot.addEventListener('click',handleHomeNavigation);
-// Keep the existing hub links in a disclosure in the pinned shortcut rail.
+// Move the same hub grid to the shared header, not a second copy.
 const globalHubNav=document.createElement('div');
 globalHubNav.id='pbSharedHubNav';
-quickInner.append(globalHubNav);
+globalHubNav.slot='shared-hub-nav';
+function syncSharedHubNav(){
+ if(globalHubNav.parentElement!==sharedChrome)sharedChrome.append(globalHubNav);
+}
 const showWithSharedHubNav=dashboardShowView;
 dashboardShowView=function(){
  const result=showWithSharedHubNav.apply(this,arguments);
- setSharedHubOpen(false);
+ syncSharedHubNav();
  syncSharedDateInputs();
  applySharedDates();
  queueMicrotask(updateSharedHubHighlight);
  return result;
 };
+syncSharedHubNav();
 const navRoot=globalHubNav.attachShadow({mode:'open'});
 const navStyle=document.createElement('style');
 navStyle.textContent=`
- :host{position:relative;display:block;width:100%;padding-bottom:5px;box-sizing:border-box}
- .hub-menu-toggle{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:7px;width:100%;min-height:36px;margin:0;padding:4px 10px;border:1px solid #515151;border-radius:8px;background:#262626;color:#ededed;font:500 13px "avenir medium local","preview open sans",Arial,sans-serif;cursor:pointer}
- .hub-menu-toggle svg{width:13px;height:13px}
- .hub-menu-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
- .hub-menu-toggle:focus-visible{outline:2px solid #bd9dcb;outline-offset:-3px}
- .hub-menu-panel{position:absolute;inset:calc(100% + 2px) 0 auto;z-index:1;box-sizing:border-box;padding:6px;border:1px solid #515151;border-radius:11px;background:#171717;box-shadow:0 10px 24px #0007;max-height:min(65vh,380px);max-height:min(65dvh,380px);overflow:auto;overscroll-behavior:contain}
+ :host{display:block;width:100%;margin:12px 0 16px}
  [hidden]{display:none!important}
  .hub-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
  .hub-button,.home-more-links a{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:4px;min-height:44px;padding:5px;border:1px solid #515151;border-radius:10px;background:#262626;color:#ededed;text-align:center;text-decoration:none;font-family:"avenir medium local","preview open sans",Arial,sans-serif;font-weight:500;font-size:clamp(11px,3.35vw,14px);line-height:1.13;cursor:pointer;overflow-wrap:anywhere;-webkit-tap-highlight-color:transparent}
@@ -25669,31 +25669,7 @@ navStyle.textContent=`
 const sharedDateRow=document.createElement('div');
 sharedDateRow.className='shared-date-row';sharedDateRow.setAttribute('role','group');sharedDateRow.setAttribute('aria-label','shared viewing period');
 sharedDateRow.innerHTML='<select aria-label="Tracker range"><option value="latest">latest</option><option value="1">24H</option><option value="7">7D</option><option value="30">30D</option><option value="all">all</option><option value="custom">custom</option></select><label><span aria-hidden="true">from</span><input type="date" aria-label="Tracker from date"></label><label><span aria-hidden="true">to</span><input type="date" aria-label="Tracker to date"></label>';
-const hubDisclosure=document.createElement('button');
-hubDisclosure.type='button';hubDisclosure.className='hub-menu-toggle';
-hubDisclosure.setAttribute('aria-controls','pbHubMenu');
-hubDisclosure.setAttribute('aria-expanded','false');
-hubDisclosure.innerHTML='<span>menu</span><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3.5 6 4.5 4 4.5-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const hubPanel=document.createElement('nav');
-hubPanel.id='pbHubMenu';hubPanel.className='hub-menu-panel';hubPanel.hidden=true;
-hubPanel.setAttribute('aria-label','Tracker sections');
-hubPanel.append($('.hub-grid'));
-navRoot.append(navStyle,hubDisclosure,hubPanel);
-function setSharedHubOpen(open,restore=false){
- if(hubPanel.hidden===!open)return;
- hubPanel.hidden=!open;hubDisclosure.setAttribute('aria-expanded',String(open));
- if(!open&&!moreLinks.hidden)setHomeMore(false);
- if(restore)hubDisclosure.focus({preventScroll:true});
-}
-hubDisclosure.addEventListener('click',()=>setSharedHubOpen(hubPanel.hidden));
-document.addEventListener('pointerdown',event=>{
- if(!hubPanel.hidden&&!event.composedPath().includes(globalHubNav))setSharedHubOpen(false);
-});
-navRoot.addEventListener('keydown',event=>{
- if(event.key==='Escape'&&!event.defaultPrevented&&!hubPanel.hidden){
-  event.preventDefault();setSharedHubOpen(false,true);
- }
-});
+navRoot.append(navStyle,$('.hub-grid'));
 sharedDateRow.id='pbToolbarDates';sharedDateRow.hidden=true;
 const dateButton=document.createElement('button');dateButton.type='button';
 dateButton.setAttribute('aria-controls',sharedDateRow.id);dateButton.setAttribute('aria-expanded','false');
@@ -25789,10 +25765,7 @@ sharedDateRow.addEventListener('change',event=>{
  }else return;
  syncSharedDateInputs();applySharedDates();
 });
-navRoot.addEventListener('click',event=>{
- if(event.target.closest('a,button[data-action]')&&hubPanel.contains(event.target))setSharedHubOpen(false);
- handleHomeNavigation(event);
-});
+navRoot.addEventListener('click',handleHomeNavigation);
 const hubKeyForView={
  home:'news',events:'news',slots:'bots',rankings:'bots',bots:'bots',
  cv:'cv',subscribers:'weekly',freeze:'freeze',web:'web',
