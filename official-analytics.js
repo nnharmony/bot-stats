@@ -542,6 +542,9 @@ style.textContent=`
 #pbOfficialAnalytics .pboa-dash-section>summary{display:flex;align-items:center;justify-content:space-between;gap:5px 8px;list-style:none;padding:10px 11px;font-size:16px}
 #pbOfficialAnalytics .pboa-dash-section>summary::-webkit-details-marker{display:none}
 #pbOfficialAnalytics .pboa-dash-section>summary:after{content:'›';font-size:16px;color:var(--dash-accent);margin-left:auto}
+#pbOfficialAnalytics :is(.pboa-panel-difference,.pboa-panel-all)>summary>:nth-child(2){margin-left:auto;text-align:right}
+#pbOfficialAnalytics :is(.pboa-panel-difference,.pboa-panel-all)>summary:after{margin-left:3px}
+#pbOfficialAnalytics .pboa-panel-difference .pboa-dash-difference{justify-content:flex-end;column-gap:12px}
 #pbOfficialAnalytics .pboa-dash-section[open]>summary:after{transform:rotate(90deg)}
 #pbOfficialAnalytics .pboa-dash-section>summary>*{min-width:0}
 #pbOfficialAnalytics .pboa-dash-section>summary>strong{flex-shrink:0}
