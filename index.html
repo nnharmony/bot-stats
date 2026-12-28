@@ -23132,6 +23132,43 @@ const pbEventPhotos=(()=>{
  return {get,save,ready};
 })();
 function pbSlotAvatar(cid,day=''){return pbEventPhotos.get(cid,day);}
+function pbGroupedDisplayTags(cid,date,performance,awards){
+ const result=[], used=new Set();
+ const add=(kind,label,restriction='')=>{
+  if(used.has(kind))return;
+  used.add(kind);result.push({kind,label,restriction});
+ };
+ const key=String(cid),flags=pbDatedBotFlags(cid,date),status=pbBotStatus(cid,date);
+ if(status==='freeze')add('frozen','frozen','freezes');
+ else if(flags.manualFreeze)add('freeze','freeze','freezes');
+ const ranks=[...(awards.get(key)||[])],primary=performance.get(key);
+ if(primary&&!ranks.some(rank=>rank.kind===primary.kind))ranks.push(primary);
+ const published=effectiveNewCreationDate(key);
+ if(published&&published<=date&&rankingsDateDelta(published,date)<=30&&!ranks.some(rank=>rank.kind==='new'))ranks.push({kind:'new',text:'new'});
+ if(ranks.some(rank=>rank.kind==='new'))add('new','new');
+ for(const rank of ranks)if(rank.kind!=='new')add(rank.kind,rank.text);
+ if((eventsState.events||[]).some(event=>String(event.cid)===key&&event.date===date&&(event.tags||[]).includes('alert')))add('alert','booster');
+ if(flags.ban)add('banned','shadow ban','bans');
+ if(flags.violation)add('violation','violation');
+ if(status==='checking')add('checking','checking');
+ return result;
+}
+function pbGroupedTagIcons(tags,cid,date,rankButton=''){
+ let renderedRank=false;
+ return tags.map(tag=>{
+  const glyph=pbOwnerTagIcon(tag.kind,true)||(tag.kind==='checking'?'<span aria-hidden="true">…</span>':'');
+  if(!glyph)return '';
+  if(rankButton&&['new','leader','popular','breakout'].includes(tag.kind)){
+   if(renderedRank)return '';
+   renderedRank=true;
+   return rankButton;
+  }
+  const label=archiveEscape(tag.label);
+  return tag.restriction
+   ? `<button type="button" class="pb-grouped-tag pb-restriction-link pb-restriction-${tag.restriction}" data-pb-restriction="${tag.restriction}" data-pb-restriction-cid="${archiveEscape(cid)}" data-pb-restriction-day="${archiveEscape(date||'')}" title="${label}" aria-label="${label}">${glyph}</button>`
+   : `<span class="pb-grouped-tag" role="img" aria-label="${label}" title="${label}">${glyph}</span>`;
+ }).join('');
+}
 function pbRenderSlots(){
  topSlotsLoadLocal();const dates=topSlotsSavedDates(),sel=document.getElementById('pbSlotsDate');if(!sel)return;
  if(!pbPortfolioUi.slotDate||!dates.includes(pbPortfolioUi.slotDate))pbPortfolioUi.slotDate=dates.at(-1)||topSlotsDefaultDate();
@@ -23158,20 +23195,22 @@ function pbRenderSlots(){
   const movement=(move?.label && move.label!=='—')?move.label:'';
   const listDetails=[Number.isFinite(collectors)?fmt.format(collectors)+' collectors':'— collectors',messageLabel,movement].filter(Boolean).join(' · ');
   const portrait=thumbs?pbSlotAvatar(cid,date):'';
+  const thumbTags=thumbs?pbGroupedDisplayTags(cid,date,performance,allAwards):[];
+  const thumbRanks=thumbTags.filter(tag=>['new','leader','popular','breakout'].includes(tag.kind));
+  const thumbRankButton=thumbRanks.length>1?`<button type="button" class="pb-slot-awards-button pb-grouped-rank-button" aria-label="all ranking achievements" aria-expanded="false" data-pb-slot-awards="${archiveEscape(encodeURIComponent(JSON.stringify(thumbRanks.map(({kind,label})=>({kind,text:label}))))) }">${thumbRanks.map(tag=>`<span title="${archiveEscape(tag.label)}">${pbOwnerTagIcon(tag.kind,true)}</span>`).join('')}</button>`:'';
   return thumbs?`<div class="pb-slot-thumb">
     <div class="pb-slot-thumb-picture${portrait?' pb-slot-with-avatar':''}"${portrait?` style="--pb-slot-photo:url('${archiveEscape(encodeURI(portrait).replaceAll("'",'%27'))}'),url('${pbTopSlotsOriginalCard}')"` : ''}>
       ${portrait?'':`<img src="${pbTopSlotsOriginalCard}" alt="" loading="lazy">`}
       <b class="pb-thumb-rank">#${i+1}</b>
       ${movement?`<span class="pb-thumb-move">${archiveEscape(movement)}</span>`:''}
       <div class="pb-thumb-name-group">
-        <div class="pb-thumb-awards">${tags}${extra}</div>
         <span class="pb-thumb-name" title="${archiveEscape(name)}">${archiveEscape(name)}</span>
       </div>
     </div>
     <div class="pb-slot-thumb-footer">
-      <div class="pb-thumb-stat" title="collectors">${pbCollectorSvg}<span>${Number.isFinite(collectors)?fmt.format(collectors):'—'}</span></div>
       <div class="pb-thumb-stat" title="messages">${pbMessageOutlineSvg}<span>${Number.isFinite(messages)?fmt.format(messages):'—'}</span></div>
-      <div class="pb-thumb-growth">${booster}<span>${Number.isFinite(growth)?dashboardSigned(growth):'—'}</span>${pbRestrictionLinks(cid,name,date,false,'slot-footer')}</div>
+      <div class="pb-thumb-growth">${Number.isFinite(growth)?dashboardSigned(growth):'—'}</div>
+      <div class="pb-grouped-tags pb-thumb-tags">${pbGroupedTagIcons(thumbTags,cid,date,thumbRankButton)}</div>
     </div></div>`:
   `<div class="pb-slot-row"><span class="pb-slot-number">${i+1}</span><span>${archiveEscape(name)}${tags}${extra}<small>${listDetails}</small></span><strong>${booster}${Number.isFinite(growth)?dashboardSigned(growth):'—'}</strong></div>`;
  }).join(''):'<div class="dashboard-empty">no top slots saved for this day. Use edit to record positions.</div>';
@@ -23207,18 +23246,16 @@ function pbRenderBots(){if(!state.meta.size)return;
  const {baseline, to:statusDate}=pbPortfolioComparisonRange();
  const box=document.getElementById('rows');if(!box)return;
  const shown=filtered;
- const statusMarks=b=>pbManualBoosterInline(b.cid,statusDate)+pbRestrictionLinks(b.cid,b.name,statusDate)+
-   (pbAttentionStatus(b.cid,statusDate)==='violation'?pbAttentionInline(b.cid,statusDate):'');
  pbSyncCompactBotToolbar?.(allRows,filtered);
- box.innerHTML=shown.map((b,index)=>{const startValue=b.startMessages,nowValue=b.messages,growthValue=b.growth,marks=statusMarks(b);
+ box.innerHTML=shown.map((b,index)=>{const startValue=b.startMessages,nowValue=b.messages,growthValue=b.growth,tags=pbGroupedDisplayTags(b.cid,statusDate,performance,awards);
  const avatar=pbSlotAvatar(b.cid);
  const toolsId='pb-bot-tools-'+index;
  return `<tr class="pb-bot-data-row">
  <td>
-   <span class="pb-row-name">${avatar?`<img class="pb-row-avatar" src="${archiveEscape(avatar)}" width="24" height="24" alt="" loading="lazy" decoding="async">`:''}${pbSharedBotIdentity(b,null)}${marks?`<span class="pb-row-status-tags">${marks}</span>`:''}${showCid?`<button type="button" class="pb-row-copy pb-row-cid" data-pb-copy-cid="${archiveEscape(b.cid)}" aria-label="copy CID for ${archiveEscape(b.name)}" title="Copy CID">${archiveEscape(b.cid)}</button>`:''}</span>
-   <span class="pb-row-ranking">${pbPerformanceInline(b.cid,performance)}</span>
-   <button class="pb-row-fold" type="button" aria-expanded="false" aria-controls="${toolsId}" aria-label="actions for ${archiveEscape(b.name)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 6 4.5 4.5L12.5 6"/></svg></button>
-   <span class="pb-row-tools" id="${toolsId}" hidden><button type="button" class="pb-row-chart" data-pb-graph-cid="${archiveEscape(b.cid)}" data-pb-graph-from="${archiveEscape(baseline)}" data-pb-graph-day="${archiveEscape(statusDate)}" aria-label="open chart for ${archiveEscape(b.name)}" title="chart"><span aria-hidden="true">⌁</span> charts</button><button type="button" class="pb-row-event" data-pb-bot-event="${archiveEscape(b.cid)}" data-pb-bot-day="${archiveEscape(statusDate)}" aria-label="edit events for ${archiveEscape(b.name)}" title="events"><span aria-hidden="true">✦</span> events</button>${pbSlotAwardsExtra(b.cid,awards)}
+   <span class="pb-row-name">${avatar?`<img class="pb-row-avatar" src="${archiveEscape(avatar)}" width="24" height="24" alt="" loading="lazy" decoding="async">`:''}${pbSharedBotIdentity(b,null)}${showCid?`<button type="button" class="pb-row-copy pb-row-cid" data-pb-copy-cid="${archiveEscape(b.cid)}" aria-label="copy CID for ${archiveEscape(b.name)}" title="Copy CID">${archiveEscape(b.cid)}</button>`:''}</span>
+   <span class="pb-row-ranking pb-grouped-tags">${pbGroupedTagIcons(tags,b.cid,statusDate)}</span>
+   <button class="pb-row-fold" type="button" aria-expanded="false" aria-controls="${toolsId}" aria-label="details for ${archiveEscape(b.name)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 6 4.5 4.5L12.5 6"/></svg></button>
+   <span class="pb-row-tools" id="${toolsId}" hidden>${tags.length?`<span class="pb-grouped-detail-labels">${tags.map(tag=>`<span>${archiveEscape(tag.label)}</span>`).join('')}</span>`:''}<button type="button" class="pb-row-chart" data-pb-graph-cid="${archiveEscape(b.cid)}" data-pb-graph-from="${archiveEscape(baseline)}" data-pb-graph-day="${archiveEscape(statusDate)}" aria-label="open chart for ${archiveEscape(b.name)}" title="chart"><span aria-hidden="true">⌁</span> charts</button><button type="button" class="pb-row-event" data-pb-bot-event="${archiveEscape(b.cid)}" data-pb-bot-day="${archiveEscape(statusDate)}" aria-label="edit events for ${archiveEscape(b.name)}" title="events"><span aria-hidden="true">✦</span> events</button>
    </span>
  </td>
  <td class="pb-bot-export-value" aria-label="start messages: ${Number.isFinite(startValue)?fmt.format(startValue):'unknown'}">${Number.isFinite(startValue)?fmt.format(startValue):'—'}</td>
@@ -30192,5 +30229,26 @@ body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-preview-filter-r
  mountMenus();tabs('graph');
 })();</script>
 <script src="official-analytics.js?v=13"></script>
+<style id="pb-approved-grouped-tags">
+body.dashboard-shell .pb-grouped-tags{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:0}
+body.dashboard-shell .pb-grouped-tags .pb-owner-tag{--pb-owner-tag-size:15px}
+body.dashboard-shell .pb-grouped-tags .pb-grouped-tag,
+body.dashboard-shell .pb-grouped-tags .pb-grouped-rank-button{
+ display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:4px!important;
+ flex:none!important;width:auto!important;min-width:0!important;height:auto!important;min-height:0!important;
+ margin:0!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important;
+ vertical-align:middle;line-height:1!important;
+}
+body.dashboard-shell .pb-grouped-tags .pb-grouped-rank-button>span{display:inline-flex}
+body.dashboard-shell .pb-slot-thumb-footer .pb-thumb-tags{min-height:16px}
+body.dashboard-shell .pb-slot-thumb-footer .pb-thumb-tags .pb-owner-tag{--pb-owner-tag-size:13px}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-bot-data-row>td:nth-child(2){grid-area:3/1!important}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-bot-data-row>td:nth-child(3){grid-area:3/3!important}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-bot-data-row>td:nth-child(4){grid-area:3/2!important}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-ranking.pb-grouped-tags{grid-area:2/1/3/3;min-height:19px}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-fold{grid-area:2/3}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-tools:not([hidden]){display:flex!important;flex-wrap:wrap;gap:5px;margin-left:0}
+body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-grouped-detail-labels{display:flex;gap:4px 12px;flex-wrap:wrap;flex:0 0 100%;font-size:11px;line-height:1.35;color:#cdb9cd}
+</style>
 </body>
 </html>
