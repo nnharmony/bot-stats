@@ -22133,12 +22133,23 @@ function rankingsRowDetails(tab,r){
  if(tab==='breakouts')return `${total} · +${fmt.format(r.growth)} · normal ${rankingsFloat(r.typical)}/day${r.best30?' · 🏅 30D personal best':''}`;
  return `${total} · +${fmt.format(r.growth)} msgs · ${rankingsFloat(r.share)}% of measured portfolio${since}`;
 }
+function rankingsVisibleRows(tab,rows=[]){
+ if(tab!=='hot'&&tab!=='leader')return rows;
+ return rows.filter(r=>{
+  if(r.unknown)return true; // An unranked missing reading isn't a zero.
+  if(tab==='hot')return Number.isFinite(r.score)&&r.score>0&&rankingsFloat(r.score)!==rankingsFloat(0);
+  if(!Number.isFinite(r.growth)||r.growth<=0)return false;
+  return rankingsConfig.leaderSort!=='relative'||r.relative===null||
+   (Number.isFinite(r.relative)&&r.relative>0&&rankingsPercent(r.relative)!==rankingsPercent(0));
+ });
+}
 function rankingsRowsMarkup(tab,rows){return rows.map((r,i)=>`<div class="rankings-entry"><div class="rankings-position">${r.unknown||(tab==='leader'&&rankingsConfig.leaderSort==='relative'&&r.relative===null)?'':i+1}</div><div><div class="rankings-name">${archiveEscape(r.name)}</div><div class="rankings-details">${archiveEscape(rankingsRowDetails(tab,r))}</div></div><div class="rankings-highlight">${archiveEscape(rankingsRowLabel(tab,r))}</div></div>`).join('')}
 function rankingsRenderHome(){rankingsLoad();for(const [tab,id] of Object.entries({new:'rankingsHomeNew',leader:'rankingsHomeLeader',breakouts:'rankingsHomeBreakouts',hot:'rankingsHomeHot'})){
  const box=document.getElementById(id);if(!box)continue;
  const period=tab==='new'?'1':tab==='leader'?'1':tab==='breakouts'?'1':'7';
  const res=rankingsBuild(tab,period);
- box.innerHTML=res.rows.length?rankingsRowsMarkup(tab,res.rows):`<div class="rankings-empty">${archiveEscape(res.description||'No qualifying comparable bots yet.')}</div>`;
+ const visibleRows=rankingsVisibleRows(tab,res.rows);
+ box.innerHTML=visibleRows.length?rankingsRowsMarkup(tab,visibleRows):`<div class="rankings-empty">${archiveEscape(res.rows.length?'No qualifying comparable bots yet.':res.description||'No qualifying comparable bots yet.')}</div>`;
  if(tab==='hot'){const sum=document.getElementById('rankingsHomeScore');if(sum)sum.textContent=res.window?.valid?`${rankingsFloat(res.score)} · +${fmt.format(res.totalGrowth)} messages · 7D${res.incomplete?' · partial':''}`:'Profile score · waiting for 7D snapshots';}
  }}
 function rankingsSyncHubButtons(tab,date){
@@ -22206,7 +22217,8 @@ function rankingsRenderHub(){rankingsLoad();const tab=rankingsConfig.tab,info=ra
      rankingsDateLabel(start)+" → "+rankingsDateLabel(end):res.description;
    meta.hidden=!meta.textContent;
  }
- if(box)box.innerHTML=res.rows?.length?rankingsRowsMarkup(tab,res.rows):`<div class="rankings-empty">${archiveEscape(res.description||'No qualifying bots for this period.')}</div>`;
+ const visibleRows=rankingsVisibleRows(tab,res.rows);
+ if(box)box.innerHTML=visibleRows.length?rankingsRowsMarkup(tab,visibleRows):`<div class="rankings-empty">${archiveEscape(res.rows?.length?'No qualifying bots for this period.':res.description||'No qualifying bots for this period.')}</div>`;
  if(sum)sum.hidden=true;
 }
 function rankingsInit(){rankingsLoad();
