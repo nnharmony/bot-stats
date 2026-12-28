@@ -22040,7 +22040,7 @@ function rankingsBuild(tab,period,options={}){
      const periodData=period==='current'?rankingsCurrentWeekData():rankingsClosedWeekData();
      result=periodData?.res||null;
    }else if(/^[0-9]+$/.test(String(period))){
-     const latest=rankingsDays().at(-1)?.date;
+     const latest=options.endDate||rankingsDays().at(-1)?.date;
      if(latest)result=rankingsHotForSpan(rankingsAddDays(latest,-Number(period)),latest,null,true);
    }
    if(!result)return {rows:[],window:{valid:false},description:'No matching snapshots available yet.',publicCount:rankingsPublicBots().length};
@@ -22050,7 +22050,7 @@ function rankingsBuild(tab,period,options={}){
      result.description;
    return {...result,window:{valid:result.valid},description:label};
  }
- const w=rankingsWindow(period,tab==='breakouts'?(options.endDate||''):'',tab!=='leader'),publicBots=rankingsPublicBots();
+ const w=rankingsWindow(period,tab==='breakouts'||tab==='leader'?(options.endDate||''):'',tab!=='leader'),publicBots=rankingsPublicBots();
  if(!w.valid)return{rows:[],window:w,missing:true,description:w.reason,publicCount:publicBots.length};
   if(tab==='breakouts')return rankingsBreakouts(w,publicBots,options);
  if(tab==='leader'){
@@ -22756,28 +22756,37 @@ let pbBotsExport='';
 const pbTinyCrownSvg=(()=>{
  const icon=document.querySelector('#pbBackToTop svg');return icon?icon.outerHTML:'';
 })();
-function pbPerformanceTags(){
+function pbPerformanceTags(day='',memberships=null){
  const limit=5;
  const map=new Map();
+ const remember=(id,entry)=>{
+  if(!memberships)return;
+  if(!memberships.has(id))memberships.set(id,new Map());
+  memberships.get(id).set(entry.kind,entry);
+ };
  // Higher placement wins across rankings; category breaks *equal-rank* ties.
  // A #1 popular therefore wins over a #4 leader.
  const groups=[['leader','leader',0],['hot','popular',1],['breakouts','breakout',2]];
  for(const [tab,label,weight] of groups){
-  let r;try{r=rankingsBuild(tab,tab==='hot'?'7':'1',{minimum:0})}catch(_){r=null}
-  (r?.rows||[]).slice(0,limit).forEach((bot,i)=>{
+  let r;try{r=rankingsBuild(tab,tab==='hot'?'7':'1',{minimum:0,endDate:day})}catch(_){r=null}
+  const rows=memberships?rankingsVisibleRows(tab,r?.rows).filter(item=>!item.unknown&&item.growth>0):(r?.rows||[]);
+  rows.slice(0,limit).forEach((bot,i)=>{
    const id=String(bot.cid),position=i+1,previous=map.get(id);
-   if(!previous || position<previous.position || (position===previous.position && weight<previous.weight)){
-    map.set(id,{text:`#${position} ${label}`,kind:label,position,weight});
-   }
+   const entry={text:`#${position} ${label}`,kind:label,position,weight};
+   remember(id,entry);
+   if(!previous || position<previous.position || (position===previous.position && weight<previous.weight))map.set(id,entry);
   });
  }
  try{
-  const latest=rankingsDays().at(-1)?.date;
+  const latest=day||rankingsDays().at(-1)?.date;
   if(latest){
    for(const bot of rankingsPublicBots()){
     const published=effectiveNewCreationDate(bot.cid);
-    if(published && published<=latest && rankingsDateDelta(published,latest)<=30 && !map.has(String(bot.cid)))
-     map.set(String(bot.cid),{text:'• new',kind:'new',position:Infinity,weight:3});
+    if(published && published<=latest && rankingsDateDelta(published,latest)<=30){
+     const id=String(bot.cid),entry={text:'• new',kind:'new',position:Infinity,weight:3};
+     remember(id,entry);
+     if(!map.has(id))map.set(id,entry);
+    }
    }
   }
  }catch(_){ }
@@ -26650,7 +26659,8 @@ body.dashboard-shell #buzzingHomeHost > #eventsPanel[slot="home-desk-events"]{
 #buzzingHomeHost > #eventsPanel[slot] :is(.pb-desk-pill[aria-pressed=true],.pb-desk-select[aria-expanded=true]){background:#52233b;color:#fff3fa}
 #buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter:not([hidden]){display:block;padding:0 0 10px}
 #buzzingHomeHost > #eventsPanel[slot] :is(.pb-desk-filter-tabs,.pb-desk-character-tools){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-#buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter-tabs .pb-desk-pill{border-radius:999px}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter-tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter-tabs .pb-desk-pill{border-radius:999px;padding-inline:4px}
 #buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter-content{margin-top:8px}
 #buzzingHomeHost > #eventsPanel[slot] .pb-desk-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 #buzzingHomeHost > #eventsPanel[slot] .pb-desk-character-tools input{
@@ -27628,8 +27638,9 @@ function pbBulkEventDraft(events,cid,date,tag){
   // Creator Desk uses a single dated roster. Its filters never edit event data.
   const deskActive=()=>$('eventsPanel').slot==='home-desk-events';
   let deskStarted=false,deskSort='newest',deskMin=null,deskIds=null;
-  const deskTags=new Set();
-  const deskTagLabels=['edit','avatar','booster','web','restricted','ban','violation','freeze','frozen','capped'];
+  const deskTags=new Set(),deskEvents=new Set();
+  const deskTagLabels=['edit','avatar','booster','web','ban','violation'];
+  const deskEventLabels=['leader','popular','new','breakout','capped','freeze','frozen','banned','restricted'];
   const deskLimits=[[10000,'<10K'],[100000,'<100K'],[250000,'<250K'],[500000,'<500K'],[1000000,'<1M']];
   const deskDateLabel=el('span','pb-desk-date-label','date');
   deskDateLabel.setAttribute('aria-hidden','true');
@@ -27686,7 +27697,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     syncDeskTools();
   };
   const deskSectionButtons=new Map();
-  for(const section of ['tags','messages','characters']){
+  for(const section of ['tags','events','messages','characters']){
     const b=deskPill(section,()=>{deskSection=section;renderDeskFilters();});
     deskSectionButtons.set(section,b);deskSections.append(b);
   }
@@ -27727,13 +27738,14 @@ function pbBulkEventDraft(events,cid,date,tag){
       deskBody.replaceChildren(deskCharControls,deskCharList);renderDeskCharacterOptions();return;
     }
     deskOptions.replaceChildren();
-    if(deskSection==='tags'){
-      for(const tag of deskTagLabels){
+    if(deskSection==='tags'||deskSection==='events'){
+      const filters=deskSection==='events'?deskEvents:deskTags;
+      for(const tag of deskSection==='events'?deskEventLabels:deskTagLabels){
         const b=deskPill(tag,()=>{
-          if(deskTags.has(tag))deskTags.delete(tag);else deskTags.add(tag);
-          deskPillState(b,deskTags.has(tag));pbRefreshSharedEvents();
+          if(filters.has(tag))filters.delete(tag);else filters.add(tag);
+          deskPillState(b,filters.has(tag));pbRefreshSharedEvents();
         });
-        deskPillState(b,deskTags.has(tag));deskOptions.append(b);
+        deskPillState(b,filters.has(tag));deskOptions.append(b);
       }
     }else{
       for(const [max,label] of [[null,'all'],...deskLimits]){
@@ -27743,11 +27755,14 @@ function pbBulkEventDraft(events,cid,date,tag){
     }
     deskBody.replaceChildren(deskOptions);
   }
-  function deskRowStatus(cid,day,data,historyView){
+  function deskRowStatus(cid,day,data,historyView,rankEvents){
     const raw=new Set(data.exact.flatMap(dashboardEventTags));
     const restrictions=['restricted','age_restricted','age_restriction','age-restricted','age-restriction'];
-    let restricted=false;
+    let restricted=false,banned=false;
     for(const row of [...data.priorRows,...data.exact]){
+      if(typeof row.status?.banned==='boolean')banned=row.status.banned;
+      else if(row.tags?.some(t=>['ban','shadow_ban','shadowban','hard_ban','banned'].includes(t)))banned=true;
+      else if(row.tags?.some(t=>['unban','unbanned','ban_resolved'].includes(t)))banned=false;
       for(const tag of restrictions){
         if(typeof row.status?.[tag]==='boolean')restricted=row.status[tag];
         else if(row.tags?.includes(tag))restricted=true;
@@ -27759,16 +27774,19 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(raw.has('edit'))tags.add('edit');
     if(raw.has('avatar'))tags.add('avatar');
     if(raw.has('alert')||raw.has('booster'))tags.add('booster');
-    if(data.active.tagged||raw.has('web')||raw.has('__tagged_off__')||data.prior.tagged)tags.add('web');
-    if(restricted)tags.add('restricted');
-    if(data.active.banned||data.prior.banned||['ban','shadow_ban','shadowban','hard_ban','banned','unbanned'].some(t=>raw.has(t)))tags.add('ban');
+    if(data.active.tagged||raw.has('web')||raw.has('tagged')||raw.has('__tagged_off__')||data.prior.tagged)tags.add('web');
+    if(['ban','shadow_ban','shadowban','hard_ban','banned'].some(t=>raw.has(t)))tags.add('ban');
     if(raw.has('violation'))tags.add('violation');
-    if(cell?.hasFreeze||Number.isInteger(cell?.ongoingFrom)||data.active.freeze||data.prior.freeze||raw.has('freeze'))tags.add('freeze');
-    if(cell?.frozen)tags.add('frozen');
-    if(cvIsCappedBy(cid,day)||raw.has('capped'))tags.add('capped');
+    const events=new Map(rankEvents?.get(cid)||[]);
+    if(raw.has('new')||raw.has('created')||effectiveNewCreationDate(cid)===day)events.set('new',{text:'• new',kind:'new'});
+    if(restricted)events.set('restricted',null);
+    if(banned)events.set('banned',null);
+    if(cell?.frozen)events.set('frozen',null);
+    else if(cell?.hasFreeze||Number.isInteger(cell?.ongoingFrom)||data.active.freeze)events.set('freeze',null);
+    if(cvIsCappedBy(cid,day)||raw.has('capped'))events.set('capped',null);
     const freezes=deskSort==='freezes'?cells.filter(c=>c.day<=dayNum&&c.hasFreeze).length:null;
     const value=deskSort==='value'?cvTimelineModel?.accounts[cid]?.rows?.findLast(r=>r.date<=day&&Number.isFinite(r.total))?.total:null;
-    return {tags,freezes,value};
+    return {tags,events,freezes,value};
   }
   let currentEventMode='edit',bulkMode=false,bulkBusy=false,bulkDay='';
   const bulkSelected=new Set(),boosterCheckedByDay=new Map();
@@ -27893,15 +27911,17 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(links.includes('data-pb-restriction="bans"'))tags.delete('banned');
     if(links.includes('data-pb-restriction="freezes"'))tags.delete('freeze');
     if(deskStatus){
-      if(deskStatus.tags.has('frozen')){tags.delete('freeze');if(!links.includes('data-pb-restriction="freezes"'))tags.add('frozen');}
-      else if(deskStatus.tags.has('freeze')&&!links.includes('data-pb-restriction="freezes"')&&!changes.includes('freeze resolved'))tags.add('freeze');
-      if(deskStatus.tags.has('restricted'))tags.add('age_restricted');
-      if(deskStatus.tags.has('capped'))tags.add('capped');
+      if(deskStatus.events.has('frozen')){tags.delete('freeze');if(!links.includes('data-pb-restriction="freezes"'))tags.add('frozen');}
+      else if(deskStatus.events.has('freeze')&&!links.includes('data-pb-restriction="freezes"'))tags.add('freeze');
+      if(deskStatus.events.has('restricted'))tags.add('age_restricted');
+      if(deskStatus.events.has('capped'))tags.add('capped');
+      if(deskStatus.events.get('new')?.text==='• new'&&rankMap.get(cid)?.kind==='new')tags.delete('new');
     }
     const status=[...tags].map(tag=>tag==='alert'
       ? `<span>${pbManualBoosterInline(cid,day)} booster</span>`
       : `<span>${archiveEscape(tagLabel[tag]||tag)}</span>`).join('');
-    const details=pbPerformanceInline(cid,rankMap)+(deskStatus?.tags.has('frozen')?links.replace('>❄</span> freeze','>❄</span> frozen'):links)+status+changes.map(t=>`<span>${archiveEscape(t)}</span>`).join('');
+    const matchingBadge=deskStatus&&[...deskEvents].map(tag=>deskStatus.events.get(tag)).filter(Boolean).sort((a,b)=>(a.position??Infinity)-(b.position??Infinity)||(a.weight??3)-(b.weight??3))[0];
+    const details=pbPerformanceInline(cid,matchingBadge?new Map([[cid,matchingBadge]]):rankMap)+(deskStatus?.events.has('frozen')?links.replace('>❄</span> freeze','>❄</span> frozen'):links)+status+changes.map(t=>`<span>${archiveEscape(t)}</span>`).join('');
     const metric=deskSort==='messages'?bot.messages:deskSort==='freezes'?deskStatus?.freezes:deskSort==='value'?deskStatus?.value:null;
     const metricLabel=deskSort==='messages'?'messages':deskSort==='freezes'?'freeze days':'CV';
     const extra=deskStatus&&character&&deskSort!=='newest'&&Number.isFinite(metric)?`<small class="pb-desk-metric">${fmt.format(deskSort==='value'?Math.round(metric*10)/10:metric)} ${metricLabel}</small>`:'';
@@ -27918,7 +27938,8 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(desk)deskDateCaption();
     if(bulkMode&&!bulkBusy&&bulkDay!==day)resetBulkEvents();
     syncBulkEvents();
-    const map=pbPerformanceTags();
+    const rankEvents=desk?new Map():null;
+    const map=pbPerformanceTags(desk?day:'',rankEvents);
     if(eventForm.parentElement!==eventParking)eventParking.append(eventForm);
     const checking=editing&&boosterMode,search=desk?'':eventSearch.value.trim().toLowerCase();
     boosterCandidates=checking?botsForDate(day,'',true,true).filter(pbBoosterCheckEligible):[];
@@ -27941,8 +27962,9 @@ function pbBulkEventDraft(events,cid,date,tag){
         const cell=view.history(id).cells[selectedDay-view.first];
         if(cell&&Number.isFinite(cell.displayGrowth))bot.growth=cell.displayGrowth;
         if(limit!==null&&(!Number.isFinite(bot.messages)||bot.messages>=limit))continue;
-        const data=recordsFor(id,day),status=deskRowStatus(id,day,data,view);
+        const data=recordsFor(id,day),status=deskRowStatus(id,day,data,view,rankEvents);
         if(deskTags.size&&![...deskTags].some(tag=>status.tags.has(tag)))continue;
+        if(deskEvents.size&&![...deskEvents].some(tag=>status.events.has(tag)))continue;
         dataByCid.set(id,data);statusByCid.set(id,status);eligible.push(bot);
       }
       const metric=bot=>deskSort==='messages'?bot.messages:statusByCid.get(String(bot.cid))?.[deskSort];
@@ -27950,7 +27972,7 @@ function pbBulkEventDraft(events,cid,date,tag){
       eligible.sort((a,b)=>(deskSort==='newest'?0:number(b)-number(a))||pbEventsNewestFirst(a,b));
       rows.splice(0,rows.length,...eligible);
     }
-    if(!checking&&!bulkMode&&(!search||'profile'.includes(search))&&(!desk||(!deskTags.size&&deskMin===null&&deskIds===null))&&[...eventBot.options].some(o=>o.value==='__profile__')){
+    if(!checking&&!bulkMode&&(!search||'profile'.includes(search))&&(!desk||(!deskTags.size&&!deskEvents.size&&deskMin===null&&deskIds===null))&&[...eventBot.options].some(o=>o.value==='__profile__')){
       rows.push({cid:'__profile__',name:'profile',growth:null});
     }
     eventRows.innerHTML=rows.map(bot=>{
