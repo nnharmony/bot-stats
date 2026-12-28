@@ -26792,11 +26792,9 @@ body.dashboard-shell #buzzingHomeHost > #eventsPanel[slot="home-desk-events"]{
 #buzzingHomeHost > #eventsPanel[slot] .pb-desk-expanded [data-pb-event-edit-row][aria-expanded=true]{background:transparent!important}
 #buzzingHomeHost > #eventsPanel[slot] #eventSave{font-size:0!important}
 #buzzingHomeHost > #eventsPanel[slot] #eventSave::after{content:'save';font-size:.69rem}
-#buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag[data-tag=violation]>.pb-event-tag-icon,
-#buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag[data-tag=alert]>.pb-event-booster-icon{display:none!important}
-#buzzingHomeHost > #eventsPanel[slot] #eventTags :is([data-tag=violation],[data-tag=alert])::before{font-size:clamp(12px,4vw,16px);line-height:1}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag[data-tag=violation]>.pb-event-tag-icon{display:none!important}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags [data-tag=violation]::before{font-size:clamp(12px,4vw,16px);line-height:1}
 #buzzingHomeHost > #eventsPanel[slot] #eventTags [data-tag=violation]::before{content:'🚫'}
-#buzzingHomeHost > #eventsPanel[slot] #eventTags [data-tag=alert]::before{content:'⬆️'}
 /* The dropdown floats below its button; it never takes up a row in the roster. */
 #buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter:not([hidden]){
  position:fixed;inset:auto;top:var(--desk-pop-top);left:var(--desk-pop-left);width:var(--desk-pop-width);max-width:none;
