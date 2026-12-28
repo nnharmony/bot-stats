@@ -26760,17 +26760,23 @@ body.dashboard-shell #buzzingHomeHost > #eventsPanel[slot="home-desk-events"]{
  grid-column:1;grid-row:1;display:grid;align-items:center;grid-template-columns:24px minmax(0,1fr);gap:3px;margin:0;
 }
 #buzzingHomeHost > #eventsPanel[slot] .pb-desk-edit-tags>label{margin:0;font-size:.65rem;color:#baa3b6}
-#buzzingHomeHost > #eventsPanel[slot] #eventTags{gap:0!important;margin:0!important}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags{gap:2px!important;margin:0!important}
 #buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag{
  border:1px solid transparent!important;box-shadow:none!important;background:transparent!important;
  height:30px!important;min-height:30px!important;min-width:0!important;padding:0!important;
+ flex-direction:row!important;gap:0!important;border-radius:8px!important;
 }
 #buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag.active{background:#261323!important;border-color:#794263!important}
 #eventsPanel .pb-event-tag-icon svg{display:block;width:1em;height:1em}
 #buzzingHomeHost > #eventsPanel[slot] #eventTags .pb-event-tag-text{display:none!important}
-#buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag .pb-event-tag-icon{font-size:clamp(12px,4vw,16px)!important}
-#buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag[data-tag=alert] :is(.pb-orange-booster-arrow){width:15px!important;height:15px!important}
-#buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag[data-tag=alert] :is(.pb-orange-booster-arrow svg){width:12px!important;height:12px!important}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag :is(.pb-event-tag-icon,.pb-event-booster-icon){
+ display:grid!important;place-items:center;flex:none!important;width:18px;height:18px!important;
+ line-height:1!important;font-size:clamp(12px,4vw,16px)!important;
+}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag[data-tag=alert] .pb-orange-booster-arrow{
+ width:16px!important;height:16px!important;padding:0!important;background:transparent!important;
+}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag[data-tag=alert] .pb-orange-booster-arrow svg{width:16px!important;height:16px!important}
 #buzzingHomeHost > #eventsPanel[slot] :is(#eventClear,#eventSave){
  grid-row:1;min-width:0!important;min-height:29px;height:29px;margin:0!important;padding:2px 6px!important;
  background:#000!important;border:1px solid #63324c!important;border-radius:999px!important;color:#e3cddd;font-size:.69rem!important;
