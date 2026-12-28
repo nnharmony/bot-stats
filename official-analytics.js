@@ -153,7 +153,7 @@ view.append(screenshotButton,h('label','Last updated',{for:'pboaSavedDate'}),sel
 const result=h('div'), dashboard=h('section',null,{class:'pboa-dashboard','aria-label':'Analytics overview'});
 
 const history=h('section',null,{class:'pboa-history',hidden:'','aria-label':'History'}), historyControls=h('div',null,{class:'pboa-history-controls'});
-const trendMetric=h('select',null,{'aria-label':'History metric and period'}), filterRange=h('select',null,{'aria-label':'History month or date'}), dayFilter=input('date',{'aria-label':'History date'}), trend=h('div',null,{class:'pboa-history-table'});
+const trendMetric=h('select',null,{'aria-label':'History metric and period'}), filterRange=h('select',null,{'aria-label':'History month'}), trend=h('div',null,{class:'pboa-history-table'});
 let historyOldestFirst=false;
 for(const [period,name] of [['week','7 Days'],['all','All totals']]){
   const choices=h('optgroup',null,{label:name});
@@ -162,8 +162,7 @@ for(const [period,name] of [['week','7 Days'],['all','All totals']]){
 }
 trendMetric.value='week:messages';
 const historyPill=control=>{const pill=h('span',null,{class:'pboa-history-pill'});pill.append(control,h('span','›',{'aria-hidden':'true'}));return pill;};
-dayFilter.hidden=true;
-historyControls.append(historyPill(trendMetric),historyPill(filterRange),dayFilter);history.append(historyControls,trend);
+historyControls.append(historyPill(trendMetric),historyPill(filterRange));history.append(historyControls,trend);
 const editButton=button('Edit',()=>{
   if(mode){openEditor();return;}
   const r=rows.find(x=>x.date===select.value);if(r)begin('edit',r);
@@ -281,12 +280,10 @@ function render(want=select.value){
     if(!years.has(year))years.set(year,h('optgroup',null,{label:year}));
     years.get(year).append(h('option',monthLabel.format(new Date(month+'-01T12:00:00Z')),{value:month}));
   }
-  filterRange.replaceChildren(h('option','All dates',{value:'all'}),...years.values(),h('option','Choose date…',{value:'day'}));
-  filterRange.value=months.includes(chosen)||chosen==='all'||chosen==='day'?chosen:r.date.slice(0,7);
+  filterRange.replaceChildren(h('option','All dates',{value:'all'}),...years.values());
+  filterRange.value=months.includes(chosen)||chosen==='all'?chosen:r.date.slice(0,7);
   const range=filterRange.value, byMonth=months.includes(range);
-  if(!dayFilter.value)dayFilter.value=r.date;
-  dayFilter.hidden=range!=='day';
-  const display=list.filter(x=>range==='all'||(byMonth?x.date.startsWith(range):x.date===dayFilter.value));
+  const display=list.filter(x=>range==='all'||x.date.startsWith(range));
   if(historyOldestFirst)display.reverse();
   const showTracker=tracker&&(m!=='comments')&&(m!=='characters'||p==='week');
   const heading=['Date','PolyBuzz',...(showTracker?['Registered',...(m==='characters'?[]:['Difference'])]:[]),'View'];
@@ -306,7 +303,7 @@ function render(want=select.value){
   trend.replaceChildren(grid);
 }
 function dashEmpty(empty){editButton.hidden=historyButton.hidden=empty;if(empty)history.hidden=true;return empty;}
-for(const x of [select,trendMetric,filterRange,dayFilter])x.addEventListener('change',()=>render());
+for(const x of [select,trendMetric,filterRange])x.addEventListener('change',()=>render());
 root.addEventListener('toggle',()=>{if(root.open){reload();render();}});
 form.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;
   busy=true;storeBtn.disabled=true;skipButton.disabled=true;
@@ -593,8 +590,6 @@ style.textContent=`
 #pbOfficialAnalytics .pboa-history-pill{display:block;position:relative;min-width:0}
 #pbOfficialAnalytics .pboa-history-pill>span{position:absolute;inset-inline-end:11px;top:50%;transform:translateY(-50%);pointer-events:none;color:#b29cce}
 #pbOfficialAnalytics .pboa-history-pill select{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:100%;min-width:0;min-height:32px;padding:4px 26px 4px 12px;border:0;border-radius:999px;background:#1a102a;color:#ddd0e9;font:inherit;font-size:.79rem;text-overflow:ellipsis}
-#pbOfficialAnalytics .pboa-history-controls>input{box-sizing:border-box;width:100%;min-width:0;min-height:34px;grid-column:2;background:#1a102a;border-color:#463169}
-#pbOfficialAnalytics .pboa-history-controls>input[hidden]{display:none}
 #pbOfficialAnalytics .pboa-history-table .pboa-history-sort{padding:0;min-width:0;min-height:22px;border:0;background:none;color:inherit;font:inherit}
 #pbOfficialAnalytics .pboa-history-table{overflow:auto;max-height:420px}
 #pbOfficialAnalytics .pboa-history-table thead th{position:sticky;top:0;background:#100d13;z-index:1}
