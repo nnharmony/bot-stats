@@ -28051,7 +28051,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     }
     deskBody.replaceChildren(deskOptions);
   }
-  function deskRowStatus(cid,day,data,historyView,rankEvents){
+  function deskRowStatus(cid,day,data,historyView,rankEvents,freezeDay=day){
     const raw=new Set(data.exact.flatMap(dashboardEventTags));
     const restrictions=['restricted','age_restricted','age_restriction','age-restricted','age-restriction'];
     let restricted=false,banned=false;
@@ -28065,7 +28065,7 @@ function pbBulkEventDraft(events,cid,date,tag){
       }
     }
     const cells=historyView?.history(cid).cells||[];
-    const dayNum=pbHeatDayNumber(day),cell=cells[dayNum-(historyView?.first??Infinity)];
+    const dayNum=pbHeatDayNumber(freezeDay),cell=cells[dayNum-(historyView?.first??Infinity)];
     const tags=new Set();
     if(raw.has('edit'))tags.add('edit');
     if(raw.has('avatar'))tags.add('avatar');
@@ -28285,7 +28285,7 @@ function pbBulkEventDraft(events,cid,date,tag){
         if(showLast)bot.growth=observed.get(id)??null;
         if(!checking&&cell&&Number.isFinite(cell.displayGrowth))bot.growth=cell.displayGrowth;
         if(limit!==null&&(!Number.isFinite(bot.messages)||bot.messages>=limit))continue;
-        const data=recordsFor(id,day),status=deskRowStatus(id,day,data,view,rankEvents);
+        const data=recordsFor(id,day),status=deskRowStatus(id,day,data,view,rankEvents,deskSort==='freezes'?growthDay:day);
         if(deskTags.size&&![...deskTags].some(tag=>status.tags.has(tag)))continue;
         if(deskEvents.size&&![...deskEvents].some(tag=>status.events.has(tag)))continue;
         if(deskCharacterStatuses.size&&![...deskCharacterStatuses].some(tag=>status.events.has(tag)))continue;
@@ -28295,8 +28295,8 @@ function pbBulkEventDraft(events,cid,date,tag){
       const number=bot=>Number.isFinite(metric(bot))?metric(bot):-Infinity;
       eligible.sort((a,b)=>(deskSort==='newest'?0:number(b)-number(a))||pbEventsNewestFirst(a,b));
       rows.splice(0,rows.length,...eligible);
-      if(showLast&&eligible.some(bot=>Number.isFinite(bot.growth))){
-        deskGrowthCaption.textContent='growth · '+growthDay.slice(8)+'/'+growthDay.slice(5,7);
+      if(showLast&&eligible.some(bot=>Number.isFinite(bot.growth)||(deskSort==='freezes'&&Number.isFinite(statusByCid.get(String(bot.cid))?.freezes)))){
+        deskGrowthCaption.textContent=(deskSort==='freezes'?'freezes':'growth')+' · '+growthDay.slice(8)+'/'+growthDay.slice(5,7);
         deskGrowthCaption.hidden=false;
       }
     }
