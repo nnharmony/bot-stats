@@ -16930,12 +16930,10 @@ function initEventsTracker(){
 
   // One compact row in the user's chosen order. Keep original event IDs and
   // visible text labels; the booster uses the same orange arrow as bot lists.
-  const glyphById={violation:'🆘',banned:'🌙',edit:'☑️',avatar:'👤',tagged:'❀︎'};
+  const glyphById={violation:'🆘',banned:'🌙',edit:'☑️',avatar:'👤',tagged:'🌸'};
   tagBox.innerHTML=EVENT_TAGS.map(tag=>{
     const name=tag.id==='banned'?'ban':tag.id==='tagged'?'pure':tag.id==='alert'?'booster':tag.id;
-    const glyph=tag.id==='tagged'
-      ? `<span class="pb-event-tag-icon" aria-hidden="true">${PB_PURE_MARK}</span>`
-      : tag.id==='alert'
+    const glyph=tag.id==='alert'
       ? `<span class="pb-event-booster-icon" aria-hidden="true">${PB_ORANGE_BOOSTER_ARROW}</span>`
       : `<span class="pb-event-tag-icon" aria-hidden="true">${glyphById[tag.id]||''}</span>`;
     return `<button class="event-tag" type="button" data-tag="${tag.id}" aria-label="${name}" title="${name}" aria-pressed="false">${glyph}<span class="pb-event-tag-text">${name}</span></button>`;
