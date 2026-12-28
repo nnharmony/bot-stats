@@ -9814,7 +9814,7 @@ async function loadStatsData(){
           </div>
         </details>
         <div class="pb-chart-tag-simple">
-          ${graphTagButton('tagged','🌸','pure')}
+          ${graphTagButton('tagged','❀︎','pure')}
           ${graphTagButton('alert',PB_ORANGE_BOOSTER_ARROW,'booster')}
           ${graphTagButton('banned','🌙','banned')}
           ${graphTagButton('violation','🆘','violation')}
@@ -11728,6 +11728,7 @@ document.querySelector('#displayMode')
 
 // Orange booster arrow inspired by the PolyBuzz badge, reused on buttons and bots.
 const PB_ORANGE_BOOSTER_ARROW='<span class="pb-booster-mark pb-orange-booster-arrow"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M7 18V10.4H3.8L10 3.1l6.2 7.3H13V18H7Z" fill="currentColor"/></svg></span>';
+const PB_PURE_MARK='<svg width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.1c-1.6-2.9.4-4.1 1.8-3.1 1 .7 1.1 1.9.5 3.5 2.4-1.8 4.1-.5 3.5 1.3-.4 1.1-1.6 1.8-3.3 1.8 2.4 1.7 2 3.8.2 4.1-1.2.2-2.1-.6-2.7-2.2-.6 1.6-1.5 2.4-2.7 2.2-1.8-.3-2.2-2.4.2-4.1-1.7 0-2.9-.7-3.3-1.8-.6-1.8 1.1-3.1 3.5-1.3C5 3.9 5.2 2.7 6.2 2c1.4-1 3.4.2 1.8 3.1Z"/><circle cx="8" cy="7.5" r="1"/></svg>';
 const EVENTS_API='https://bot-events.nnharmony.workers.dev';
 const EVENTS_PROFILE='main';
 
@@ -11738,7 +11739,7 @@ const EVENT_TAGS=[
   {id:'banned',label:'🌙 Ban'},
   {id:'edit',label:'☑️ Edit'},
   {id:'avatar',label:'👤 Avatar'},
-  {id:'tagged',label:'🌸 pure'},
+  {id:'tagged',label:'pure'},
   {id:'alert',label:'🟠⬆ Booster'}
 ];
 
@@ -15463,7 +15464,7 @@ function eventTagLabel(tag){
   if(current) return current.label;
 
   const legacy={
-    web:'🌸 pure',
+    web:'pure',
     created:'💟 created',
     unbanned:'🔚 unbanned',
     top:'🔝 top'
@@ -15482,8 +15483,8 @@ function eventTagIcon(tag){
     freeze:'⏸️',
     banned:'🌙',
     edit:'☑️',
-    tagged:'🌸',
-    web:'🌸',
+    tagged:'❀︎',
+    web:'❀︎',
     violation:'🆘',
     created:'💟',
     unbanned:'🔚',
@@ -16253,7 +16254,7 @@ function eventCopyLabels(event){
   const labels=[...(event.tags || [])].map(eventTagLabel);
   if(event.status?.banned===true) labels.push('🌙 ban');
   if(event.status?.freeze===true) labels.push('⏸️ freeze started');
-  if(event.status?.tagged===true) labels.push('🌸 pure');
+  if(event.status?.tagged===true) labels.push('❀︎ pure');
   if(event.status?.banned===false) labels.push('🔚 unbanned');
   if(event.status?.freeze===false) labels.push('▶️ freeze ended');
   if(event.status?.tagged===false) labels.push('📴 pure off');
@@ -16929,10 +16930,12 @@ function initEventsTracker(){
 
   // One compact row in the user's chosen order. Keep original event IDs and
   // visible text labels; the booster uses the same orange arrow as bot lists.
-  const glyphById={violation:'🆘',banned:'🌙',edit:'☑️',avatar:'👤',tagged:'🌸'};
+  const glyphById={violation:'🆘',banned:'🌙',edit:'☑️',avatar:'👤',tagged:'❀︎'};
   tagBox.innerHTML=EVENT_TAGS.map(tag=>{
     const name=tag.id==='banned'?'ban':tag.id==='tagged'?'pure':tag.id==='alert'?'booster':tag.id;
-    const glyph=tag.id==='alert'
+    const glyph=tag.id==='tagged'
+      ? `<span class="pb-event-tag-icon" aria-hidden="true">${PB_PURE_MARK}</span>`
+      : tag.id==='alert'
       ? `<span class="pb-event-booster-icon" aria-hidden="true">${PB_ORANGE_BOOSTER_ARROW}</span>`
       : `<span class="pb-event-tag-icon" aria-hidden="true">${glyphById[tag.id]||''}</span>`;
     return `<button class="event-tag" type="button" data-tag="${tag.id}" aria-label="${name}" title="${name}" aria-pressed="false">${glyph}<span class="pb-event-tag-text">${name}</span></button>`;
@@ -17411,7 +17414,7 @@ function fullscreenPersistentTimelineEntries(tag,cids){
     if(!type) return;
 
     const icons=tag==='tagged'
-      ? {on:'🌸',off:eventTagIcon('__tagged_off__')}
+      ? {on:'❀︎',off:eventTagIcon('__tagged_off__')}
       : {on:'🌙',off:eventTagIcon('__banned_off__')};
 
     result.push({
@@ -17564,9 +17567,9 @@ function renderFullscreenTimelines(){
       fullscreenPersistentFilters('freeze','⏸️','▶️')
     ),
     fullscreenTimelineDetails(
-      '🌸 pure',
+      '❀︎ pure',
       tagged,
-      fullscreenPersistentFilters('tagged','🌸',eventTagIcon('__tagged_off__'))
+      fullscreenPersistentFilters('tagged','❀︎',eventTagIcon('__tagged_off__'))
     ),
     fullscreenTimelineDetails(
       '⬆ booster',
@@ -17691,7 +17694,7 @@ function renderFullscreenBots(){
     <div class="graph-event-filters" data-fs-graph-event-filters>
       ${[
         ['new','💟'],['edit','☑️'],['avatar','👤'],['capped','🔄'],
-        ['freeze','👻'],['tagged','🌸'],['alert','🔝'],['banned','🌙'],['violation','🆘'],
+        ['freeze','👻'],['tagged','❀︎'],['alert','🔝'],['banned','🌙'],['violation','🆘'],
         ['suspected','⏳'],['verified','⭕️'],['partial','❄️'],['total','⏹️'],['watching','⏺️'],['recovering','▶️'],
         ['rankRelative','❤️‍🔥'],['rankBreakouts','⚡️'],['rankHot','🔥']
       ].map(([tag,icon])=>`<button type="button" class="graph-event-filter ${(activeTags.includes(tag)||document.querySelector('#compareMetric')?.value===tag)?'active':''}" data-fs-graph-tag="${tag}" title="${tag}" aria-label="${tag}">${icon}</button>`).join('')}
@@ -25543,7 +25546,7 @@ function buzzEventMeta(row,{featuredValue='',dateBelow=false}={}){
  const kind=row.profileMilestone?'profile milestone':row.kind==='record'?'personal record':row.kind==='web'?'pure':row.kind;
  const tags={new:'new',avatar:'avatar',edit:'edit',ban:'banned',violation:'violation',web:'tagged',
    unbanned:'unbanned',ranking:'top',cap:'capped'};
- const mark=row.kind==='booster'?PB_ORANGE_BOOSTER_ARROW:
+ const mark=row.kind==='web'?PB_PURE_MARK:row.kind==='booster'?PB_ORANGE_BOOSTER_ARROW:
    tags[row.kind]?esc(eventTagIcon(tags[row.kind])):
    row.kind==='record'?'♛':icon(row.kind==='milestone'?'star':'event');
  return '<div class="buzz-event-meta"><span class="buzz-event-tag"><span class="buzz-tag-symbol" aria-hidden="true">'+mark+
@@ -26765,9 +26768,7 @@ body.dashboard-shell #buzzingHomeHost > #eventsPanel[slot="home-desk-events"]{
  height:30px!important;min-height:30px!important;min-width:0!important;padding:0!important;
 }
 #buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag.active{background:#261323!important;border-color:#794263!important}
-#eventsPanel #eventTags .event-tag[data-tag=tagged].active{background:#321623!important;border-color:#a35679!important;color:#f5bdd3!important}
-#eventsPanel .pb-desk-pill.pb-pure-tag[aria-pressed=true]{color:#f5bdd3;border-color:#a35679;background:#321623}
-#eventsPanel .pb-pure-badge{color:#f5bdd3;background:#321623;border-radius:999px;padding:2px 6px}
+#eventsPanel .pb-event-tag-icon svg{display:block;width:1em;height:1em}
 #buzzingHomeHost > #eventsPanel[slot] #eventTags .pb-event-tag-text{display:none!important}
 #buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag .pb-event-tag-icon{font-size:clamp(12px,4vw,16px)!important}
 #buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag[data-tag=alert] :is(.pb-orange-booster-arrow){width:15px!important;height:15px!important}
@@ -27895,13 +27896,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     }else if(!deskActive()&&deskExtras.parentElement===eventForm){
       eventActions.before(eventNoteField,photoBox);deskExtras.remove();deskClear.before(deskSave);
     }
-    const toolsOpen=deskActive()&&!deskFilter.hidden&&deskSection==='tags';
-    const parent=toolsOpen?deskFilter:eventPrivate;
-    if(bulkTools.parentElement!==parent){
-      if(parent===deskFilter)deskFilter.append(bulkTools,boosterSummary);
-      else eventRows.before(bulkTools,boosterSummary);
-    }
-    bulkTools.classList.toggle('pb-desk-standby',deskActive()&&!toolsOpen&&!bulkMode&&!boosterMode);
+
   }
   window.pbLeaveDeskRoster=()=>{deskFilter.hidden=true;syncDeskSectionButtons();syncDeskTools();pbRefreshSharedEvents();};
   const deskSectionButtons=new Map([['sort',deskSortPicker]]);
@@ -27991,11 +27986,10 @@ function pbBulkEventDraft(events,cid,date,tag){
     }else if(deskSection==='tags'||deskSection==='events'){
       const filters=deskSection==='events'?deskEvents:deskTags;
       for(const tag of deskSection==='events'?deskEventLabels:deskTagLabels){
-        const b=deskPill(deskSection==='tags'&&tag==='web'?'pure 🌸':tag,()=>{
+        const b=deskPill(deskSection==='tags'&&tag==='web'?'pure':tag,()=>{
           if(filters.has(tag))filters.delete(tag);else filters.add(tag);
           deskPillState(b,filters.has(tag));syncDeskSectionButtons();pbRefreshSharedEvents();
         });
-        if(deskSection==='tags'&&tag==='web')b.classList.add('pb-pure-tag');
         deskPillState(b,filters.has(tag));deskOptions.append(b);
       }
     }else{
@@ -28065,8 +28059,8 @@ function pbBulkEventDraft(events,cid,date,tag){
     pbRefreshSharedEvents();
   });
   function syncBulkEvents(){
-    syncDeskTools();bulkTools.hidden=!deskActive()&&currentEventMode!=='edit';bulkControls.hidden=!bulkMode;
-    boosterSummary.hidden=!((deskActive()||currentEventMode==='edit')&&boosterMode);
+    syncDeskTools();bulkTools.hidden=deskActive()||currentEventMode!=='edit';bulkControls.hidden=!bulkMode;
+    boosterSummary.hidden=deskActive()||currentEventMode!=='edit'||!boosterMode;
     boosterToggle.setAttribute('aria-pressed',String(boosterMode));
     boosterToggle.disabled=bulkBusy||bulkSelected.size>0;
     boosterToggle.title=bulkSelected.size?'Finish or cancel the current tag selection first.':'';
@@ -28117,7 +28111,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     finally{bulkBusy=false;if(!eventsState.unlocked)bulkSelected.clear();syncBulkEvents();pbRefreshSharedEvents();}
   });
   const tagLabel=Object.fromEntries(EVENT_TAGS.map(t=>[t.id,t.label.toLowerCase()]));
-  Object.assign(tagLabel,{web:'🌸 pure',freeze:'freeze',new:'new',age_restricted:'age restriction',shadowban:'shadow ban'});
+  Object.assign(tagLabel,{web:'pure',freeze:'freeze',new:'new',age_restricted:'age restriction',shadowban:'shadow ban'});
   function recordsFor(cid,date){
     const records=eventsState.events.filter(e=>String(e.cid)===String(cid)&&e.date<=date)
       .sort((a,b)=>a.date.localeCompare(b.date)||String(a.updatedAt||'').localeCompare(String(b.updatedAt||'')));
@@ -28180,7 +28174,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     }
     const status=[...tags].map(tag=>tag==='alert'
       ? `<span>${pbManualBoosterInline(cid,day)} booster</span>`
-      : `<span${tag==='tagged'?' class="pb-pure-badge"':''}>${archiveEscape(tagLabel[tag]||tag)}</span>`).join('');
+      : `<span>${archiveEscape(tagLabel[tag]||tag)}</span>`).join('');
     const matchingBadge=deskStatus&&[...deskEvents].map(tag=>deskStatus.events.get(tag)).filter(Boolean).sort((a,b)=>(a.position??Infinity)-(b.position??Infinity)||(a.weight??3)-(b.weight??3))[0];
     const details=pbPerformanceInline(cid,matchingBadge?new Map([[cid,matchingBadge]]):rankMap)+(deskStatus?.events.has('frozen')?links.replace('>❄</span> freeze','>❄</span> frozen'):links)+status+changes.map(t=>`<span>${archiveEscape(t)}</span>`).join('');
     const metric=deskSort==='messages'?bot.messages:deskSort==='freezes'?deskStatus?.freezes:null;
@@ -29257,7 +29251,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     for(const cid of selected){
       const row=el('div','pb-web-row'),meta=state.meta.get(cid);
       const label=el('span','',cvBotName(cid));
-      if(webTags.has(cid))label.append(el('small','pb-web-filter',' · pure 🌸'));
+      if(webTags.has(cid))label.append(el('small','pb-web-filter',' · pure'));
       if(isFullList){
         row.dataset.webCid=cid;row.dataset.search=(cvBotName(cid)+' '+cid).toLocaleLowerCase();
         const change=lastChange.get(cid);
