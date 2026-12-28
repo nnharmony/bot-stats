@@ -151,14 +151,19 @@ const view=h('div',null,{class:'pboa-date-select'});
 const screenshotButton=button('Screenshot',()=>showSavedScreenshot(select.value),{class:'pboa-shot-link'});
 view.append(screenshotButton,h('label','Last updated',{for:'pboaSavedDate'}),select);select.id='pboaSavedDate';
 const result=h('div'), dashboard=h('section',null,{class:'pboa-dashboard','aria-label':'Analytics overview'});
-const scope=h('select',null,{'aria-label':'History period'});
-scope.append(h('option','7 Days',{value:'week'}),h('option','All totals',{value:'all'}));
+
 const history=h('section',null,{class:'pboa-history',hidden:'','aria-label':'History'}), historyControls=h('div',null,{class:'pboa-history-controls'});
-const trendMetric=h('select',null,{'aria-label':'History metric'}), filterMode=h('select',null,{'aria-label':'History range'}), month=h('select',null,{'aria-label':'History month'}), dayFilter=input('date',{'aria-label':'History date'}), sortDates=h('select',null,{'aria-label':'History date order'}), trend=h('div',null,{class:'pboa-history-table'});
-for(const [k,label] of fields)trendMetric.append(h('option',label,{value:k}));trendMetric.value='messages';
-for(const [k,label] of [['all','All dates'],['month','Month'],['day','Date']])filterMode.append(h('option',label,{value:k}));filterMode.value='month';
-for(const [k,label] of [['latest','Latest first'],['oldest','Oldest first']])sortDates.append(h('option',label,{value:k}));
-historyControls.append(trendMetric,scope,filterMode,month,dayFilter,sortDates);history.append(historyControls,trend);
+const trendMetric=h('select',null,{'aria-label':'History metric and period'}), filterRange=h('select',null,{'aria-label':'History month or date'}), dayFilter=input('date',{'aria-label':'History date'}), trend=h('div',null,{class:'pboa-history-table'});
+let historyOldestFirst=false;
+for(const [period,name] of [['week','7 Days'],['all','All totals']]){
+  const choices=h('optgroup',null,{label:name});
+  for(const [key,label] of fields)choices.append(h('option',period==='week'?label:label+' · All',{value:period+':'+key}));
+  trendMetric.append(choices);
+}
+trendMetric.value='week:messages';
+const historyPill=control=>{const pill=h('span',null,{class:'pboa-history-pill'});pill.append(control,h('span','›',{'aria-hidden':'true'}));return pill;};
+dayFilter.hidden=true;
+historyControls.append(historyPill(trendMetric),historyPill(filterRange),dayFilter);history.append(historyControls,trend);
 const editButton=button('Edit',()=>{
   if(mode){openEditor();return;}
   const r=rows.find(x=>x.date===select.value);if(r)begin('edit',r);
@@ -200,7 +205,7 @@ function trackerMetrics(day,period,ctx){
 }
 const compactNumber=new Intl.NumberFormat('en-GB',{notation:'compact',maximumFractionDigits:1});
 const percentage=new Intl.NumberFormat('en-GB',{maximumFractionDigits:1,signDisplay:'exceptZero'});
-const monthLabel=new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
+const monthLabel=new Intl.DateTimeFormat('en-GB',{month:'long',timeZone:'UTC'});
 const openPanels=new Map([['week',true],['all',true]]);
 function showPanel(key,label,content,tail){
   const block=h('details',null,{class:'pboa-dash-section pboa-panel-'+key});
@@ -268,27 +273,40 @@ function render(want=select.value){
   result.replaceChildren(showPanel('week','7 days',weekBody,statsHead),
     showPanel('all','All',allBody,counted('Created',r.all.characters,' characters')));
   if(history.hidden)return;
-  const m=trendMetric.value,p=scope.value;
-  const months=[...new Set(list.map(x=>x.date.slice(0,7)))],chosen=month.value||r.date.slice(0,7);
-  month.replaceChildren(...months.map(m=>h('option',monthLabel.format(new Date(m+'-01T12:00:00Z')),{value:m})));
-  if(months.includes(chosen))month.value=chosen;
+  const [p,m]=trendMetric.value.split(':');
+  const months=[...new Set(list.map(x=>x.date.slice(0,7)))],chosen=filterRange.value||r.date.slice(0,7);
+  const years=new Map();
+  for(const month of months){
+    const year=month.slice(0,4);
+    if(!years.has(year))years.set(year,h('optgroup',null,{label:year}));
+    years.get(year).append(h('option',monthLabel.format(new Date(month+'-01T12:00:00Z')),{value:month}));
+  }
+  filterRange.replaceChildren(h('option','All dates',{value:'all'}),...years.values(),h('option','Choose date…',{value:'day'}));
+  filterRange.value=months.includes(chosen)||chosen==='all'||chosen==='day'?chosen:r.date.slice(0,7);
+  const range=filterRange.value, byMonth=months.includes(range);
   if(!dayFilter.value)dayFilter.value=r.date;
-  month.hidden=filterMode.value!=='month';dayFilter.hidden=filterMode.value!=='day';
-  const display=list.filter(x=>filterMode.value==='all'||(filterMode.value==='month'?x.date.startsWith(month.value):x.date===dayFilter.value));
-  if(sortDates.value==='oldest')display.reverse();
+  dayFilter.hidden=range!=='day';
+  const display=list.filter(x=>range==='all'||(byMonth?x.date.startsWith(range):x.date===dayFilter.value));
+  if(historyOldestFirst)display.reverse();
   const showTracker=tracker&&(m!=='comments')&&(m!=='characters'||p==='week');
   const heading=['Date','PolyBuzz',...(showTracker?['Registered',...(m==='characters'?[]:['Difference'])]:[]),'View'];
   const historyLines=display.filter(x=>x[p][m]).map(x=>{
     const met=showTracker?metrics(x.date,p):null,v=x[p][m];
     const other=m==='characters'&&met?.messages?{n:met.messages.positive}:met?.[m];
-    return [filterMode.value==='month'?x.date.slice(8):x.date.slice(8)+'/'+x.date.slice(5,7)+'/'+x.date.slice(2,4),v,
+    return [byMonth?x.date.slice(8):x.date.slice(8)+'/'+x.date.slice(5,7)+'/'+x.date.slice(2,4),v,
       ...(showTracker?[compact(other?.n),...(m==='characters'?[]:[compared(v,other,true)])]:[]),
       button('›',()=>{openPanels.set(p,true);render(x.date);view.scrollIntoView({block:'nearest'});},{class:'pboa-view-entry','aria-label':'View '+x.date})];
   });
-  trend.replaceChildren(historyLines.length?table(heading,historyLines):h('p','No entries for this selection.'));
+  if(!historyLines.length){trend.replaceChildren(h('p','No entries for this selection.'));return;}
+  const grid=table(heading,historyLines),dateHeading=grid.querySelector('thead th');
+  dateHeading.setAttribute('aria-sort',historyOldestFirst?'ascending':'descending');
+  dateHeading.replaceChildren(button('Date',()=>{
+    historyOldestFirst=!historyOldestFirst;render();trend.querySelector('.pboa-history-sort')?.focus({preventScroll:true});
+  },{class:'pboa-history-sort','aria-label':historyOldestFirst?'Date, oldest first. Show latest first.':'Date, latest first. Show oldest first.'}));
+  trend.replaceChildren(grid);
 }
 function dashEmpty(empty){editButton.hidden=historyButton.hidden=empty;if(empty)history.hidden=true;return empty;}
-for(const x of [select,scope,trendMetric,filterMode,month,dayFilter,sortDates])x.addEventListener('change',()=>render());
+for(const x of [select,trendMetric,filterRange,dayFilter])x.addEventListener('change',()=>render());
 root.addEventListener('toggle',()=>{if(root.open){reload();render();}});
 form.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;
   busy=true;storeBtn.disabled=true;skipButton.disabled=true;
@@ -571,8 +589,13 @@ style.textContent=`
 #pbOfficialAnalytics .pboa-dashboard-actions button[aria-expanded="true"]{background:#26183d}
 #pbOfficialAnalytics .pboa-date-select .pboa-shot-link{margin-right:auto;border-color:transparent;background:transparent;min-height:36px;color:#cbb6f2;font-size:12px;padding-inline:0}
 #pbOfficialAnalytics .pboa-history{border-top:1px solid var(--dash-rule);padding:8px}
-#pbOfficialAnalytics .pboa-history-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-bottom:6px}
-#pbOfficialAnalytics .pboa-history-controls :is(select,input){width:100%;min-width:0;font-size:12px;min-height:34px;background:#20162f;border-color:#463169}
+#pbOfficialAnalytics .pboa-history-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:295px;gap:7px;margin-bottom:10px}
+#pbOfficialAnalytics .pboa-history-pill{display:block;position:relative;min-width:0}
+#pbOfficialAnalytics .pboa-history-pill>span{position:absolute;inset-inline-end:11px;top:50%;transform:translateY(-50%);pointer-events:none;color:#b29cce}
+#pbOfficialAnalytics .pboa-history-pill select{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:100%;min-width:0;min-height:32px;padding:4px 26px 4px 12px;border:0;border-radius:999px;background:#1a102a;color:#ddd0e9;font:inherit;font-size:.79rem;text-overflow:ellipsis}
+#pbOfficialAnalytics .pboa-history-controls>input{box-sizing:border-box;width:100%;min-width:0;min-height:34px;grid-column:2;background:#1a102a;border-color:#463169}
+#pbOfficialAnalytics .pboa-history-controls>input[hidden]{display:none}
+#pbOfficialAnalytics .pboa-history-table .pboa-history-sort{padding:0;min-width:0;min-height:22px;border:0;background:none;color:inherit;font:inherit}
 #pbOfficialAnalytics .pboa-history-table{overflow:auto;max-height:420px}
 #pbOfficialAnalytics .pboa-history-table thead th{position:sticky;top:0;background:#100d13;z-index:1}
 #pbOfficialAnalytics .pboa-history-table button{min-width:34px;min-height:32px}
