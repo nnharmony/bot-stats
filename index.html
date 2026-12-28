@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="nl">
 <head>
-<link rel="stylesheet" href="tracker-tags-v1.css">
+<link rel="stylesheet" href="tracker-tags-v1.css?v=2">
 <script src="timeline-recovery.js?v=5"></script>
 <script src="cv-ledger-model.js?v=1"></script>
 <script>window.pbEnsureCvReplay=function(){if(new URLSearchParams(location.search).get("cv-replay")!=="1"||document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=14";document.head.appendChild(s);};if(new URLSearchParams(location.search).get("cv-replay")==="1")document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
@@ -6982,6 +6982,13 @@ body.dashboard-shell .dashboard-bot-growth .pb-bot-booster-inline,
 body.dashboard-shell #pbBotsView .pb-compact-main-table td:nth-child(4) .pb-bot-booster-inline{display:inline-flex!important;vertical-align:middle!important;margin-right:5px!important;margin-left:0!important;}
 body.dashboard-shell .dashboard-bot-growth .pb-orange-booster-arrow,
 body.dashboard-shell #pbBotsView .pb-compact-main-table td:nth-child(4) .pb-orange-booster-arrow{margin-left:0!important;}
+</style>
+<style id="pb-compact-top-slot-marks">
+body.dashboard-shell .pb-slot-thumb-footer .pb-thumb-growth{display:flex!important;align-items:center!important;gap:4px!important}
+body.dashboard-shell .pb-slot-thumb-footer .pb-thumb-growth .pb-bot-booster-inline{margin:0!important}
+body.dashboard-shell .pb-slot-thumb-footer .pb-thumb-growth .pb-owner-tag{--pb-owner-tag-size:12px}
+body.dashboard-shell .pb-slot-thumb-footer .pb-thumb-growth button.pb-restriction-freezes,
+body.dashboard-shell .pb-slot-row button.pb-restriction-freezes{width:16px!important;min-width:16px!important;height:16px!important;min-height:16px!important;padding:0!important;background:none!important;border:0!important;font-size:11px!important;line-height:1!important;box-shadow:none!important}
 </style>
 </head>
 
@@ -15499,13 +15506,14 @@ function eventTagIcon(tag){
 }
 
 
+const PB_ROUND_BOOSTER_SVG='<svg viewBox="0 .55 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M7 18V10.4H3.8L10 3.1l6.2 7.3H13V18H7Z" fill="currentColor"/></svg>';
 function pbOwnerTagIcon(tag,decorative=false){
   const aliases={web:'tagged',pure:'tagged',booster:'alert',ban:'banned',created:'new',frozen:'freeze',age_restricted:'restricted',top:'ranking',rankRelative:'leader',rankBreakouts:'breakout',rankHot:'popular'};
   const key=Object.prototype.hasOwnProperty.call(aliases,tag)?aliases[tag]:tag;
   const labels={alert:'booster',popular:'popular',breakout:'breakout',leader:'leader',edit:'edit',avatar:'avatar',new:'new',capped:'capped',freeze:'freeze',banned:'ban',inactive:'inactive',restricted:'restricted',violation:'violation',tagged:'pure',ranking:'ranking','no-edit':'no-edit'};
   if(!Object.prototype.hasOwnProperty.call(labels,key))return '';
   const label=tag==='frozen'?'frozen':labels[key];
-  return `<span class="pb-owner-tag" data-event-art="${key}" ${decorative?'aria-hidden="true"':`role="img" aria-label="${label}" title="${label}"`}>${key==='alert'?PB_ORANGE_BOOSTER_ARROW:''}</span>`;
+  return `<span class="pb-owner-tag" data-event-art="${key}" ${decorative?'aria-hidden="true"':`role="img" aria-label="${label}" title="${label}"`}>${key==='alert'?PB_ROUND_BOOSTER_SVG:''}</span>`;
 }
 
 function selectedEventTags(){
@@ -22838,12 +22846,12 @@ function pbAttentionStatus(cid,date){
  const flags=pbDatedBotFlags(cid,date);
  return flags.violation?'violation':flags.ban?'shadow':'';
 }
-function pbRestrictionLinks(cid,name,date,withLabel=false){
+function pbRestrictionLinks(cid,name,date,withLabel=false,placement='default'){
  const flags=pbDatedBotFlags(cid,date);
  const frozen=pbBotStatus(cid,date)==='freeze'||flags.manualFreeze;
  if(!flags.ban&&!frozen)return '';
  const icon=(kind,label,glyph)=>`<button type="button" class="pb-restriction-link pb-restriction-${kind}" data-pb-restriction="${kind}" data-pb-restriction-cid="${archiveEscape(cid)}" data-pb-restriction-day="${archiveEscape(date||'')}" aria-label="${archiveEscape(label+' for '+name+' · opens freezes and bans')}" title="${label}">${withLabel?`<span aria-hidden="true">${glyph}</span> ${label}`:glyph}</button>`;
- return (frozen?icon('freezes','freeze',pbOwnerTagIcon('freeze',true)):'')+(flags.ban?icon('bans','shadow ban',pbOwnerTagIcon('banned',true)):'');
+ return (frozen&&placement!=='slot-cover'?icon('freezes','freeze',placement.startsWith('slot-')?'❄':pbOwnerTagIcon('freeze',true)):'')+(flags.ban&&placement!=='slot-footer'?icon('bans','shadow ban',pbOwnerTagIcon('banned',true)):'');
 }
 function pbAttentionInline(cid,date){
  const status=pbAttentionStatus(cid,date);
@@ -22863,10 +22871,10 @@ function pbManualBoosterInline(cid,date){
   const boosted=(eventsState.events||[]).some(event=>String(event.cid)===String(cid) && String(event.date||'')===String(date||'') && (event.tags||[]).includes('alert'));
   return boosted?`<span class="pb-bot-booster-inline" title="booster">${pbOwnerTagIcon('alert')}</span>`:'';
 }
-function pbPerformanceInline(cid,tags){
+function pbPerformanceInline(cid,tags,compact=false){
  const data=tags?.get(String(cid));
  if(!data)return '';
- const art=pbOwnerTagIcon(data.kind,true);
+ const art=compact?'':pbOwnerTagIcon(data.kind,true);
  return `<span class="pb-performance-tag">${art?art+' ':''}${archiveEscape(art?String(data.text).replace(/^•\s*/, ''):data.text)}</span>`;
 }
 const pbCollectorSvg='<svg class="pb-col-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.8a5.4 5.4 0 0 0-7.6 0L12 6l-1.2-1.2a5.4 5.4 0 0 0-7.6 7.6L12 21l8.8-8.6a5.4 5.4 0 0 0 0-7.6z"/></svg>';
@@ -23141,7 +23149,7 @@ function pbRenderSlots(){
   const name=state.meta.get(cid)?.name||cid,growth=topSlotsGrowthForDate(date,cid),move=topSlotsMovement(date,cid,i);
   const messages=topSlotsMessagesForDate(date,cid),collectors=pbSlotCollectorsForDate(date,cid);
   const messageLabel=Number.isFinite(messages)?fmt.format(messages)+' messages':'— messages';
-  const tags=pbPerformanceInline(cid,performance)+pbRestrictionLinks(cid,name,date)
+  const tags=pbPerformanceInline(cid,performance,true)+pbRestrictionLinks(cid,name,date,false,thumbs?'slot-cover':'slot-list')
    +(pbBotStatus(cid,date)==='checking'?pbStatusInline(cid,date):'')
    +(pbAttentionStatus(cid,date)==='violation'?pbAttentionInline(cid,date):'');
   const booster=pbManualBoosterInline(cid,date);
@@ -23163,7 +23171,7 @@ function pbRenderSlots(){
     <div class="pb-slot-thumb-footer">
       <div class="pb-thumb-stat" title="collectors">${pbCollectorSvg}<span>${Number.isFinite(collectors)?fmt.format(collectors):'—'}</span></div>
       <div class="pb-thumb-stat" title="messages">${pbMessageOutlineSvg}<span>${Number.isFinite(messages)?fmt.format(messages):'—'}</span></div>
-      <div class="pb-thumb-growth">${booster}${Number.isFinite(growth)?dashboardSigned(growth):'—'}</div>
+      <div class="pb-thumb-growth">${booster}<span>${Number.isFinite(growth)?dashboardSigned(growth):'—'}</span>${pbRestrictionLinks(cid,name,date,false,'slot-footer')}</div>
     </div></div>`:
   `<div class="pb-slot-row"><span class="pb-slot-number">${i+1}</span><span>${archiveEscape(name)}${tags}${extra}<small>${listDetails}</small></span><strong>${booster}${Number.isFinite(growth)?dashboardSigned(growth):'—'}</strong></div>`;
  }).join(''):'<div class="dashboard-empty">no top slots saved for this day. Use edit to record positions.</div>';
@@ -25115,7 +25123,7 @@ const legacy=document.createElement('div');legacy.id='buzzingLegacyHome';legacy.
 while(oldHome.firstChild)legacy.append(oldHome.firstChild);
 oldHome.append(legacy);
 const host=document.createElement('div');host.id='buzzingHomeHost';host.lang='en';oldHome.prepend(host);
-const root=host.attachShadow({mode:'open'});root.innerHTML='<link rel="stylesheet" href="tracker-tags-v1.css"><style>'+HOME_STYLE+'</style>'+HOME_SHELL;
+const root=host.attachShadow({mode:'open'});root.innerHTML='<link rel="stylesheet" href="tracker-tags-v1.css?v=2"><style>'+HOME_STYLE+'</style>'+HOME_SHELL;
 const sharedChrome=document.createElement('div');sharedChrome.id='pbSharedTrackerChrome';oldHome.before(sharedChrome);
 const chromeRoot=sharedChrome.attachShadow({mode:'open'});
 const chromeStyle=document.createElement('style');chromeStyle.textContent=HOME_STYLE+`
