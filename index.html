@@ -26799,11 +26799,20 @@ body.dashboard-shell #buzzingHomeHost > #eventsPanel[slot="home-desk-events"]{
 #buzzingHomeHost > #eventsPanel[slot] #eventTags :is([data-tag=violation],[data-tag=alert])::before{font-size:clamp(12px,4vw,16px);line-height:1}
 #buzzingHomeHost > #eventsPanel[slot] #eventTags [data-tag=violation]::before{content:'🚫'}
 #buzzingHomeHost > #eventsPanel[slot] #eventTags [data-tag=alert]::before{content:'⬆️'}
-/* The six entrances keep their shape. The choices beneath them are plain text. */
-#buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter:not([hidden]){padding:0 2px 6px}
+/* The dropdown floats below its button; it never takes up a row in the roster. */
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter:not([hidden]){
+ position:fixed;inset:auto;top:var(--desk-pop-top);left:var(--desk-pop-left);width:var(--desk-pop-width);max-width:none;
+ max-height:var(--desk-pop-height,320px);box-sizing:border-box;overflow:auto;overscroll-behavior:contain;
+ margin:0;padding:5px 8px;z-index:95;background:#171018;color:#ecd9e7;
+ border:1px solid #63324c;border-radius:8px;box-shadow:0 8px 18px #0009;
+}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter[hidden]{display:none!important}
 #buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter-content{margin:0}
-#buzzingHomeHost > #eventsPanel[slot] .pb-desk-options{gap:0 8px}
-#buzzingHomeHost > #eventsPanel[slot] .pb-desk-options[data-section=sort]{grid-template-columns:repeat(4,minmax(0,1fr))}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter .pb-desk-options{grid-template-columns:minmax(0,1fr);gap:0}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter .pb-desk-options .pb-desk-pill{display:block;text-align:left;padding-inline:5px}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter .pb-desk-options .pb-desk-pill+.pb-desk-pill{border-top:1px solid #3a2838}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter .pb-desk-character-statuses{grid-template-columns:repeat(3,minmax(0,1fr))}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter .pb-desk-character-statuses .pb-desk-pill{text-align:center;border-top:0!important}
 #buzzingHomeHost > #eventsPanel[slot] :is(.pb-desk-options,.pb-desk-character-tools) .pb-desk-pill{
  min-height:30px;padding:4px 1px;border:0;border-radius:0;background:transparent;
  color:#beaebb;font-size:.75rem;font-weight:400;
@@ -27861,6 +27870,8 @@ function pbBulkEventDraft(events,cid,date,tag){
   deskSortPicker.setAttribute('aria-label','sort characters: latest');
   deskSortPicker.setAttribute('aria-controls','pbDeskFilters');
   const deskFilter=el('div','pb-desk-filter');deskFilter.id='pbDeskFilters';deskFilter.hidden=true;
+  deskFilter.setAttribute('role','group');
+  if(typeof deskFilter.showPopover==='function')deskFilter.setAttribute('popover','manual');
   const deskSections=el('div','pb-desk-filter-tabs'),deskBody=el('div','pb-desk-filter-content');
   deskFilter.append(deskBody);
   eventToolbar.append(deskSortPicker);
@@ -27900,21 +27911,61 @@ function pbBulkEventDraft(events,cid,date,tag){
   }
   window.pbLeaveDeskRoster=()=>{deskFilter.hidden=true;syncDeskSectionButtons();syncDeskTools();pbRefreshSharedEvents();};
   const deskSectionButtons=new Map([['sort',deskSortPicker]]);
-  function toggleDeskSection(section){
+  function positionDeskDropdown(){
+    if(deskFilter.hidden||!deskActive())return;
+    const trigger=deskSectionButtons.get(deskSection);
+    if(!trigger)return;
+    const anchor=trigger.getBoundingClientRect(),bounds=eventToolbar.getBoundingClientRect();
+    const viewport=window.visualViewport;
+    const top=anchor.bottom+5;
+    const width=Math.min(bounds.width,Math.max(anchor.width,deskSection==='characters'?278:144));
+    const left=Math.max(bounds.left,Math.min(anchor.left,bounds.right-width));
+    const bottom=(viewport?.offsetTop||0)+(viewport?.height||window.innerHeight);
+    deskFilter.style.setProperty('--desk-pop-top',top+'px');
+    deskFilter.style.setProperty('--desk-pop-left',left+'px');
+    deskFilter.style.setProperty('--desk-pop-width',width+'px');
+    deskFilter.style.setProperty('--desk-pop-height',Math.max(76,Math.min(385,bottom-top-58))+'px');
+  }
+  function toggleDeskSection(section,keyboard=false){
     deskFilter.hidden=!deskFilter.hidden&&deskSection===section;
     deskSection=section;
-    if(!deskFilter.hidden)renderDeskFilters();else syncDeskSectionButtons();
+    if(!deskFilter.hidden){
+      renderDeskFilters();
+      if(keyboard)deskFilter.querySelector('button')?.focus({preventScroll:true});
+    }else syncDeskSectionButtons();
     syncDeskTools();
   }
-  deskSortPicker.onclick=()=>toggleDeskSection('sort');
+  window.addEventListener('resize',positionDeskDropdown,{passive:true});
+  window.addEventListener('scroll',positionDeskDropdown,{passive:true});
+  window.visualViewport?.addEventListener('resize',positionDeskDropdown,{passive:true});
+  window.visualViewport?.addEventListener('scroll',positionDeskDropdown,{passive:true});
+  document.addEventListener('pointerdown',event=>{
+    if(deskFilter.hidden||!deskActive())return;
+    const path=event.composedPath();
+    if(path.includes(deskFilter)||[...deskSectionButtons.values()].some(button=>path.includes(button)))return;
+    deskFilter.hidden=true;syncDeskSectionButtons();
+  },true);
+  document.addEventListener('keydown',event=>{
+    if(event.key!=='Escape'||deskFilter.hidden||!deskActive())return;
+    event.preventDefault();
+    deskFilter.hidden=true;syncDeskSectionButtons();
+    deskSectionButtons.get(deskSection)?.focus({preventScroll:true});
+  });
+  deskSortPicker.onclick=event=>toggleDeskSection('sort',event.detail===0);
   const syncDeskSectionButtons=()=>{
+    if(!deskFilter.hidden&&deskActive()){
+      const trigger=deskSectionButtons.get(deskSection);
+      deskFilter.setAttribute('aria-label',deskSection==='sort'?'sort characters':trigger?.textContent||deskSection);
+      positionDeskDropdown();
+      if(deskFilter.hasAttribute('popover')&&!deskFilter.matches(':popover-open'))deskFilter.showPopover();
+    }else if(deskFilter.hasAttribute('popover')&&deskFilter.matches(':popover-open'))deskFilter.hidePopover();
     for(const [section,b] of deskSectionButtons){
       b.setAttribute('aria-expanded',String(!deskFilter.hidden&&section===deskSection));
       b.classList.toggle('has-filter',section==='events'?deskEvents.size>0:section==='tags'?deskTags.size>0:section==='messages'?deskMin!==null:section==='characters'?deskIds!==null||deskCharacterStatuses.size>0:deskSort!=='newest');
     }
   };
   for(const section of ['characters','messages','events','tags']){
-    const b=deskPill(section,()=>toggleDeskSection(section));
+    const b=deskPill(section,event=>toggleDeskSection(section,event.detail===0));
     b.setAttribute('aria-controls',deskFilter.id);
     deskSectionButtons.set(section,b);
     (section==='characters'?eventToolbar:deskSections).append(b);
