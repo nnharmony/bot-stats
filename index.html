@@ -26834,6 +26834,23 @@ body.dashboard-shell #buzzingHomeHost > #eventsPanel[slot="home-desk-events"]{
 #buzzingHomeHost > #eventsPanel[slot] .pb-desk-click-row :is(.pb-desk-copy-cid,.pb-restriction-link){position:relative;z-index:2}
 #buzzingHomeHost > #eventsPanel[slot] .pb-desk-click-row .pb-desk-hit:focus:not(:focus-visible){outline:none}
 #buzzingHomeHost > #eventsPanel[slot] .pb-desk-profile-link{display:block;width:max-content;color:#dab2ce;font-size:.72rem;margin:5px 0}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-options[data-section=messages]{grid-template-columns:repeat(4,minmax(0,1fr))}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-character-pane{
+ box-sizing:border-box;margin:3px 0 7px;padding:8px;
+ border:1px solid #5b4157;border-radius:10px;background:#19151e;
+}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-character-pane .pb-desk-character-tools{
+ grid-template-columns:1fr max-content max-content;gap:3px 10px;
+}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-character-pane .pb-desk-character-tools input{
+ grid-column:1/-1;background:transparent;border:1px solid #584b58;border-radius:7px;padding-inline:8px;
+}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-character-pane .pb-desk-character-tools button:first-of-type{grid-column:2}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-character-pane .pb-desk-character-list{grid-template-columns:minmax(0,1fr);max-height:133px;margin:0;padding:0 3px}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-character-pane .pb-desk-character-list label{min-height:32px;gap:9px}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-bot-heading{display:flex;align-items:baseline;gap:6px;min-width:0}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-bot-heading .pb-bot-identity{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-bot-heading .pb-desk-copy-cid{margin-left:0;flex:none;white-space:nowrap}
 </style>
 <style id="pb-neutral-all-bots-palette">
 /* Only the regular character list. Preserve its layout, links, and status signals. */
@@ -27792,14 +27809,14 @@ function pbBulkEventDraft(events,cid,date,tag){
   // Creator Desk uses a single dated roster. Its filters never edit event data.
   const deskActive=()=>$('eventsPanel').slot==='home-desk-events';
   let deskStarted=false,deskSort='newest',deskMin=null,deskIds=null;
-  const deskTags=new Set(),deskEvents=new Set();
+  const deskTags=new Set(),deskEvents=new Set(),deskCharacterStatuses=new Set();
   const deskTagLabels=['edit','avatar','booster','web','ban','violation'];
   const deskEventLabels=['leader','popular','new','breakout','capped','freeze','frozen','banned','restricted'];
-  const deskLimits=[[10000,'<10K'],[100000,'<100K'],[250000,'<250K'],[500000,'<500K'],[1000000,'<1M']];
+  const deskLimits=[[10000,'<10K'],[100000,'<100K'],[500000,'<500K'],[1000000,'<1M']];
   const deskDateLabel=el('span','pb-desk-date-label','date');
   deskDateLabel.setAttribute('aria-hidden','true');
   dateField.prepend(deskDateLabel);
-  const deskSortNames={newest:'latest',messages:'messages',freezes:'freezes',value:'value'};
+  const deskSortNames={newest:'latest',messages:'messages',growth:'growth',freezes:'freezes'};
   const deskSortPicker=el('button','pb-desk-sort','latest');
   deskSortPicker.type='button';
   deskSortPicker.setAttribute('aria-label','sort characters: latest');
@@ -27860,7 +27877,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   const syncDeskSectionButtons=()=>{
     for(const [section,b] of deskSectionButtons){
       b.setAttribute('aria-expanded',String(!deskFilter.hidden&&section===deskSection));
-      b.classList.toggle('has-filter',section==='events'?deskEvents.size>0:section==='tags'?deskTags.size>0:section==='messages'?deskMin!==null:section==='characters'?deskIds!==null:deskSort!=='newest');
+      b.classList.toggle('has-filter',section==='events'?deskEvents.size>0:section==='tags'?deskTags.size>0:section==='messages'?deskMin!==null:section==='characters'?deskIds!==null||deskCharacterStatuses.size>0:deskSort!=='newest');
     }
   };
   for(const section of ['events','messages','characters','tags']){
@@ -27873,11 +27890,24 @@ function pbBulkEventDraft(events,cid,date,tag){
   const deskOptions=el('div','pb-desk-options');
   const deskCharControls=el('div','pb-desk-character-tools');
   const deskCharList=el('div','pb-desk-character-list');
+  const deskCharPane=el('div','pb-desk-character-pane');
+  const deskCharStatuses=el('div','pb-desk-options pb-desk-character-statuses');
+  const deskCharStatusButtons=new Map();
+  for(const name of ['capped','banned','frozen']){
+    const b=deskPill(name,()=>{
+      if(deskCharacterStatuses.has(name))deskCharacterStatuses.delete(name);
+      else deskCharacterStatuses.add(name);
+      deskPillState(b,deskCharacterStatuses.has(name));
+      syncDeskSectionButtons();pbRefreshSharedEvents();
+    });
+    deskCharStatusButtons.set(name,b);deskCharStatuses.append(b);
+  }
   const deskAll=deskPill('select all',()=>{deskIds=null;renderDeskCharacterOptions();pbRefreshSharedEvents();});
   const deskNone=deskPill('deselect all',()=>{deskIds=new Set();renderDeskCharacterOptions();pbRefreshSharedEvents();});
   deskCharControls.append(deskAll,deskNone);
-  const deskSearch=el('input');deskSearch.type='search';deskSearch.placeholder='search…';deskSearch.setAttribute('aria-label','search characters');
+  const deskSearch=el('input');deskSearch.type='search';deskSearch.placeholder='search bot';deskSearch.setAttribute('aria-label','search characters');
   deskCharControls.prepend(deskSearch);
+  deskCharPane.append(deskCharControls,deskCharList);
   function deskCharacters(day){
     return [...state.meta.values()].filter(bot=>{
       const created=cvKnownCreationDate(bot.cid)||effectiveNewCreationDate(bot.cid);
@@ -27905,7 +27935,8 @@ function pbBulkEventDraft(events,cid,date,tag){
   function renderDeskFilters(){
     syncDeskSectionButtons();
     if(deskSection==='characters'){
-      deskBody.replaceChildren(deskCharControls,deskCharList);renderDeskCharacterOptions();return;
+      for(const [name,b] of deskCharStatusButtons)deskPillState(b,deskCharacterStatuses.has(name));
+      deskBody.replaceChildren(deskCharStatuses,deskCharPane);renderDeskCharacterOptions();return;
     }
     deskOptions.replaceChildren();
     deskOptions.dataset.section=deskSection;
@@ -27916,6 +27947,7 @@ function pbBulkEventDraft(events,cid,date,tag){
           deskFilter.hidden=true;syncDeskSectionButtons();syncDeskTools();pbRefreshSharedEvents();
           deskSortPicker.focus({preventScroll:true});
         });
+        if(key==='messages')b.setAttribute('aria-label','messages (all time)');
         deskPillState(b,deskSort===key);deskOptions.append(b);
       }
     }else if(deskSection==='tags'||deskSection==='events'){
@@ -27928,8 +27960,8 @@ function pbBulkEventDraft(events,cid,date,tag){
         deskPillState(b,filters.has(tag));deskOptions.append(b);
       }
     }else{
-      for(const [max,label] of [[null,'all'],...deskLimits]){
-        const b=deskPill(label,()=>{deskMin=max;renderDeskFilters();pbRefreshSharedEvents();});
+      for(const [max,label] of deskLimits){
+        const b=deskPill(label,()=>{deskMin=deskMin===max?null:max;renderDeskFilters();pbRefreshSharedEvents();});
         deskPillState(b,deskMin===max);deskOptions.append(b);
       }
     }
@@ -27964,9 +27996,17 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(cell?.frozen)events.set('frozen',null);
     else if(cell?.hasFreeze||Number.isInteger(cell?.ongoingFrom)||data.active.freeze)events.set('freeze',null);
     if(cvIsCappedBy(cid,day)||raw.has('capped'))events.set('capped',null);
-    const freezes=deskSort==='freezes'?cells.filter(c=>c.day<=dayNum&&c.hasFreeze).length:null;
-    const value=deskSort==='value'?cvTimelineModel?.accounts[cid]?.rows?.findLast(r=>r.date<=day&&Number.isFinite(r.total))?.total:null;
-    return {tags,events,freezes,value};
+    // Rank the streak that reaches the selected date, not past resolved freezes.
+    let freezes=null;
+    if(deskSort==='freezes'&&cell){
+      freezes=0;
+      for(let i=dayNum-historyView.first;i>=0;i--){
+        const entry=cells[i];
+        if(!(entry?.hasFreeze||Number.isInteger(entry?.ongoingFrom)))break;
+        freezes++;
+      }
+    }
+    return {tags,events,freezes};
   }
   let currentEventMode='edit',bulkMode=false,bulkBusy=false,bulkDay='';
   const bulkSelected=new Set(),boosterCheckedByDay=new Map();
@@ -28085,7 +28125,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     const cid=String(bot.cid),character=cid!=='__profile__';
     const label=character?String(bot.name).replace(/^\p{L}/u,c=>c.toUpperCase()):bot.name;
     const nameLabel=archiveEscape(label);
-    const extraCid=expanded&&character?`<button class="pb-desk-copy-cid" type="button" data-pb-desk-cid="${archiveEscape(cid)}" aria-label="copy CID ${archiveEscape(cid)}">${archiveEscape(cid)}</button>`:'';
+    const extraCid=deskActive()&&character?`<button class="pb-desk-copy-cid" type="button" data-pb-desk-cid="${archiveEscape(cid)}" aria-label="copy CID ${archiveEscape(cid)}">${archiveEscape(cid)}</button>`:'';
     const src=pbEventPhotos.get(cid,day,!character);
     const photo=src?`<img class="pb-event-row-avatar" src="${archiveEscape(src)}" width="24" height="24" alt="" loading="lazy" decoding="async">`:'';
     const links=character?pbRestrictionLinks(cid,label,day,true):'';
@@ -28104,12 +28144,12 @@ function pbBulkEventDraft(events,cid,date,tag){
       : `<span>${archiveEscape(tagLabel[tag]||tag)}</span>`).join('');
     const matchingBadge=deskStatus&&[...deskEvents].map(tag=>deskStatus.events.get(tag)).filter(Boolean).sort((a,b)=>(a.position??Infinity)-(b.position??Infinity)||(a.weight??3)-(b.weight??3))[0];
     const details=pbPerformanceInline(cid,matchingBadge?new Map([[cid,matchingBadge]]):rankMap)+(deskStatus?.events.has('frozen')?links.replace('>❄</span> freeze','>❄</span> frozen'):links)+status+changes.map(t=>`<span>${archiveEscape(t)}</span>`).join('');
-    const metric=deskSort==='messages'?bot.messages:deskSort==='freezes'?deskStatus?.freezes:deskSort==='value'?deskStatus?.value:null;
-    const metricLabel=deskSort==='messages'?'messages':deskSort==='freezes'?'freeze days':'CV';
-    const extra=deskStatus&&character&&deskSort!=='newest'&&Number.isFinite(metric)?`<small class="pb-desk-metric">${fmt.format(deskSort==='value'?Math.round(metric*10)/10:metric)} ${metricLabel}</small>`:'';
+    const metric=deskSort==='messages'?bot.messages:deskSort==='freezes'?deskStatus?.freezes:null;
+    const metricLabel=deskSort==='messages'?'messages':metric===1?'day':'days';
+    const extra=deskStatus&&character&&deskSort!=='newest'&&Number.isFinite(metric)&&(deskSort!=='freezes'||metric>0)?`<small class="pb-desk-metric">${fmt.format(metric)} ${metricLabel}</small>`:'';
     return `<li class="pb-shared-bot-row pb-event-edit-row${rowToggle?' pb-desk-click-row':''}${expanded?' pb-desk-expanded':''}" data-pb-shared-cid="${archiveEscape(cid)}">
       <div class="pb-shared-bot-main"><span class="pb-event-row-photo" aria-hidden="true">${photo}</span>
-        <div class="pb-event-row-name">${rowToggle?`<span class="pb-bot-identity">${nameLabel}</span>`:pbSharedBotIdentity(bot,null,label)}${extraCid}${details?`<div class="pb-event-row-details">${details}</div>`:''}</div>
+        <div class="pb-event-row-name">${deskActive()?`<span class="pb-desk-bot-heading">${rowToggle?`<span class="pb-bot-identity" title="${nameLabel}">${nameLabel}</span>`:pbSharedBotIdentity(bot,null,label)}${extraCid}</span>`:pbSharedBotIdentity(bot,null,label)}${details?`<div class="pb-event-row-details">${details}</div>`:''}</div>
         <span class="pb-shared-growth">${deskActive()&&!Number.isFinite(bot.growth)?'':pbSharedBotGrowth(bot,bot.growth,day,false)}${extra}</span>${action}
       </div>
       ${notes.length?`<div class="pb-shared-bot-meta pb-event-row-note">${notes.map(archiveEscape).join('<br>')}</div>`:''}${editor}</li>`;
@@ -28147,14 +28187,15 @@ function pbBulkEventDraft(events,cid,date,tag){
         const data=recordsFor(id,day),status=deskRowStatus(id,day,data,view,rankEvents);
         if(deskTags.size&&![...deskTags].some(tag=>status.tags.has(tag)))continue;
         if(deskEvents.size&&![...deskEvents].some(tag=>status.events.has(tag)))continue;
+        if(deskCharacterStatuses.size&&![...deskCharacterStatuses].some(tag=>status.events.has(tag)))continue;
         dataByCid.set(id,data);statusByCid.set(id,status);eligible.push(bot);
       }
-      const metric=bot=>deskSort==='messages'?bot.messages:statusByCid.get(String(bot.cid))?.[deskSort];
+      const metric=bot=>deskSort==='messages'?bot.messages:deskSort==='growth'?bot.growth:statusByCid.get(String(bot.cid))?.[deskSort];
       const number=bot=>Number.isFinite(metric(bot))?metric(bot):-Infinity;
       eligible.sort((a,b)=>(deskSort==='newest'?0:number(b)-number(a))||pbEventsNewestFirst(a,b));
       rows.splice(0,rows.length,...eligible);
     }
-    if(!checking&&!bulkMode&&(!search||'profile'.includes(search))&&(!desk||(!deskTags.size&&!deskEvents.size&&deskMin===null&&deskIds===null))&&[...eventBot.options].some(o=>o.value==='__profile__')){
+    if(!checking&&!bulkMode&&(!search||'profile'.includes(search))&&(!desk||(!deskTags.size&&!deskEvents.size&&!deskCharacterStatuses.size&&deskMin===null&&deskIds===null))&&[...eventBot.options].some(o=>o.value==='__profile__')){
       rows.push({cid:'__profile__',name:'profile',growth:null});
     }
     eventRows.innerHTML=rows.map(bot=>{
