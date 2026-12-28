@@ -26627,7 +26627,7 @@ body.dashboard-shell #buzzingHomeHost .buzzing-source-lists > #pbBotsTopSlots .p
 }
 </style>
 <style id="pb-creator-desk-events">
-#eventsPanel .pb-desk-date-label,#eventsPanel .pb-desk-sort,#eventsPanel .pb-desk-select,#eventsPanel .pb-desk-filter{display:none}
+#eventsPanel :is(.pb-desk-date-label,.pb-desk-sort,.pb-desk-filter,.pb-desk-filter-tabs,.pb-events-toolbar>.pb-desk-pill){display:none}
 body.dashboard-shell #buzzingHomeHost > #eventsPanel[slot="home-desk-events"]{
  display:block;margin:0!important;padding:0!important;width:100%;min-width:0;border:0!important;
  background:#000!important;box-shadow:none!important;
@@ -26642,7 +26642,7 @@ body.dashboard-shell #buzzingHomeHost > #eventsPanel[slot="home-desk-events"]{
 #buzzingHomeHost > #eventsPanel[slot] .pb-events-toolbar .event-date-inline{
  display:block!important;position:relative;width:100%;min-width:0;max-width:none;margin:0;padding:0;
 }
-#buzzingHomeHost > #eventsPanel[slot] :is(.pb-desk-date-label,.pb-desk-sort,.pb-desk-select,.pb-desk-pill){
+#buzzingHomeHost > #eventsPanel[slot] :is(.pb-desk-date-label,.pb-desk-sort,.pb-desk-pill){
  box-sizing:border-box;display:block;width:100%;min-width:0;min-height:37px;margin:0;padding:8px 10px;
  border:1px solid #63324c;border-radius:12px;background:#000;color:#ecd9e7;
  box-shadow:none;font:inherit;font-size:.81rem;line-height:1.2;text-align:center;
@@ -26656,12 +26656,12 @@ body.dashboard-shell #buzzingHomeHost > #eventsPanel[slot="home-desk-events"]{
 #buzzingHomeHost > #eventsPanel[slot] #eventDate::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;cursor:pointer}
 #buzzingHomeHost > #eventsPanel[slot] .event-date-inline:focus-within .pb-desk-date-label{outline:2px solid #c883a7;outline-offset:1px}
 #buzzingHomeHost > #eventsPanel[slot] .pb-desk-sort{color-scheme:dark;appearance:none;text-align-last:center}
-#buzzingHomeHost > #eventsPanel[slot] :is(.pb-desk-pill[aria-pressed=true],.pb-desk-select[aria-expanded=true]){background:#52233b;color:#fff3fa}
+#buzzingHomeHost > #eventsPanel[slot] :is(.pb-desk-pill[aria-pressed=true],.pb-desk-pill[aria-expanded=true],.pb-desk-pill.has-filter){background:#52233b;color:#fff3fa}
 #buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter:not([hidden]){display:block;padding:0 0 10px}
 #buzzingHomeHost > #eventsPanel[slot] :is(.pb-desk-filter-tabs,.pb-desk-character-tools){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-#buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter-tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter-tabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0 0 12px}
 #buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter-tabs .pb-desk-pill{border-radius:999px;padding-inline:4px}
-#buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter-content{margin-top:8px}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter-content{margin:-4px 0 5px}
 #buzzingHomeHost > #eventsPanel[slot] .pb-desk-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 #buzzingHomeHost > #eventsPanel[slot] .pb-desk-character-tools input{
  width:100%;min-width:0;margin:0;padding:7px;color:#ecd9e7;background:#000;border:1px solid #63324c;border-radius:12px;font-size:16px;
@@ -27648,13 +27648,11 @@ function pbBulkEventDraft(events,cid,date,tag){
   const deskSortPicker=el('select','pb-desk-sort');
   deskSortPicker.setAttribute('aria-label','sort characters');
   for(const name of ['newest','messages','freezes','value'])deskSortPicker.add(new Option(name,name));
-  const deskSelect=el('button','pb-desk-select','select');
-  deskSelect.type='button';deskSelect.setAttribute('aria-expanded','false');deskSelect.setAttribute('aria-controls','pbDeskFilters');
   const deskFilter=el('div','pb-desk-filter');deskFilter.id='pbDeskFilters';deskFilter.hidden=true;
   const deskSections=el('div','pb-desk-filter-tabs'),deskBody=el('div','pb-desk-filter-content');
-  deskFilter.append(deskSections,deskBody);
-  eventToolbar.append(deskSortPicker,deskSelect);
-  eventToolbar.after(deskFilter);
+  deskFilter.append(deskBody);
+  eventToolbar.append(deskSortPicker);
+  eventToolbar.after(deskSections,deskFilter);
   let deskSection='tags';
   const deskPill=(name,action)=>{
     const b=el('button','pb-desk-pill',name);b.type='button';b.onclick=action;return b;
@@ -27681,26 +27679,35 @@ function pbBulkEventDraft(events,cid,date,tag){
     }
   };
   function syncDeskTools(){
-    const parent=deskActive()&&!deskFilter.hidden?deskFilter:eventPrivate;
+    const toolsOpen=deskActive()&&!deskFilter.hidden&&deskSection==='tags';
+    const parent=toolsOpen?deskFilter:eventPrivate;
     if(bulkTools.parentElement!==parent){
       if(parent===deskFilter)deskFilter.append(bulkTools,boosterSummary);
       else eventRows.before(bulkTools,boosterSummary);
     }
-    bulkTools.classList.toggle('pb-desk-standby',deskActive()&&deskFilter.hidden&&!bulkMode&&!boosterMode);
+    bulkTools.classList.toggle('pb-desk-standby',deskActive()&&!toolsOpen&&!bulkMode&&!boosterMode);
   }
   window.pbLeaveDeskRoster=syncDeskTools;
   deskSortPicker.onchange=()=>{deskSort=deskSortPicker.value;pbRefreshSharedEvents();};
-  deskSelect.onclick=()=>{
-    deskFilter.hidden=!deskFilter.hidden;
-    deskSelect.setAttribute('aria-expanded',String(!deskFilter.hidden));
-    if(!deskFilter.hidden)renderDeskFilters();
-    syncDeskTools();
-  };
   const deskSectionButtons=new Map();
-  for(const section of ['tags','events','messages','characters']){
-    const b=deskPill(section,()=>{deskSection=section;renderDeskFilters();});
-    deskSectionButtons.set(section,b);deskSections.append(b);
+  const syncDeskSectionButtons=()=>{
+    for(const [section,b] of deskSectionButtons){
+      b.setAttribute('aria-expanded',String(!deskFilter.hidden&&section===deskSection));
+      b.classList.toggle('has-filter',section==='events'?deskEvents.size>0:section==='tags'?deskTags.size>0:section==='messages'?deskMin!==null:deskIds!==null);
+    }
+  };
+  for(const section of ['events','messages','characters','tags']){
+    const b=deskPill(section,()=>{
+      deskFilter.hidden=!deskFilter.hidden&&deskSection===section;
+      deskSection=section;
+      if(!deskFilter.hidden)renderDeskFilters();else syncDeskSectionButtons();
+      syncDeskTools();
+    });
+    b.setAttribute('aria-controls',deskFilter.id);
+    deskSectionButtons.set(section,b);
+    (section==='events'?eventToolbar:deskSections).append(b);
   }
+  syncDeskSectionButtons();
   const deskOptions=el('div','pb-desk-options');
   const deskCharControls=el('div','pb-desk-character-tools');
   const deskCharList=el('div','pb-desk-character-list');
@@ -27716,6 +27723,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     }).sort((a,b)=>pbEventsNewestFirst({...a,order:a.creation_order,name:a.name||a.cid},{...b,order:b.creation_order,name:b.name||b.cid}));
   }
   function renderDeskCharacterOptions(){
+    syncDeskSectionButtons();
     const all=deskCharacters(eventDate.value);
     const query=deskSearch.value.trim().toLowerCase();
     deskCharList.replaceChildren();
@@ -27725,7 +27733,7 @@ function pbBulkEventDraft(events,cid,date,tag){
       checkbox.onchange=()=>{
         if(deskIds===null)deskIds=new Set(all.map(b=>String(b.cid)));
         if(checkbox.checked)deskIds.add(cid);else deskIds.delete(cid);
-        pbRefreshSharedEvents();
+        syncDeskSectionButtons();pbRefreshSharedEvents();
       };
       entry.append(checkbox,document.createTextNode(bot.name||cid));deskCharList.append(entry);
     }
@@ -27733,7 +27741,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   }
   deskSearch.oninput=renderDeskCharacterOptions;
   function renderDeskFilters(){
-    for(const [section,b] of deskSectionButtons)deskPillState(b,section===deskSection);
+    syncDeskSectionButtons();
     if(deskSection==='characters'){
       deskBody.replaceChildren(deskCharControls,deskCharList);renderDeskCharacterOptions();return;
     }
@@ -27743,7 +27751,7 @@ function pbBulkEventDraft(events,cid,date,tag){
       for(const tag of deskSection==='events'?deskEventLabels:deskTagLabels){
         const b=deskPill(tag,()=>{
           if(filters.has(tag))filters.delete(tag);else filters.add(tag);
-          deskPillState(b,filters.has(tag));pbRefreshSharedEvents();
+          deskPillState(b,filters.has(tag));syncDeskSectionButtons();pbRefreshSharedEvents();
         });
         deskPillState(b,filters.has(tag));deskOptions.append(b);
       }
