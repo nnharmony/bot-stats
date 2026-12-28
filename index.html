@@ -28286,16 +28286,36 @@ function pbBulkEventDraft(events,cid,date,tag){
       ? `<span>${pbOwnerTagIcon(tag,true)} ${artLabels[tag]}</span>`
       : `<span>${archiveEscape(tagLabel[tag]||tag)}</span>`).join('');
     const matchingBadge=deskStatus&&[...deskEvents].map(tag=>deskStatus.events.get(tag)).filter(Boolean).sort((a,b)=>(a.position??Infinity)-(b.position??Infinity)||(a.weight??3)-(b.weight??3))[0];
-    const details=pbPerformanceInline(cid,matchingBadge?new Map([[cid,matchingBadge]]):rankMap)+(deskStatus?.events.has('frozen')?links.replace('</span> freeze','</span> frozen'):links)+status+changes.map(t=>`<span>${archiveEscape(t)}</span>`).join('');
+    let details;
+    let labels='';
+    if(deskActive()){
+      const marks=[],seen=new Set();
+      const add=(kind,label,restriction='')=>{
+        if(seen.has(kind))return;
+        seen.add(kind);marks.push({kind,label,restriction});
+      };
+      const rank=matchingBadge||rankMap.get(cid);
+      if(rank)add(rank.kind,rank.text.replace(/^•\s*/, ''));
+      if(links.includes('data-pb-restriction="freezes"')){
+        const frozen=deskStatus?.events.has('frozen');
+        add(frozen?'frozen':'freeze',frozen?'frozen':'freeze','freezes');
+      }
+      if(links.includes('data-pb-restriction="bans"'))add('banned','shadow ban','bans');
+      for(const tag of tags)add(tag==='web'?'tagged':tag,artLabels[tag]||tagLabel[tag]||tag);
+      details=pbGroupedTagIcons(marks,cid,day);
+      if(expanded)labels=[...new Set([...marks.map(mark=>mark.label),...changes])].map(t=>`<span>${archiveEscape(t)}</span>`).join('');
+    }else{
+      details=pbPerformanceInline(cid,matchingBadge?new Map([[cid,matchingBadge]]):rankMap)+(deskStatus?.events.has('frozen')?links.replace('</span> freeze','</span> frozen'):links)+status+changes.map(t=>`<span>${archiveEscape(t)}</span>`).join('');
+    }
     const metric=deskSort==='messages'?bot.messages:deskSort==='freezes'?deskStatus?.freezes:null;
     const metricLabel=deskSort==='messages'?'messages':metric===1?'day':'days';
     const extra=deskStatus&&character&&deskSort!=='newest'&&Number.isFinite(metric)&&(deskSort!=='freezes'||metric>0)?`<small class="pb-desk-metric">${fmt.format(metric)} ${metricLabel}</small>`:'';
     return `<li class="pb-shared-bot-row pb-event-edit-row${rowToggle?' pb-desk-click-row':''}${expanded?' pb-desk-expanded':''}" data-pb-shared-cid="${archiveEscape(cid)}" data-pb-desk-url="${archiveEscape(bot.url||'')}">
       <div class="pb-shared-bot-main"><span class="pb-event-row-photo" aria-hidden="true">${photo}</span>
-        <div class="pb-event-row-name">${deskActive()?`<span class="pb-desk-bot-heading">${rowToggle?`<span class="pb-bot-identity" title="${nameLabel}">${nameLabel}</span>`:pbSharedBotIdentity(bot,null,label)}${extraCid}</span>`:pbSharedBotIdentity(bot,null,label)}${details?`<div class="pb-event-row-details">${details}</div>`:''}</div>
+        <div class="pb-event-row-name">${deskActive()?`<span class="pb-desk-bot-heading">${rowToggle?`<span class="pb-bot-identity" title="${nameLabel}">${nameLabel}</span>`:pbSharedBotIdentity(bot,null,label)}${extraCid}</span>`:pbSharedBotIdentity(bot,null,label)}${details?`<div class="pb-event-row-details${deskActive()?' pb-grouped-tags pb-desk-tag-row':''}">${details}</div>`:''}</div>
         <span class="pb-shared-growth">${deskActive()&&!Number.isFinite(bot.growth)?'':pbSharedBotGrowth(bot,bot.growth,day,false)}${extra}</span>${action}
       </div>
-      ${notes.length?`<div class="pb-shared-bot-meta pb-event-row-note">${notes.map(archiveEscape).join('<br>')}</div>`:''}${editor}</li>`;
+      ${labels?`<div class="pb-desk-tag-labels">${labels}</div>`:''}${notes.length?`<div class="pb-shared-bot-meta pb-event-row-note">${notes.map(archiveEscape).join('<br>')}</div>`:''}${editor}</li>`;
   }
   function mountEventEditor(row,day){
     row.append(eventForm);
@@ -30249,6 +30269,21 @@ body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-ranking.pb-grouped-tag
 body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-fold{grid-area:2/3}
 body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-tools:not([hidden]){display:flex!important;flex-wrap:wrap;gap:5px;margin-left:0}
 body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-grouped-detail-labels{display:flex;gap:4px 12px;flex-wrap:wrap;flex:0 0 100%;font-size:11px;line-height:1.35;color:#cdb9cd}
+</style>
+<style id="pb-roomier-desk-rows">
+#buzzingHomeHost > #eventsPanel[slot] #pbSharedEventBots :is(.pb-desk-click-row,.pb-desk-click-row.pb-desk-expanded) .pb-shared-bot-main{
+ grid-template-columns:42px minmax(0,1fr) max-content;gap:12px;min-height:84px;box-sizing:border-box;padding-block:13px;
+}
+#buzzingHomeHost > #eventsPanel[slot] #pbSharedEventBots .pb-desk-click-row .pb-event-row-photo{width:42px}
+#buzzingHomeHost > #eventsPanel[slot] #pbSharedEventBots .pb-desk-click-row .pb-event-row-avatar{width:40px;height:40px}
+#buzzingHomeHost > #eventsPanel[slot] #pbSharedEventBots .pb-event-row-details.pb-desk-tag-row{margin-top:7px;gap:6px;min-height:23px}
+#buzzingHomeHost > #eventsPanel[slot] #pbSharedEventBots .pb-desk-tag-row .pb-owner-tag{--pb-owner-tag-size:21px}
+#buzzingHomeHost > #eventsPanel[slot] #pbSharedEventBots .pb-desk-tag-row button.pb-grouped-tag.pb-restriction-link{
+ width:23px!important;min-width:23px!important;height:23px!important;min-height:23px!important;
+}
+#buzzingHomeHost > #eventsPanel[slot] #pbSharedEventBots .pb-desk-tag-labels{
+ display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 6px 6px 54px;color:#cbb9cc;font-size:12px;line-height:1.35;
+}
 </style>
 </body>
 </html>
