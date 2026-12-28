@@ -26851,6 +26851,23 @@ body.dashboard-shell #buzzingHomeHost > #eventsPanel[slot="home-desk-events"]{
 #buzzingHomeHost > #eventsPanel[slot] .pb-desk-bot-heading{display:flex;align-items:baseline;gap:6px;min-width:0}
 #buzzingHomeHost > #eventsPanel[slot] .pb-desk-bot-heading .pb-bot-identity{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #buzzingHomeHost > #eventsPanel[slot] .pb-desk-bot-heading .pb-desk-copy-cid{margin-left:0;flex:none;white-space:nowrap}
+#eventsPanel .pb-desk-growth-caption{display:none}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-growth-caption:not([hidden]){
+ display:block;margin:-3px 4px 7px;text-align:right;font-size:.7rem;line-height:1.35;color:#bfaec0;
+}
+#buzzingHomeHost > #eventsPanel[slot] #pbSharedEventBots{overflow-anchor:none}
+#buzzingHomeHost > #eventsPanel[slot] :is(.pb-desk-click-row,.pb-desk-click-row.pb-desk-expanded) .pb-shared-bot-main{
+ grid-template-columns:37px minmax(0,1fr) max-content;grid-template-areas:'avatar identity growth';
+ gap:10px;min-height:67px;padding-block:11px;
+}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-click-row .pb-event-row-photo,
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-click-row.pb-desk-expanded .pb-event-row-photo{width:37px}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-click-row .pb-event-row-avatar,
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-click-row.pb-desk-expanded .pb-event-row-avatar{width:36px;height:36px}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-click-row .pb-bot-identity,
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-click-row.pb-desk-expanded .pb-bot-identity{font-size:.98rem}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-click-row .pb-shared-growth,
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-click-row.pb-desk-expanded .pb-shared-growth{font-size:.89rem;align-self:center}
 </style>
 <style id="pb-neutral-all-bots-palette">
 /* Only the regular character list. Preserve its layout, links, and status signals. */
@@ -27790,6 +27807,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     dashboardRefresh();
   });
   const eventRows=el('ul','pb-shared-list');eventRows.id='pbSharedEventBots';
+  const deskGrowthCaption=el('div','pb-desk-growth-caption');deskGrowthCaption.hidden=true;
   const eventParking=el('div');eventParking.hidden=true;eventParking.append(eventForm);
   const eventHistory=el('details','pb-event-list-history');eventHistory.append(el('summary','','history & export'),eventAll,saved);
   const bulkTools=el('div','pb-event-bulk'),bulkToggle=el('button','pb-shared-bot-action','select');bulkToggle.type='button';bulkToggle.setAttribute('aria-pressed','false');
@@ -27805,7 +27823,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   const boosterProgress=el('span');boosterProgress.setAttribute('role','status');
   boosterSummary.append(el('span','','under 100k messages · positive daily growth'),boosterProgress);
   bulkControls.append(bulkCount,bulkTag,bulkAdd);bulkTools.append(boosterToggle,bulkToggle,bulkControls,bulkStatus);
-  eventPrivate.append(eventToolbar,bulkTools,boosterSummary,eventRows,eventParking,eventHistory);
+  eventPrivate.append(eventToolbar,bulkTools,boosterSummary,deskGrowthCaption,eventRows,eventParking,eventHistory);
   // Creator Desk uses a single dated roster. Its filters never edit event data.
   const deskActive=()=>$('eventsPanel').slot==='home-desk-events';
   let deskStarted=false,deskSort='newest',deskMin=null,deskIds=null;
@@ -28147,12 +28165,21 @@ function pbBulkEventDraft(events,cid,date,tag){
     const metric=deskSort==='messages'?bot.messages:deskSort==='freezes'?deskStatus?.freezes:null;
     const metricLabel=deskSort==='messages'?'messages':metric===1?'day':'days';
     const extra=deskStatus&&character&&deskSort!=='newest'&&Number.isFinite(metric)&&(deskSort!=='freezes'||metric>0)?`<small class="pb-desk-metric">${fmt.format(metric)} ${metricLabel}</small>`:'';
-    return `<li class="pb-shared-bot-row pb-event-edit-row${rowToggle?' pb-desk-click-row':''}${expanded?' pb-desk-expanded':''}" data-pb-shared-cid="${archiveEscape(cid)}">
+    return `<li class="pb-shared-bot-row pb-event-edit-row${rowToggle?' pb-desk-click-row':''}${expanded?' pb-desk-expanded':''}" data-pb-shared-cid="${archiveEscape(cid)}" data-pb-desk-url="${archiveEscape(bot.url||'')}">
       <div class="pb-shared-bot-main"><span class="pb-event-row-photo" aria-hidden="true">${photo}</span>
         <div class="pb-event-row-name">${deskActive()?`<span class="pb-desk-bot-heading">${rowToggle?`<span class="pb-bot-identity" title="${nameLabel}">${nameLabel}</span>`:pbSharedBotIdentity(bot,null,label)}${extraCid}</span>`:pbSharedBotIdentity(bot,null,label)}${details?`<div class="pb-event-row-details">${details}</div>`:''}</div>
         <span class="pb-shared-growth">${deskActive()&&!Number.isFinite(bot.growth)?'':pbSharedBotGrowth(bot,bot.growth,day,false)}${extra}</span>${action}
       </div>
       ${notes.length?`<div class="pb-shared-bot-meta pb-event-row-note">${notes.map(archiveEscape).join('<br>')}</div>`:''}${editor}</li>`;
+  }
+  function mountEventEditor(row,day){
+    row.append(eventForm);
+    const cid=row.dataset.pbSharedCid;
+    refreshPhotoEditor(cid,day);
+    const link=row.dataset.pbDeskUrl||'';
+    deskProfileLink.hidden=!/^https?:\/\//i.test(link);
+    if(!deskProfileLink.hidden)deskProfileLink.href=link;
+    else deskProfileLink.removeAttribute('href');
   }
   pbRefreshSharedEvents=()=>{
     if(!eventsState.unlocked)return;
@@ -28168,9 +28195,16 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(checking)updateBoosterProgress(day);
     const rows=checking?boosterCandidates.filter(b=>(b.name+' '+b.cid).toLowerCase().includes(search)):botsForDate(day,search,true);
     const dataByCid=new Map(),statusByCid=new Map();
+    deskGrowthCaption.hidden=true;
     if(desk){
       const view=pbSharedFreezeView();
-      const selectedDay=pbHeatDayNumber(day),limit=deskMin;
+      const latest=getLatestEntry()?.date;
+      // The editor always keeps its selected date. Only today's missing growth
+      // uses the last available day, shown explicitly above the roster.
+      const showLast=!checking&&day===deskToday()&&latest&&latest<day;
+      const growthDay=showLast?latest:day;
+      const selectedDay=pbHeatDayNumber(day),growthNumber=pbHeatDayNumber(growthDay),limit=deskMin;
+      const observed=showLast?new Map(botsForDate(growthDay,'',true,true).map(bot=>[String(bot.cid),bot.growth])):null;
       const eligible=[];
       for(const bot of rows){
         const id=String(bot.cid),created=cvKnownCreationDate(id)||effectiveNewCreationDate(id);
@@ -28181,8 +28215,9 @@ function pbBulkEventDraft(events,cid,date,tag){
             if(d<=selectedDay&&d>last&&!reading.stale&&Number.isFinite(reading.messages)){last=d;bot.messages=reading.messages;}
           }
         }
-        const cell=view.history(id).cells[selectedDay-view.first];
-        if(cell&&Number.isFinite(cell.displayGrowth))bot.growth=cell.displayGrowth;
+        const cell=view.history(id).cells[growthNumber-view.first];
+        if(showLast)bot.growth=observed.get(id)??null;
+        if(!checking&&cell&&Number.isFinite(cell.displayGrowth))bot.growth=cell.displayGrowth;
         if(limit!==null&&(!Number.isFinite(bot.messages)||bot.messages>=limit))continue;
         const data=recordsFor(id,day),status=deskRowStatus(id,day,data,view,rankEvents);
         if(deskTags.size&&![...deskTags].some(tag=>status.tags.has(tag)))continue;
@@ -28194,6 +28229,10 @@ function pbBulkEventDraft(events,cid,date,tag){
       const number=bot=>Number.isFinite(metric(bot))?metric(bot):-Infinity;
       eligible.sort((a,b)=>(deskSort==='newest'?0:number(b)-number(a))||pbEventsNewestFirst(a,b));
       rows.splice(0,rows.length,...eligible);
+      if(showLast&&eligible.some(bot=>Number.isFinite(bot.growth))){
+        deskGrowthCaption.textContent='growth · '+growthDay.slice(8)+'/'+growthDay.slice(5,7);
+        deskGrowthCaption.hidden=false;
+      }
     }
     if(!checking&&!bulkMode&&(!search||'profile'.includes(search))&&(!desk||(!deskTags.size&&!deskEvents.size&&!deskCharacterStatuses.size&&deskMin===null&&deskIds===null))&&[...eventBot.options].some(o=>o.value==='__profile__')){
       rows.push({cid:'__profile__',name:'profile',growth:null});
@@ -28218,12 +28257,7 @@ function pbBulkEventDraft(events,cid,date,tag){
       : '<li class="dashboard-empty">'+(desk?'no characters in this selection.':'no characters with events for this date.')+'</li>');
     if(editing&&!bulkMode&&!eventsState.filterAll&&cid){
       const row=[...eventRows.children].find(r=>r.dataset.pbSharedCid===cid);
-      if(row){
-        row.append(eventForm);refreshPhotoEditor(cid,day);
-        const link=rows.find(bot=>String(bot.cid)===cid)?.url;
-        deskProfileLink.hidden=!/^https?:\/\//i.test(String(link||''));
-        if(!deskProfileLink.hidden)deskProfileLink.href=link;else deskProfileLink.removeAttribute('href');
-      }
+      if(row)mountEventEditor(row,day);
     }
   };
   const eventMode=addTabs(eventPrivate,eventToolbar,[['edit','edit events'],['list','event list']],key=>{
@@ -28247,9 +28281,30 @@ function pbBulkEventDraft(events,cid,date,tag){
     }
     const button=e.target.closest('[data-pb-event-edit-row]');if(!button)return;
     const cid=button.dataset.pbEventEditRow;
-    if(deskActive()&&eventsState.filterAll)setEventsFilterMode(false);
+    if(deskActive()){
+      if(eventsState.filterAll)setEventsFilterMode(false);
+      const row=[...eventRows.children].find(r=>r.dataset.pbSharedCid===cid);
+      if(!row)return;
+      const header=row.querySelector('.pb-shared-bot-main'), before=header.getBoundingClientRect().top;
+      const previous=eventForm.parentElement?.closest('.pb-desk-expanded');
+      const opening=previous!==row;
+      if(previous){
+        previous.classList.remove('pb-desk-expanded');
+        previous.querySelector('[data-pb-event-edit-row]')?.setAttribute('aria-expanded','false');
+      }
+      eventBot.value=opening?cid:'';
+      deskExtras.open=false;
+      loadEventForSelection();
+      if(opening){
+        row.classList.add('pb-desk-expanded');
+        row.querySelector('[data-pb-event-edit-row]')?.setAttribute('aria-expanded','true');
+        mountEventEditor(row,eventDate.value);
+      }else eventParking.append(eventForm);
+      const delta=header.getBoundingClientRect().top-before;
+      if(Math.abs(delta)>1)window.scrollBy({top:delta,behavior:'instant'});
+      return;
+    }
     eventBot.value=eventForm.parentElement?.dataset.pbSharedCid===cid?'':cid;
-    if(deskActive())deskExtras.open=false;
     loadEventForSelection();pbRefreshSharedEvents();
     [...eventRows.querySelectorAll('[data-pb-event-edit-row]')].find(x=>x.dataset.pbEventEditRow===cid)?.focus({preventScroll:true});
   });
