@@ -25385,7 +25385,7 @@ function openDeskEvents(tab){
  if(dashboardCurrentView!=='home')dashboardShowView('home',{scroll:false});
  selectPage(4);
  if(tab==='edit')window.pbDefaultEventsToEdit?.();
- $('#creator-desk').scrollIntoView({block:'start'});
+ scrollToDeskTabs();
 }
 window.pbOpenDeskEvents=openDeskEvents;
 function syncPage(i,{mount=true}={}){
@@ -25400,7 +25400,14 @@ function syncPage(i,{mount=true}={}){
  homeMountEvents();
  host.dataset.page=String(activePage);
 }
-function selectPage(i){syncPage(i)}
+function scrollToDeskTabs(){
+ const tabs=$('#dailyBuzz .page-tabs');
+ const rail=document.getElementById('pbSharedQuickRail');
+ if(!tabs)return;
+ const top=tabs.getBoundingClientRect().top+(window.scrollY||0)-(rail?.getBoundingClientRect().height||56);
+ window.scrollTo({top:Math.max(0,top),behavior:'instant'});
+}
+function selectPage(i){syncPage(i);if(i===4)scrollToDeskTabs();}
 // Native page scrolling owns vertical gestures. Only deliberate horizontal
 // gestures can change editions; diagonal movements and small drift cannot.
 let homeTouch=null,suppressSwipeClickUntil=0;
@@ -26691,6 +26698,86 @@ body.dashboard-shell #buzzingHomeHost > #eventsPanel[slot="home-desk-events"]{
 #buzzingHomeHost > #eventsPanel[slot] .pb-event-edit-row [aria-expanded=true][data-pb-event-edit-row]{background:#52233b!important}
 #buzzingHomeHost > #eventsPanel[slot] .pb-desk-metric{display:block;font-size:.67rem;color:#cbb6c9;font-weight:400}
 #buzzingHomeHost > #eventsPanel[slot] .pb-event-edit-row .event-form{margin:0 0 10px}
+#buzzingHomeHost > #eventsPanel[slot] .pb-events-toolbar{gap:6px;margin-bottom:5px}
+#buzzingHomeHost > #eventsPanel[slot] .pb-events-toolbar :is(.pb-desk-date-label,.pb-desk-sort,.pb-desk-pill){
+ min-height:30px;border-radius:6px;padding:4px 21px 4px 9px;
+ text-align:left;text-align-last:left;font-size:.78rem;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m4 2.5 4 3.5-4 3.5' fill='none' stroke='%23ae839e' stroke-width='1.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+ background-repeat:no-repeat;background-position:right 7px center;background-size:10px;
+}
+#buzzingHomeHost > #eventsPanel[slot] .pb-events-toolbar .pb-desk-date-label{justify-content:flex-start}
+#buzzingHomeHost > #eventsPanel[slot] .pb-events-toolbar .pb-desk-pill:is([aria-expanded=true],.has-filter){background-color:#52233b}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter-tabs{gap:6px;margin-bottom:12px}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-filter-tabs .pb-desk-pill{min-height:31px;padding-block:4px}
+#buzzingHomeHost > #eventsPanel[slot] .pb-event-row-photo{display:block;width:30px}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-expanded .pb-event-row-photo{width:39px}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-expanded .pb-event-row-avatar{width:39px;height:39px}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-expanded .pb-shared-bot-main{
+ grid-template-columns:39px minmax(0,1fr) max-content;grid-template-areas:'avatar identity growth' 'avatar identity close';
+ column-gap:10px;row-gap:2px;min-height:74px;padding-block:9px;
+}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-expanded .pb-event-row-photo{grid-area:avatar}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-expanded .pb-event-row-name{grid-area:identity}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-expanded .pb-shared-growth{grid-area:growth;align-self:end;font-size:1rem}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-expanded [data-pb-event-edit-row]{
+ grid-area:close;justify-self:end;min-height:26px;height:26px;width:28px;min-width:0;padding:0;
+ background:transparent!important;border:0!important;font-size:0!important;color:#c7a6bf!important;
+}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-expanded [data-pb-event-edit-row]::after{
+ content:'';display:inline-block;width:6px;height:6px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg);
+}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-copy-cid{
+ display:inline;margin-left:6px;padding:4px 1px;background:none;color:#b59eae;
+ border:0;font:inherit;font-size:.72rem;text-decoration:underline;text-underline-offset:2px;
+}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-expanded .pb-bot-identity{font-size:1rem}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-expanded .pb-event-row-note{display:none}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-expanded .event-form{
+ display:grid!important;grid-template-columns:minmax(0,1fr) auto auto;
+ align-items:center;gap:3px 4px;margin:0;padding:9px 0 5px;
+ border-top:1px solid #47334b;border-radius:0;background:#000;
+}
+#buzzingHomeHost > #eventsPanel[slot] #eventsPrivate .event-actions{display:contents!important}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-edit-tags{
+ grid-column:1;grid-row:1;display:grid;align-items:center;grid-template-columns:24px minmax(0,1fr);gap:3px;margin:0;
+}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-edit-tags>label{margin:0;font-size:.65rem;color:#baa3b6}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags{gap:0!important;margin:0!important}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag{
+ border:1px solid transparent!important;box-shadow:none!important;background:transparent!important;
+ height:30px!important;min-height:30px!important;min-width:0!important;padding:0!important;
+}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag.active{background:#261323!important;border-color:#794263!important}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags .pb-event-tag-text{display:none!important}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag .pb-event-tag-icon{font-size:clamp(12px,4vw,16px)!important}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag[data-tag=alert] :is(.pb-orange-booster-arrow){width:15px!important;height:15px!important}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag[data-tag=alert] :is(.pb-orange-booster-arrow svg){width:12px!important;height:12px!important}
+#buzzingHomeHost > #eventsPanel[slot] :is(#eventClear,#eventSave){
+ grid-row:1;min-width:0!important;min-height:29px;height:29px;margin:0!important;padding:2px 6px!important;
+ background:#000!important;border:1px solid #63324c!important;border-radius:999px!important;color:#e3cddd;font-size:.69rem!important;
+}
+#buzzingHomeHost > #eventsPanel[slot] #eventClear{grid-column:2}
+#buzzingHomeHost > #eventsPanel[slot] #eventSave{grid-column:3}
+#buzzingHomeHost > #eventsPanel[slot] #eventSaveStatus{grid-column:1/-1;font-size:.66rem}
+#buzzingHomeHost > #eventsPanel[slot] #eventSaveStatus:empty,
+#buzzingHomeHost > #eventsPanel[slot] #eventSaveStatus.pb-desk-existing{display:none}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-event-extras{grid-column:1/-1;min-width:0;margin:0;border:0;background:none;color:#cbb6c9}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-event-extras>summary{width:max-content;margin:0;padding:5px 0;font-size:.67rem;cursor:pointer}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags [data-tag=violation]{order:0}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags [data-tag=banned]{order:1}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags [data-tag=tagged]{order:2}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags [data-tag=edit]{order:3}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags [data-tag=avatar]{order:4}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags [data-tag=alert]{order:5}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-expanded .pb-event-row-name>.pb-bot-identity{display:inline!important}
+#buzzingHomeHost > #eventsPanel[slot] .pb-desk-expanded [data-pb-event-edit-row][aria-expanded=true]{background:transparent!important}
+#buzzingHomeHost > #eventsPanel[slot] #eventSave{font-size:0!important}
+#buzzingHomeHost > #eventsPanel[slot] #eventSave::after{content:'save';font-size:.69rem}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag[data-tag=violation]>.pb-event-tag-icon,
+#buzzingHomeHost > #eventsPanel[slot] #eventTags .event-tag[data-tag=alert]>.pb-event-booster-icon{display:none!important}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags :is([data-tag=violation],[data-tag=alert])::before{font-size:clamp(12px,4vw,16px);line-height:1}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags [data-tag=violation]::before{content:'🚫'}
+#buzzingHomeHost > #eventsPanel[slot] #eventTags [data-tag=alert]::before{content:'⬆️'}
 </style>
 <style id="pb-neutral-all-bots-palette">
 /* Only the regular character list. Preserve its layout, links, and status signals. */
@@ -27438,7 +27525,16 @@ function pbBulkEventDraft(events,cid,date,tag){
   const photoControls=el('div');photoControls.append(photoPreview,photoButton);
   const photoRetry=el('button','pb-shared-bot-action','retry event');photoRetry.type='button';photoRetry.hidden=true;
   photoBox.append(photoControls,photoInput,photoStatus,photoRetry);
-  $('eventSave').closest('.event-actions').before(photoBox);
+  const eventActions=$('eventSave').closest('.event-actions');
+  eventActions.before(photoBox);
+  const eventNoteField=$('eventNote').parentElement,eventTagField=$('eventTags').parentElement;
+  eventTagField.classList.add('pb-desk-edit-tags');
+  const deskExtras=el('details','pb-desk-event-extras');
+  deskExtras.append(el('summary','','note & photo'));
+  const saveStatus=$('eventSaveStatus'),deskSave=$('eventSave'),deskClear=$('eventClear');
+  new MutationObserver(()=>{
+    saveStatus.classList.toggle('pb-desk-existing',saveStatus.textContent==='existing event loaded');
+  }).observe(saveStatus,{childList:true,characterData:true,subtree:true});
   // Crop a copy after the device photo picker closes; cancelling retains the saved photo.
   const cropDialog=el('dialog');cropDialog.id='pbAvatarCrop';cropDialog.setAttribute('aria-labelledby','pbAvatarCropTitle');
   cropDialog.innerHTML='<form method="dialog"><h3 id="pbAvatarCropTitle">crop photo</h3>'+
@@ -27647,7 +27743,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   dateField.prepend(deskDateLabel);
   const deskSortPicker=el('select','pb-desk-sort');
   deskSortPicker.setAttribute('aria-label','sort characters');
-  for(const name of ['newest','messages','freezes','value'])deskSortPicker.add(new Option(name,name));
+  for(const name of ['newest','messages','freezes','value'])deskSortPicker.add(new Option(name==='newest'?'latest':name,name));
   const deskFilter=el('div','pb-desk-filter');deskFilter.id='pbDeskFilters';deskFilter.hidden=true;
   const deskSections=el('div','pb-desk-filter-tabs'),deskBody=el('div','pb-desk-filter-content');
   deskFilter.append(deskBody);
@@ -27679,6 +27775,11 @@ function pbBulkEventDraft(events,cid,date,tag){
     }
   };
   function syncDeskTools(){
+    if(deskActive()&&deskExtras.parentElement!==eventForm){
+      eventForm.append(deskExtras);deskExtras.append(eventNoteField,photoBox);deskSave.before(deskClear);
+    }else if(!deskActive()&&deskExtras.parentElement===eventForm){
+      eventActions.before(eventNoteField,photoBox);deskExtras.remove();deskClear.before(deskSave);
+    }
     const toolsOpen=deskActive()&&!deskFilter.hidden&&deskSection==='tags';
     const parent=toolsOpen?deskFilter:eventPrivate;
     if(bulkTools.parentElement!==parent){
@@ -27909,9 +28010,10 @@ function pbBulkEventDraft(events,cid,date,tag){
     const {tags,changes,notes}=dayEventParts(data,cid,day);
     return [[...[...tags].map(t=>tagLabel[t]||t),...changes].join(' · '),...notes].filter(Boolean).map(archiveEscape).join('<br>');
   }
-  function editEventRow(bot,rankMap,day,action,data,editor,deskStatus){
+  function editEventRow(bot,rankMap,day,action,data,editor,deskStatus,expanded=false){
     const cid=String(bot.cid),character=cid!=='__profile__';
     const label=character?String(bot.name).replace(/^\p{L}/u,c=>c.toUpperCase()):bot.name;
+    const extraCid=expanded&&character?`<button class="pb-desk-copy-cid" type="button" data-pb-desk-cid="${archiveEscape(cid)}" aria-label="copy CID ${archiveEscape(cid)}">${archiveEscape(cid)}</button>`:'';
     const src=pbEventPhotos.get(cid,day,!character);
     const photo=src?`<img class="pb-event-row-avatar" src="${archiveEscape(src)}" width="24" height="24" alt="" loading="lazy" decoding="async">`:'';
     const links=character?pbRestrictionLinks(cid,label,day,true):'';
@@ -27933,9 +28035,9 @@ function pbBulkEventDraft(events,cid,date,tag){
     const metric=deskSort==='messages'?bot.messages:deskSort==='freezes'?deskStatus?.freezes:deskSort==='value'?deskStatus?.value:null;
     const metricLabel=deskSort==='messages'?'messages':deskSort==='freezes'?'freeze days':'CV';
     const extra=deskStatus&&character&&deskSort!=='newest'&&Number.isFinite(metric)?`<small class="pb-desk-metric">${fmt.format(deskSort==='value'?Math.round(metric*10)/10:metric)} ${metricLabel}</small>`:'';
-    return `<li class="pb-shared-bot-row pb-event-edit-row" data-pb-shared-cid="${archiveEscape(cid)}">
-      <div class="pb-shared-bot-main"><span aria-hidden="true">${photo}</span>
-        <div class="pb-event-row-name">${pbSharedBotIdentity(bot,null,label)}${details?`<div class="pb-event-row-details">${details}</div>`:''}</div>
+    return `<li class="pb-shared-bot-row pb-event-edit-row${expanded?' pb-desk-expanded':''}" data-pb-shared-cid="${archiveEscape(cid)}">
+      <div class="pb-shared-bot-main"><span class="pb-event-row-photo" aria-hidden="true">${photo}</span>
+        <div class="pb-event-row-name">${pbSharedBotIdentity(bot,null,label)}${extraCid}${details?`<div class="pb-event-row-details">${details}</div>`:''}</div>
         <span class="pb-shared-growth">${pbSharedBotGrowth(bot,bot.growth,day,false)}${extra}</span>${action}
       </div>
       ${notes.length?`<div class="pb-shared-bot-meta pb-event-row-note">${notes.map(archiveEscape).join('<br>')}</div>`:''}${editor}</li>`;
@@ -27996,7 +28098,7 @@ function pbBulkEventDraft(events,cid,date,tag){
         <button type="button" class="pb-shared-bot-action" data-pb-booster-copy="${id}" aria-label="copy CID for ${name}">copy CID</button>
         <button type="button" class="pb-shared-bot-action pb-booster-checked" data-pb-booster-check="${id}" aria-label="checked: ${name}" aria-pressed="${checked}">${checked?'checked ✓':'mark checked'}</button>
       </div>`:'';
-      return editing?editEventRow(bot,map,day,button,data,checklist,statusByCid.get(String(bot.cid))):
+      return editing?editEventRow(bot,map,day,button,data,checklist,statusByCid.get(String(bot.cid)),desk&&!bulkMode&&!eventsState.filterAll&&cid===bot.cid):
         sharedRow(bot,map,day,pbEventChartAction(bot.cid,day,bot.name),meta,photo?`<img class="pb-event-row-avatar" src="${archiveEscape(photo)}" width="48" height="48" alt="${archiveEscape(bot.name)} · ${archiveEscape(day)}" loading="lazy">`:'',bot.cid!=='__profile__');
     }).join('')||(checking
       ? '<li class="dashboard-empty">'+(search&&boosterCandidates.length?'no matches in the booster checklist.':'no characters to check for this date.')+'</li>'
@@ -28013,6 +28115,8 @@ function pbBulkEventDraft(events,cid,date,tag){
     pbRefreshSharedEvents();
   });
   eventRows.addEventListener('click',e=>{
+    const cidCopy=e.target.closest('[data-pb-desk-cid]');
+    if(cidCopy){void copyTableText(cidCopy.dataset.pbDeskCid,cidCopy);return;}
     const copy=e.target.closest('[data-pb-booster-copy]');
     if(copy){void copyTableText(copy.dataset.pbBoosterCopy,copy);return;}
     const review=e.target.closest('[data-pb-booster-check]');
@@ -28027,6 +28131,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     const cid=button.dataset.pbEventEditRow;
     if(deskActive()&&eventsState.filterAll)setEventsFilterMode(false);
     eventBot.value=eventForm.parentElement?.dataset.pbSharedCid===cid?'':cid;
+    if(deskActive())deskExtras.open=false;
     loadEventForSelection();pbRefreshSharedEvents();
     [...eventRows.querySelectorAll('[data-pb-event-edit-row]')].find(x=>x.dataset.pbEventEditRow===cid)?.focus({preventScroll:true});
   });
