@@ -26524,6 +26524,11 @@ body.dashboard-shell #pbCharacterRecords #analyticsRecords{margin:10px 0 0}
 #pbAnalytics7Day details:has(.pb7-message) > .pb7-fold-body{padding-bottom:22px;gap:15px;font-size:14px}
 #pbAnalytics7Day .pb7-fold-body{display:grid;gap:12px;padding-top:3px;font-size:13px}
 #pbAnalytics7Day .pb7-detail{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+#pbAnalytics7Day .pb7-audience > summary .pb7-chevron{left:50%;right:auto;translate:-50% 0}
+#pbAnalytics7Day .pb7-audience-body{padding-top:0}
+#pbAnalytics7Day .pb7-audience-body .pb7-metric{gap:0}
+#pbAnalytics7Day .pb7-audience-body .pb7-daily-change{margin-top:0;border-top:1px solid #352b36;padding-top:10px}
+#pbAnalytics7Day .pb7-audience-body .pb7-audience-total{margin-top:15px;margin-bottom:5px;font-size:13px}
 #pbAnalytics7Day .pb7-detail button{margin:0;padding:2px 0;background:none;color:inherit;border:0;font:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px}
 body.dashboard-shell #analyticsPanel #pbAnalytics7Day #analyticsRollingWindow{margin:0!important;border:0;background:none}
 #pbAnalytics7Day #analyticsRollingWindow>summary{padding-block:14px;min-height:46px;font-size:15px}
@@ -27948,9 +27953,20 @@ function pbBulkEventDraft(events,cid,date,tag){
     ['allMessages','Total messages',goTab(1)],['capped','Capped messages',()=>pbAnalyticsOpenDestination('capped')],
     ['uncapped','Uncapped messages',()=>pbAnalyticsOpenDestination('uncapped')]
   ]);
-  fold(pair(['subs','Subscribers'],['collectors','Collectors']),[
-    ['allSubs','Total subscribers',goTab(4)],['allCollectors','Total collectors',goTab(5)]
-  ]);
+  const audience=el('details','pb7-audience'),audienceSummary=el('summary');
+  audienceSummary.append(pair(['subs','Subscribers'],['collectors','Collectors']),chevron());
+  const audienceBody=el('div','pb7-fold-body pb7-audience-body'),audienceColumns=el('div','pb7-pair');
+  const audienceDaily={};
+  for(const [key,label,totalKey] of [['subs','Subscribers','allSubs'],['collectors','Collectors','allCollectors']]){
+    const column=el('div','pb7-metric');
+    column.setAttribute('role','group');column.setAttribute('aria-label',label);
+    const change=el('strong','pb7-daily-change','—');
+    change.title='Since the previous daily update';
+    audienceDaily[key]=change;extras[totalKey]=el('strong','','—');
+    column.append(change,el('span','pb7-audience-total','Total'),extras[totalKey]);
+    audienceColumns.append(column);
+  }
+  audienceBody.append(audienceColumns);audience.append(audienceSummary,audienceBody);seven.append(audience);
   fold(pair(['popularity','Popularity'],['cv','Creator value']),[
     ['allCv','Creator level & value',goTab(2)],['popDetails','Popularity',goTab(3)]
   ]);
@@ -27997,6 +28013,10 @@ function pbBulkEventDraft(events,cid,date,tag){
   };
   window.pbRenderAnalyticsSevenSupplement=function(data,date,point){
     if(seven.hidden)return;
+    for(const [key,node] of Object.entries(audienceDaily)){
+      node.textContent=analyticsSigned(point?.[key]);
+      node.setAttribute('aria-label','Since the previous daily update: '+node.textContent);
+    }
     const popularity=fields.popularity;
     popularity.value.textContent=Number.isFinite(point?.score)?rankingsFloat(point.score):'—';
     popularity.percent.textContent=Number.isFinite(point?.percent)?analyticsRollingPct(point.percent):'';
