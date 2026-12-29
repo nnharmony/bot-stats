@@ -25954,7 +25954,7 @@ navStyle.textContent=`
  .hub-grid>[data-action=analytics]{--hub-rest:var(--pb-section-analytics-fill,#0b021f);--hub-edge:var(--pb-section-analytics-edge,#1a0b44);--hub-fill:var(--pb-section-analytics-active,#16043e);--hub-active-edge:var(--pb-section-analytics-active-edge,#220e58)}
  .hub-grid>[data-action=chart]{--hub-rest:var(--pb-section-charts-fill,#1f1305);--hub-edge:var(--pb-section-charts-edge,#563b20);--hub-fill:var(--pb-section-charts-active,#3e260a);--hub-active-edge:var(--pb-section-charts-active-edge,#704d2a)}
  .hub-grid>#homeMoreToggle{--hub-rest:var(--pb-section-more-fill,#110207);--hub-edge:var(--pb-section-more-edge,#290914);--hub-fill:var(--pb-section-more-active,#22040e);--hub-active-edge:var(--pb-section-more-active-edge,#350c1a)}
- .hub-grid>.hub-button{background:var(--hub-rest,transparent);border-color:var(--hub-edge,#515151);color:var(--pb-soft-text,#cbb8ce)}
+ .hub-grid>.hub-button{background:transparent;border-color:#515151;color:var(--pb-soft-text,#cbb8ce)}
  .hub-grid>.hub-button[aria-current=page],.hub-grid>#homeMoreToggle[aria-expanded=true]{background:var(--hub-fill);border-color:var(--hub-active-edge);color:var(--pb-soft-text,#cbb8ce)}
  .home-more-links a{background:transparent;color:var(--pb-soft-text,#cbb8ce)}
  .home-more-links{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
@@ -31125,10 +31125,6 @@ body.dashboard-shell.pb-charts-preview .pb-preview-tabs>button[aria-selected=tru
 body.dashboard-shell #dashboardFreeze .pb-freeze-primary-tabs>button:is([aria-selected=true],[aria-pressed=true]){
  background:var(--pb-section-freeze-active)!important;border-color:var(--pb-section-freeze-active-edge)!important;color:var(--pb-soft-text)!important;
 }
-body.dashboard-shell #dashboardFreeze .pb-freeze-primary-tabs>button:not([aria-selected=true],[aria-pressed=true]){
- background:var(--pb-section-freeze-fill)!important;border-color:var(--pb-section-freeze-edge)!important;
-}
-body.dashboard-shell #pbPopularityHub .pb-popularity-tabs>button:not([aria-selected=true],[aria-pressed=true]){background:var(--pb-section-popularity-fill)!important;border-color:var(--pb-section-popularity-edge)!important}
 body.dashboard-shell #pbOfficialAnalytics :is(.pboa-actions button,.pboa-dashboard-actions button,.pboa-files>summary,.pboa-history button):not(.pboa-primary){color:var(--pb-soft-text)!important}
 body.dashboard-shell #pbOfficialAnalytics :is(.pboa-dashboard-actions button[aria-expanded=true],.pboa-dashboard-actions .pboa-files[open]>summary){background:var(--pb-section-analytics-active)!important;border-color:var(--pb-section-analytics-active-edge)!important}
 body.dashboard-shell #pbOfficialAnalytics :is(.pboa-dashboard,.pboa-dash-number,.pboa-dash-difference,.pboa-editor-head h2,.pboa-stat-head h3,.pboa-value,.pboa-date-select select){color:var(--pb-soft-text)!important}
