@@ -19276,7 +19276,7 @@ function dashboardCharacterMilestoneNews(days){
   return news;
 }
 
-function dashboardLatestEventRows(){
+function dashboardLatestEventRows(dayFilter=''){
   const special=new Set([TOP_SLOTS_EVENT_CID,HISTORICAL_LEDGER_EVENT_CID]);
   const manual=pbEventsWithDerivedNew(eventsState?.events,false)
     .filter(event=>!special.has(event?.cid) && /^\d{4}-\d{2}-\d{2}$/.test(String(event?.date||'')))
@@ -19325,7 +19325,7 @@ function dashboardLatestEventRows(){
     // Keep a manually registered version when it carries a note.
     if(!existing || (!existing.note&&row.note)) unique.set(row.key,row);
   });
-  return [...unique.values()]
+  return [...unique.values()].filter(row=>!dayFilter||row.date===dayFilter)
     .sort((a,b)=>String(b.date).localeCompare(String(a.date)) || String(b.time||'').localeCompare(String(a.time||'')) || a.kind.localeCompare(b.kind))
     .slice(0,100);
 }
@@ -28444,7 +28444,7 @@ function pbBulkEventDraft(events,cid,date,tag){
       const savedSlots=deskSort==='slots'?topSlotsSnapshot(day):[];
       const latestSlots=deskSort==='slots'&&!savedSlots.length&&day===deskToday()?topSlotsSnapshot(topSlotsSavedDates().filter(d=>d<=day).at(-1)||day):savedSlots;
       const noEdits=deskPreset==='tagged'||deskTags.has('no-edit')?deskNoEdits(day):new Map();
-      const records=new Set(deskTags.has('ranking')?dashboardLatestEventRows().filter(row=>row.kind==='record'&&row.date===day).map(row=>String(row.cid)):[]);
+      const records=new Set(deskTags.has('ranking')?dashboardLatestEventRows(day).filter(row=>row.kind==='record').map(row=>String(row.cid)):[]);
       const sortContext={slots:new Map(latestSlots.map((id,i)=>[String(id),i])),ranks:new Map(rankRows.map((row,i)=>[String(row.cid),i])),status:statusByCid,noEdits,includeNoEdit:deskPreset==='tagged'};
       deskLimitIds=new Set();
       const eligible=[];
