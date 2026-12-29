@@ -9803,7 +9803,7 @@ async function loadStatsData(){
       <summary>tags</summary>
       <div class="pb-chart-fold-body">
         <details class="pb-chart-subfold">
-          <summary>❄️ freeze</summary>
+          <summary>${pbOwnerTagIcon('freeze',true)} freeze</summary>
           <div class="pb-chart-tag-chip-list">
             ${graphTagButton('freeze','❄️','all freeze')}
             ${graphTagButton('watching','⏺','watching')}
@@ -9815,7 +9815,7 @@ async function loadStatsData(){
           </div>
         </details>
         <details class="pb-chart-subfold">
-          <summary>✎ edit</summary>
+          <summary>${pbOwnerTagIcon('edit',true)} edit</summary>
           <div class="pb-chart-tag-chip-list">
             ${graphTagButton('edit','✎','edit')}
             ${graphTagButton('avatar','👤','avatar')}
@@ -10463,7 +10463,7 @@ function renderEventAnalysisOverview(){
               if(tag==='tagged' && event.status?.tagged===false){
                 return eventTagIcon('__tagged_off__');
               }
-              return eventTagIcon(tag);
+              return pbOwnerTagIcon(tag)||archiveEscape(eventTagIcon(tag));
             }).join(' ');
 
             const showNote=matching.some(tag=>tag==='tagged'||tag==='alert');
@@ -17377,7 +17377,7 @@ function fullscreenFreezeTimelineEntries(cids){
         if(timelineDateInRange(period.start)){
           result.push({
             type:'on',
-            icon:'⏸️',
+            icon:pbOwnerTagIcon('freeze'),
             cid,
             name,
             date:period.start,
@@ -17427,8 +17427,8 @@ function fullscreenPersistentTimelineEntries(tag,cids){
     if(!type) return;
 
     const icons=tag==='tagged'
-      ? {on:'❀︎',off:eventTagIcon('__tagged_off__')}
-      : {on:'🌙',off:eventTagIcon('__banned_off__')};
+      ? {on:pbOwnerTagIcon('tagged'),off:eventTagIcon('__tagged_off__')}
+      : {on:pbOwnerTagIcon('banned'),off:eventTagIcon('__banned_off__')};
 
     result.push({
       type,
@@ -17455,7 +17455,7 @@ function fullscreenSimpleTimelineEntries(tag,cids){
       if(created && timelineDateInRange(created)){
         result.push({
           type:'event',
-          icon:'💟',
+          icon:pbOwnerTagIcon('new'),
           cid,
           name:eventBotLabel(cid),
           date:created,
@@ -17466,7 +17466,7 @@ function fullscreenSimpleTimelineEntries(tag,cids){
   }else if(tag==='capped'){
     for(const cid of cids){
       const {date,source}=cvCapResolution(cid);
-      if(date&&timelineDateInRange(date))result.push({type:'event',icon:eventTagIcon(tag),cid,name:eventBotLabel(cid),date,note:source==='limit'?'Capped by this date':''});
+      if(date&&timelineDateInRange(date))result.push({type:'event',icon:pbOwnerTagIcon(tag)||archiveEscape(eventTagIcon(tag)),cid,name:eventBotLabel(cid),date,note:source==='limit'?'Capped by this date':''});
     }
   }else{
     (eventsState.events || []).forEach(event=>{
@@ -17477,7 +17477,7 @@ function fullscreenSimpleTimelineEntries(tag,cids){
 
       result.push({
         type:'event',
-        icon:eventTagIcon(tag),
+        icon:pbOwnerTagIcon(tag)||archiveEscape(eventTagIcon(tag)),
         cid:event.cid,
         name:eventBotLabel(event.cid),
         date:event.date,
@@ -17559,42 +17559,42 @@ function renderFullscreenTimelines(){
 
   const sections=[
     fullscreenTimelineDetails(
-      '💟 new',
+      pbOwnerTagIcon('new',true)+' new',
       fullscreenSimpleTimelineEntries('new',cids)
     ),
     fullscreenTimelineDetails(
-      '☑️ edit',
+      pbOwnerTagIcon('edit',true)+' edit',
       fullscreenSimpleTimelineEntries('edit',cids)
     ),
     fullscreenTimelineDetails(
-      '👤 avatar',
+      pbOwnerTagIcon('avatar',true)+' avatar',
       fullscreenSimpleTimelineEntries('avatar',cids)
     ),
     fullscreenTimelineDetails(
-      '🔄 capped',
+      pbOwnerTagIcon('capped',true)+' capped',
       fullscreenSimpleTimelineEntries('capped',cids)
     ),
     fullscreenTimelineDetails(
-      '⏸️ freezes',
+      pbOwnerTagIcon('freeze',true)+' freezes',
       freeze,
-      fullscreenPersistentFilters('freeze','⏸️','▶️')
+      fullscreenPersistentFilters('freeze',pbOwnerTagIcon('freeze'),'▶️')
     ),
     fullscreenTimelineDetails(
-      '❀︎ pure',
+      pbOwnerTagIcon('tagged',true)+' pure',
       tagged,
-      fullscreenPersistentFilters('tagged','❀︎',eventTagIcon('__tagged_off__'))
+      fullscreenPersistentFilters('tagged',pbOwnerTagIcon('tagged'),eventTagIcon('__tagged_off__'))
     ),
     fullscreenTimelineDetails(
-      '⬆ booster',
+      pbOwnerTagIcon('alert',true)+' booster',
       fullscreenSimpleTimelineEntries('alert',cids)
     ),
     fullscreenTimelineDetails(
-      '🚫 banned',
+      pbOwnerTagIcon('banned',true)+' banned',
       banned,
-      fullscreenPersistentFilters('banned','🚫',eventTagIcon('__banned_off__'))
+      fullscreenPersistentFilters('banned',pbOwnerTagIcon('banned'),eventTagIcon('__banned_off__'))
     ),
     fullscreenTimelineDetails(
-      '⛔️ violation',
+      pbOwnerTagIcon('violation',true)+' violation',
       fullscreenSimpleTimelineEntries('violation',cids)
     )
   ];
@@ -17654,7 +17654,7 @@ function renderFullscreenDate(date,cid){
     ? events.map(event=>`
         <div class="graph-fs-event">
           <div class="graph-fs-event-bot">${eventBotLabel(event.cid)}</div>
-          <div>${fullscreenEventTags(event).map(tag=>`<span class="tag-chip">${eventTagIcon(tag)}</span>`).join(' ') || '—'}</div>
+          <div>${fullscreenEventTags(event).map(tag=>`<span class="tag-chip">${pbOwnerTagIcon(tag)||archiveEscape(eventTagIcon(tag))}</span>`).join(' ') || '—'}</div>
           ${event.note?`<div class="graph-fs-note">${event.note}</div>`:''}
         </div>
       `).join('')
@@ -21870,10 +21870,10 @@ function backfillInit(){
 /* === Independent rankings module. Snapshot messages are read-only. === */
 const rankingsConfig={tab:'new',period:{new:'1',leader:'1',breakouts:'1',hot:'7'},newSelection:'latest5',newSort:'relative',leaderSort:'absolute',minimum:{leader:0,breakouts:25},minimumMode:{leader:'0',breakouts:'25'},breakoutsDate:'',coef:4000,expanded:{new:false,leader:false,breakouts:false,hot:false},published:{},publicOverrides:{},weeklyArchiveEnd:'',loaded:false};
 const rankingTabConfig={
-  new:{title:'💟 new & hot',detail:'Newest public characters · absolute or relative growth.',periods:['1','7','30']},
-  leader:{title:'❤️‍🔥 leaderboard',detail:'All public characters ranked by relative message growth.',periods:['1','7','30','90']},
-  breakouts:{title:'⚡️ breakouts',detail:'Daily growth compared with the previous 14 complete growth intervals.',periods:['1']},
-  hot:{title:'🔥 popular',detail:'Portfolio popularity · message growth.',periods:['1','7','30','90']}
+  new:{title:'new & hot',detail:'Newest public characters · absolute or relative growth.',periods:['1','7','30']},
+  leader:{title:'leaderboard',detail:'All public characters ranked by relative message growth.',periods:['1','7','30','90']},
+  breakouts:{title:'breakouts',detail:'Daily growth compared with the previous 14 complete growth intervals.',periods:['1']},
+  hot:{title:'popular',detail:'Portfolio popularity · message growth.',periods:['1','7','30','90']}
 };
 function rankingsStorageKey(){return 'pbRankingsV1:'+(typeof EVENTS_PROFILE!=='undefined'&&EVENTS_PROFILE||'main')}
 function rankingsLoad(){if(rankingsConfig.loaded)return;rankingsConfig.loaded=true;try{const o=JSON.parse(localStorage.getItem(rankingsStorageKey())||'{}');if(o.published&&typeof o.published==='object')rankingsConfig.published=o.published;if(o.publicOverrides&&typeof o.publicOverrides==='object')rankingsConfig.publicOverrides=o.publicOverrides;if(Number.isFinite(+o.coef)&&+o.coef>0)rankingsConfig.coef=+o.coef;}catch(_){}}
@@ -22211,7 +22211,7 @@ function rankingsRenderHub(){rankingsLoad();const tab=rankingsConfig.tab,info=ra
  if(!info.periods.includes(rankingsConfig.period[tab]))rankingsConfig.period[tab]=tab==='hot'?'7':info.periods[0];
  const p=rankingsConfig.period[tab];
  document.querySelectorAll('[data-rank-tab]').forEach(b=>b.classList.toggle('active',b.dataset.rankTab===tab));
- const title=document.getElementById('rankingsHubTitle');if(title)title.textContent=info.title;
+ const title=document.getElementById('rankingsHubTitle');if(title)title.innerHTML=pbOwnerTagIcon({new:'new',leader:'leader',breakouts:'breakout',hot:'popular'}[tab],true)+' '+archiveEscape(info.title);
  for(const [id,show] of Object.entries({rankingsNewSelectionWrap:tab==='new',rankingsNewSortWrap:tab==='new',rankingsLeaderSortWrap:tab==='leader',rankingsMinWrap:['leader','breakouts'].includes(tab),rankingsBreakoutsDateWrap:tab==='breakouts'})){const el=document.getElementById(id);if(el)el.hidden=!show;}
  const select=document.getElementById('rankingsPeriod');if(select){select.innerHTML=info.periods.map(v=>`<option value="${v}">${v==='current'?'current week':v==='weekly'?'weekly final':v==='1'?'24H':v+'D'}</option>`).join('');select.value=p;}
  const previousDays=rankingsDays();
@@ -22851,7 +22851,7 @@ function pbRestrictionLinks(cid,name,date,withLabel=false,placement='default'){
  const frozen=pbBotStatus(cid,date)==='freeze'||flags.manualFreeze;
  if(!flags.ban&&!frozen)return '';
  const icon=(kind,label,glyph)=>`<button type="button" class="pb-restriction-link pb-restriction-${kind}" data-pb-restriction="${kind}" data-pb-restriction-cid="${archiveEscape(cid)}" data-pb-restriction-day="${archiveEscape(date||'')}" aria-label="${archiveEscape(label+' for '+name+' · opens freezes and bans')}" title="${label}">${withLabel?`<span aria-hidden="true">${glyph}</span> ${label}`:glyph}</button>`;
- return (frozen&&placement!=='slot-cover'?icon('freezes','freeze',placement.startsWith('slot-')?'❄':pbOwnerTagIcon('freeze',true)):'')+(flags.ban&&placement!=='slot-footer'?icon('bans','shadow ban',pbOwnerTagIcon('banned',true)):'');
+ return (frozen&&placement!=='slot-cover'?icon('freezes','freeze',pbOwnerTagIcon('freeze',true)):'')+(flags.ban&&placement!=='slot-footer'?icon('bans','shadow ban',pbOwnerTagIcon('banned',true)):'');
 }
 function pbAttentionInline(cid,date){
  const status=pbAttentionStatus(cid,date);
@@ -22874,7 +22874,12 @@ function pbManualBoosterInline(cid,date){
 function pbPerformanceInline(cid,tags,compact=false){
  const data=tags?.get(String(cid));
  if(!data)return '';
- const art=compact?'':pbOwnerTagIcon(data.kind,true);
+ const art=pbOwnerTagIcon(data.kind,true);
+ if(compact&&art){
+  const detail=String(data.text).replace(/^•\s*/, '');
+  const rank=detail.match(/^#\d+/)?.[0]||'';
+  return `<span class="pb-performance-tag pb-slot-list-tag" role="img" aria-label="${archiveEscape(detail)}" title="${archiveEscape(detail)}">${art}${rank?`<span aria-hidden="true">${rank}</span>`:''}</span>`;
+ }
  return `<span class="pb-performance-tag">${art?art+' ':''}${archiveEscape(art?String(data.text).replace(/^•\s*/, ''):data.text)}</span>`;
 }
 const pbCollectorSvg='<svg class="pb-col-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.8a5.4 5.4 0 0 0-7.6 0L12 6l-1.2-1.2a5.4 5.4 0 0 0-7.6 7.6L12 21l8.8-8.6a5.4 5.4 0 0 0 0-7.6z"/></svg>';
@@ -30522,6 +30527,21 @@ body.dashboard-shell #pbBotsTopSlots #pbSlotsDate{
 body.dashboard-shell :is(#pbBotsView,#buzzingHomeHost) #pbBotsTopSlots .pb-slot-view-toggle button.active{
  background-color:#25072d!important;
 }
+</style>
+<style id="pb-roomier-slot-list">
+body.dashboard-shell #pbBotsTopSlots .pb-slot-row{
+ box-sizing:border-box;min-height:70px;padding-block:16px;align-items:center;font-size:.81rem;
+}
+body.dashboard-shell #pbBotsTopSlots .pb-slot-row small{margin-top:5px;font-size:.70rem;line-height:1.35}
+body.dashboard-shell #pbBotsTopSlots .pb-slot-row > strong{
+ display:flex;align-items:center;justify-content:flex-end;gap:4px;white-space:nowrap;
+}
+body.dashboard-shell #pbBotsTopSlots .pb-slot-row .pb-slot-list-tag{
+ display:inline-flex;align-items:center;gap:3px;margin-inline:4px 2px;vertical-align:middle;line-height:1;
+}
+body.dashboard-shell #pbBotsTopSlots .pb-slot-row .pb-slot-list-tag .pb-owner-tag,
+body.dashboard-shell #pbBotsTopSlots .pb-slot-row .pb-restriction-link .pb-owner-tag{--pb-owner-tag-size:13px}
+body.dashboard-shell #pbBotsTopSlots .pb-slot-row .pb-restriction-link{margin-inline-start:4px;vertical-align:middle}
 </style>
 </body>
 </html>
