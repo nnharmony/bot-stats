@@ -12589,6 +12589,10 @@ function renderAnalyticsDashboard(){
   // Match the selected Analytics comparison period; ranking weeks stay independent.
   dashboardRenderAnalyticsStripPopularity(range,fromDay,toDay);
   analyticsRenderNewOverviewCards(range,fromDay,toDay,messageNow);
+  window.pbRenderAnalyticsSeven?.({date:toDay?.date||range.to,count:activeCharacterCount,metrics:[
+    ['messages',messageGrowth,messagePercent],['collectors',collectorGrowth,collectorPercent],
+    ['subs',subscriberStats.delta,subscriberPercent],['cv',cvStats.delta,cvPercent]
+  ]});
 
   dashboardRenderAnalyticsInsights();
 
@@ -22562,6 +22566,7 @@ function pbRenderAnalyticsSnapshot(data){
   summary.querySelectorAll('[data-analytics-snapshot]').forEach(node=>{
     node.textContent=values[node.dataset.analyticsSnapshot]||'—';
   });
+  window.pbRenderAnalyticsSevenSupplement?.(data,date,point);
   const pointLabel=date?analyticsRecordDates(date):'—';
   const popChange=document.getElementById('pbAnalyticsPopularityChange');
   if(popChange)popChange.textContent=values.percent;
@@ -25897,6 +25902,7 @@ window.pbSharedHeaderLedgerRange=()=>{
  return sharedDateRange();
 };
 window.pbSyncSharedDates=syncSharedDateInputs;
+window.pbAnalyticsSharedPeriod=()=>sharedDates.period;
 {
  window.pbChartsHeader={
   read:sharedDateRange,
@@ -26440,6 +26446,44 @@ body.dashboard-shell #analyticsPanel .pb-analytics-link{
 body.dashboard-shell #analyticsPanel .analytics-hot-panel{margin:0 0 8px;min-width:0}
 body.dashboard-shell #pbCharacterMilestones #analyticsMilestonesDestination,
 body.dashboard-shell #pbCharacterRecords #analyticsRecords{margin:10px 0 0}
+</style>
+<style id="pb-seven-day-card-css">
+#analyticsPanel #pbAnalytics7Day:not([hidden]){display:block;color:#d8c8db;border:1px solid #2a1b3d;border-radius:22px;background:#000;overflow:hidden;padding:0 3px;margin:0}
+#analyticsPanel #pbAnalytics7Day[hidden],#analyticsPanel #pbAnalyticsSnapshot[hidden]{display:none!important}
+#pbAnalytics7Day .pb7-updated,#pbAnalytics7Day header,#pbAnalytics7Day summary,#pbAnalytics7Day .pb7-fold-body{padding:16px 13px;background:transparent;color:inherit}
+#pbAnalytics7Day .pb7-updated{font-size:12px;color:#a89bad;border-bottom:1px solid #352b36}
+#pbAnalytics7Day header{border-bottom:1px solid #352b36}
+#pbAnalytics7Day h2{color:inherit;font-size:18px;font-weight:650;margin:0}
+#pbAnalytics7Day header small{display:block;text-align:right;font-size:12px;margin-top:3px;color:#c7b9cc}
+#pbAnalytics7Day details{margin:0;border:0;border-bottom:1px solid #352b36;border-radius:0;background:transparent;box-shadow:none}
+#pbAnalytics7Day summary{display:block;position:relative;cursor:pointer;list-style:none;min-height:44px;font-weight:400;border:0;-webkit-tap-highlight-color:transparent}
+#pbAnalytics7Day summary::-webkit-details-marker{display:none}
+#pbAnalytics7Day summary::after{display:none}
+#pbAnalytics7Day .pb7-chevron{position:absolute;inset:auto 10px 6px auto;width:12px;height:12px;color:#beadc4;pointer-events:none}
+#pbAnalytics7Day details[open]>summary>.pb7-chevron{transform:rotate(180deg)}
+#pbAnalytics7Day .pb7-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0}
+#pbAnalytics7Day .pb7-metric{display:grid;align-content:start;gap:6px;min-width:0;font-size:15px;line-height:1.28}
+#pbAnalytics7Day .pb7-metric+.pb7-metric{border-left:1px solid #352b36;padding-left:17px}
+#pbAnalytics7Day .pb7-metric strong{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+#pbAnalytics7Day .pb7-pct{font-size:12px;font-style:normal;color:#a89bad;white-space:nowrap}
+#pbAnalytics7Day .pb7-pct[data-direction="up"]{color:#92a97f}
+#pbAnalytics7Day .pb7-pct[data-direction="down"]{color:#c4818d}
+#pbAnalytics7Day .pb7-pct:empty{display:none}
+#pbAnalytics7Day .pb7-message{grid-template-columns:minmax(0,1fr) max-content max-content;gap:11px;align-items:baseline;padding-right:6px}
+#pbAnalytics7Day .pb7-fold-body{display:grid;gap:12px;padding-top:3px;font-size:13px}
+#pbAnalytics7Day .pb7-detail{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+#pbAnalytics7Day .pb7-detail button{margin:0;padding:2px 0;background:none;color:inherit;border:0;font:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px}
+body.dashboard-shell #analyticsPanel #pbAnalytics7Day #analyticsRollingWindow{margin:0!important;border:0;background:none}
+#pbAnalytics7Day #analyticsRollingWindow>summary{padding-block:14px;min-height:46px;font-size:15px}
+#pbAnalytics7Day #analyticsRollingWindow>summary small{display:none}
+#pbAnalytics7Day #analyticsRollingWindow .analytics-rolling-content{border:0;padding:0 8px 10px}
+#pbAnalytics7Day #analyticsRollingWindow .analytics-rolling-grid{grid-template-columns:16px minmax(0,1.42fr) minmax(0,1.17fr) minmax(0,.66fr) minmax(0,.83fr) minmax(0,1fr);column-gap:4px}
+#pbAnalytics7Day #analyticsRollingWindow .analytics-rolling-header{font-size:10px;padding-block:5px 8px}
+#pbAnalytics7Day #analyticsRollingWindow .analytics-rolling-day{min-height:35px;font-size:11px;padding-block:7px;font-weight:550}
+#pbAnalytics7Day #analyticsRollingWindow .analytics-rolling-day>span{overflow:visible}
+#pbAnalytics7Day #analyticsRollingWindow .analytics-rolling-dates{font-size:11px;padding:10px 0 2px}
+#pbAnalytics7Day #analyticsRollingWindow .rolling-record-mark{font-size:.75em}
+@media(max-width:350px){#pbAnalytics7Day #analyticsRollingWindow .analytics-rolling-grid{column-gap:2px}#pbAnalytics7Day #analyticsRollingWindow .analytics-rolling-header{font-size:9px}#pbAnalytics7Day #analyticsRollingWindow .analytics-rolling-day{font-size:10.5px}}
 </style>
 <style id="pb-analytics-detail-tabs">
 body.dashboard-shell .pb-level-placement[hidden]{display:none!important}
@@ -27705,7 +27749,89 @@ function pbBulkEventDraft(events,cid,date,tag){
   addSummaryLink('milestones',milestoneTotal);
   addSummaryLink('records',recordMark);
   cards.replaceWith(snapshot);
-  overview.append($('analyticsRollingWindow'));
+  const seven=el('section');seven.id='pbAnalytics7Day';seven.hidden=true;seven.setAttribute('aria-label','7 days');
+  const updated=el('div','pb7-updated');const h=el('header');const chars=el('small');
+  h.append(el('h2','','7 days'),chars);seven.append(updated,h);
+  const fields={};const extras={};
+  function metric(key,label){
+    const box=el('div','pb7-metric'+(key==='messages'?' pb7-message':''));
+    fields[key]={value:el('strong','','—'),percent:el('em','pb7-pct')};
+    box.append(el('span','',label),fields[key].value,fields[key].percent);return box;
+  }
+  function chevron(){
+    const n=el('span','pb7-chevron');n.setAttribute('aria-hidden','true');
+    n.innerHTML='<svg viewBox="0 0 12 12" fill="none"><path d="m1 4 5 5 5-5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    return n;
+  }
+  function fold(content,links){
+    const d=el('details'),sum=el('summary'),body=el('div','pb7-fold-body');
+    sum.append(content,chevron());
+    for(const [key,label,action] of links){
+      const line=el('div','pb7-detail'),btn=el('button','',label),out=el('strong');
+      btn.type='button';btn.addEventListener('click',action);line.append(btn,out);body.append(line);extras[key]=out;
+    }
+    d.append(sum,body);seven.append(d);
+  }
+  function pair(a,b){const p=el('div','pb7-pair');p.append(metric(...a),metric(...b));return p;}
+  const goTab=i=>()=>{showAnalyticsTab(i);analyticsTabs[i].focus({preventScroll:true});};
+  fold(metric('messages','Messages'),[
+    ['allMessages','Total messages',goTab(1)],['capped','Capped messages',()=>pbAnalyticsOpenDestination('capped')],
+    ['uncapped','Uncapped messages',()=>pbAnalyticsOpenDestination('uncapped')]
+  ]);
+  fold(pair(['subs','Subscribers'],['collectors','Collectors']),[
+    ['allSubs','Total subscribers',goTab(4)],['allCollectors','Total collectors',goTab(5)]
+  ]);
+  fold(pair(['popularity','Popularity'],['cv','Creator value']),[
+    ['allCv','Creator level & value',goTab(2)],['popDetails','Popularity',goTab(3)]
+  ]);
+  fold(pair(['records','Records'],['milestones','Milestones']),[
+    ['allRecords','Open records',()=>pbAnalyticsOpenDestination('records')],['allMilestones','Open milestones',()=>pbAnalyticsOpenDestination('milestones')]
+  ]);
+  const rollingWindow=$('analyticsRollingWindow');
+  const rollingTitle=rollingWindow.querySelector('summary span');
+  const rollingTitleOld=rollingTitle.textContent;
+  const rollingSummary=rollingWindow.querySelector('summary');
+  const rollingChevron=chevron();rollingChevron.hidden=true;rollingSummary.append(rollingChevron);
+  overview.append(seven,rollingWindow);
+  function refreshSevenVisibility(){
+    const period=$('analyticsPeriod').value,sharedPeriod=window.pbAnalyticsSharedPeriod?.();
+    const on=period==='7'||(period==='custom'&&sharedPeriod==='7');seven.hidden=!on;snapshot.hidden=on;
+    if(on&&rollingWindow.parentNode!==seven)seven.append(rollingWindow);
+    if(!on&&rollingWindow.parentNode!==overview)overview.append(rollingWindow);
+    rollingTitle.textContent=on?'Rolling window':rollingTitleOld;rollingChevron.hidden=!on;
+  }
+  $('analyticsPeriod').addEventListener('change',refreshSevenVisibility);
+  window.pbRenderAnalyticsSeven=function(meta){
+    refreshSevenVisibility();
+    if(seven.hidden)return;
+    const date=meta.date, parts=String(date||'').split('-');
+    updated.textContent='Last updated: '+(parts.length===3?parts.reverse().join('/'):'—');
+    chars.textContent=Number.isFinite(meta.count)?'Stats from '+fmt.format(meta.count)+' characters':'';
+    const value=(key,display)=>{fields[key].value.textContent=display||'—';};
+    const percent=(key,n,title)=>{
+      const p=fields[key].percent;p.textContent=analyticsRollingPct(n)==='—'?'':analyticsRollingPct(n);
+      p.dataset.direction=n>0?'up':n<0?'down':'flat';p.title=title;
+    };
+    for(const [key,delta,pct] of meta.metrics){
+      value(key,Number.isFinite(delta)?fmt.format(Math.round(delta)):'—');
+      percent(key,pct,'Change from the start of the selected period');
+    }
+    value('milestones',$('analyticsNewMilestones').textContent.trim());
+    for(const [key,id] of Object.entries({allMessages:'analyticsMessagesNow',allSubs:'analyticsSubscribersNow',allCollectors:'analyticsCollectorsNow',allCv:'analyticsCvNow',capped:'analyticsCappedNow',uncapped:'analyticsUncappedNow'})){
+      extras[key].textContent=$(id).textContent.trim();
+    }
+  };
+  window.pbRenderAnalyticsSevenSupplement=function(data,date,point){
+    if(seven.hidden)return;
+    const popularity=fields.popularity;
+    popularity.value.textContent=Number.isFinite(point?.score)?rankingsFloat(point.score):'—';
+    popularity.percent.textContent=Number.isFinite(point?.percent)?analyticsRollingPct(point.percent):'';
+    popularity.percent.title='Change in rolling 7-day popularity vs the previous day';
+    popularity.percent.dataset.direction=point?.percent>0?'up':point?.percent<0?'down':'flat';
+    const from=rankingsAddDays(date,-7);
+    fields.records.value.textContent=data.latest&&date?fmt.format(analyticsPersonalBestMoments().filter(item=>item.date>from&&item.date<=date).length):'—';
+  };
+  refreshSevenVisibility();
   // Keep the original collections and filters, in their dedicated Characters tabs.
   milestones.querySelector('.pb-bots-lower-content').append($('analyticsMilestonesDestination'));
   records.querySelector('.pb-bots-lower-content').append($('analyticsRecords'));
