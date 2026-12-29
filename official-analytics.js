@@ -181,6 +181,17 @@ function table(headers,lines){const t=h('table'),head=h('thead'),titles=h('tr'),
   head.append(titles);t.append(head,body);return t;
 }
 function count(v){if(!v)return null;const m=v.match(/([kmb])$/i);return +v.replace(/[,kmb]/gi,'')*(m?{k:1e3,m:1e6,b:1e9}[m[1].toLowerCase()]:1);}
+function officialNewMessageBaseline(bot,from,to,days){
+  const cid=String(bot.cid),first=effectiveNewCreationDate(cid);
+  if(!first||first<=from||first>to)return false;
+  const publication=rankingsPublication(bot);
+  if(!publication.estimated&&(publication.date<=from||publication.date>to))return false;
+  // Earlier presence (even a stale snapshot) is not a new character.
+  for(const [date,snapshot] of days){
+    if(date<=from&&(snapshot?.bots||[]).some(x=>String(x.cid)===cid))return false;
+  }
+  return true;
+}
 function trackerMetrics(day,period,ctx){
   const value={};if(!tracker)return value;
   // PolyBuzz labels the activity day; tracker snapshots label the following update.
@@ -198,8 +209,11 @@ function trackerMetrics(day,period,ctx){
     const before=new Map((start?.bots||[]).filter(rankingsIsPublic).map(x=>[String(x.cid),x]));
     const all=(end.bots||[]).filter(rankingsIsPublic);
     const list=all.flatMap(x=>{
-      const y=before.get(String(x.cid));
-      const n=analyticsReliableNumber(x,k,true,true), p=period==='week'?analyticsReliableNumber(y,k,true,true):0;
+      const cid=String(x.cid),y=before.get(cid);
+      const n=analyticsReliableNumber(x,k,true,true);
+      let p=period==='week'?analyticsReliableNumber(y,k,true,true):0;
+      if(k==='messages'&&period==='week'&&n!=null&&p==null&&!y&&!start.historical&&!end.historical
+        &&officialNewMessageBaseline(x,startDate,endDate,ctx.days))p=0;
       return n==null||p==null?[]:[{n:n-p,approx:!!(x[k+'Approximate']||y?.[k+'Approximate'])}];
     });
     if(list.length)value[k]={n:list.reduce((s,x)=>s+x.n,0),approx:list.some(x=>x.approx),bots:list.length,total:all.length,positive:list.filter(x=>x.n>0).length};
