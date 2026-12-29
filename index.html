@@ -25821,6 +25821,7 @@ navStyle.textContent=`
  .hub-grid>[data-action=analytics]{--hub-fill:#3a246d;--hub-edge:#4f27ae}
  .hub-grid>[data-action=chart]{--hub-fill:#785a38;--hub-edge:#dfa35a}
  .hub-grid>.hub-button[aria-current=page]{background:var(--hub-fill,#363137);border-color:var(--hub-edge,#515151);color:#f5eef6}
+ .hub-grid:has(>[data-action=bots][aria-current=page]) > .hub-button:not([aria-current=page]):not([aria-expanded=true]){background:transparent}
  .hub-grid>#homeMoreToggle[aria-expanded=true]{background:#363137}
  .home-more-links{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
  .home-history-links{display:contents}
@@ -29959,6 +29960,11 @@ body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-fold svg{width:14px;he
 body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-fold[aria-expanded=true] svg{transform:rotate(180deg)}
 body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-tools{grid-area:4/1/5/-1;padding-bottom:3px}
 body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-row-tools :is(.pb-row-chart,.pb-row-event){display:inline-flex!important;gap:4px;width:auto;min-width:42px;padding-inline:8px;font-size:12px!important}
+</style>
+<style id="pb-character-hub-transparent">
+body.dashboard-shell #pbBotsView:not([data-buzzing-list]) #pbAllBots,
+body.dashboard-shell #pbBotsView:not([data-buzzing-list]) #pbAllBots :is(.pb-bot-column-head,.total-row){background-color:transparent!important}
+body.dashboard-shell:not(.pb-bots-screen-active) #pbBotsView:not([data-buzzing-list]) #pbAllBots .pb-bot-toolbar-v2:not(.pb-bot-toolbar-pinned){background-color:transparent}
 </style>
 <style id="pb-sticky-bot-controls">
 body.dashboard-shell:not(.pb-bots-screen-active) #pbBotsView:not([data-buzzing-list]) #pbAllBots .pb-bot-toolbar-anchor{position:relative;z-index:12}
