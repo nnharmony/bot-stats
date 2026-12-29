@@ -12205,6 +12205,22 @@ function analyticsPercentChange(current,before){
   return ((current-before)/before)*100;
 }
 
+function analyticsWeekOverWeekMetrics(end,days,subscribers){
+  if(!end)return [['messages',null,null],['collectors',null,null],['subs',null,null]];
+  const middle=analyticsDateMinus(end,7),start=analyticsDateMinus(end,14);
+  const exact=date=>days.findLast(day=>day.date===date);
+  const [a,b,c]=[exact(start),exact(middle),exact(end)];
+  const difference=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)?y-x:null;
+  function compare(key,oldTotal,midTotal,newTotal){
+    const previous=difference(oldTotal,midTotal),current=difference(midTotal,newTotal);
+    return [key,current,previous>0?analyticsPercentChange(current,previous):null];
+  }
+  return [
+    ...['messages','collectors'].map(key=>compare(key,analyticsTotalAt(a,key),analyticsTotalAt(b,key),analyticsTotalAt(c,key))),
+    compare('subs',...([start,middle,end].map(date=>analyticsCarriedValue(subscribers,date))))
+  ];
+}
+
 function analyticsPercentLabel(value){
   if(!Number.isFinite(value)) return '';
   const sign=value>0?'+':'';
@@ -12634,10 +12650,13 @@ function renderAnalyticsDashboard(){
       milestones:analyticsNewMilestonesForRange(start,end,allFrom,allDay),split:analyticsCappedCurrentTotals(allDay)
     });
   }
-  window.pbRenderAnalyticsSeven?.({date:toDay?.date||range.to,count:activeCharacterCount,metrics:[
-    ['messages',messageGrowth,messagePercent],['collectors',collectorGrowth,collectorPercent],
-    ['subs',subscriberStats.delta,subscriberPercent],['cv',cvStats.delta,cvPercent]
-  ]});
+  if(window.pbAnalyticsMainMode?.()==='seven'){
+    const end=toDay?.date||'';
+    const week=analyticsWeekOverWeekMetrics(end,days,analyticsSubscriberDaily());
+    const weekStart=end?days.findLast(day=>day.date===analyticsDateMinus(end,7)):null;
+    window.pbRenderAnalyticsSeven?.({date:end,count:analyticsStatsCharacterCount(weekStart,toDay),
+      metrics:[...week,['cv',cvStats.delta,cvPercent]]});
+  }
 
   dashboardRenderAnalyticsInsights();
 
@@ -28004,7 +28023,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     };
     for(const [key,delta,pct] of meta.metrics){
       value(key,Number.isFinite(delta)?fmt.format(Math.round(delta)):'—');
-      percent(key,pct,'Change from the start of the selected period');
+      percent(key,pct,key==='cv'?'Change from the start of the selected period':'Compared with the previous 7 days');
     }
     value('milestones',$('analyticsNewMilestones').textContent.trim());
     for(const [key,id] of Object.entries({allMessages:'analyticsMessagesNow',allSubs:'analyticsSubscribersNow',allCollectors:'analyticsCollectorsNow',allCv:'analyticsCvNow',capped:'analyticsCappedNow',uncapped:'analyticsUncappedNow'})){
