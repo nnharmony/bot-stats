@@ -8487,7 +8487,6 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 
 <section class="cv-panel" id="cvPanel" aria-label="creator value">
   <div class="cv-content">
-    <h2 class="cv-level-hub-title">creator level &amp; value</h2>
 <div class="cv-upgrade-tabs cv-main-tabs" role="tablist" aria-label="creator value views"><button type="button" id="cvTab-level" role="tab" aria-controls="cvView-level" aria-selected="true" tabindex="0" data-cv-tab="level">level</button><button type="button" id="cvTab-overview" role="tab" aria-controls="cvView-overview" aria-selected="false" tabindex="-1" data-cv-tab="overview">overview</button><button type="button" id="cvTab-caps" role="tab" aria-controls="cvView-caps" aria-selected="false" tabindex="-1" data-cv-tab="caps">caps</button><button type="button" id="cvTab-ledger" role="tab" aria-controls="cvView-ledger" aria-selected="false" tabindex="-1" data-cv-tab="ledger">ledger</button></div>
 <section class="cv-upgrade-view" id="cvView-level" role="tabpanel" aria-labelledby="cvTab-level">
 <div id="cvPrimaryLevelSlot" class="pb-home-hero-stack"></div><div class="cv-hero" hidden aria-hidden="true">
@@ -25356,12 +25355,9 @@ const quickStyle=document.createElement('style');quickStyle.textContent=HOME_STY
 .quick-links .round-link{background-color:transparent}
 .quick-rail-inner.pinned{position:fixed;top:env(safe-area-inset-top,0px);left:var(--rail-left);width:var(--rail-width)}
  .quick-links{margin:0;padding:8px 0;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
-.cv-rail-title{display:none;margin:0;text-align:center;font-size:15px;line-height:1.2;font-weight:400;color:#ad91bb}
-:host([data-cv-hub]) .cv-rail-title{display:block;padding:4px 0 5px}
 `;
 const quickInner=document.createElement('div');quickInner.className='quick-rail-inner';
-const cvRailTitle=document.createElement('h2');cvRailTitle.className='cv-rail-title';cvRailTitle.textContent='creator level & value';
-quickInner.append(cvRailTitle,root.querySelector('.quick-links'));
+quickInner.append(root.querySelector('.quick-links'));
 quickRoot.append(quickStyle,root.querySelector('svg').cloneNode(true),quickInner);
 let quickFrame=0;
 function positionQuickRail(){
@@ -25835,7 +25831,7 @@ function queueRender(){if(renderQueued)return;renderQueued=true;requestAnimation
 const priorRefresh=dashboardRefresh;
 dashboardRefresh=function(){const result=priorRefresh.apply(this,arguments);queueRender();return result};
 const priorShow=dashboardShowView;
-dashboardShowView=function(){const previousView=dashboardCurrentView,previousScroll=window.scrollY,previousHistory=pbDashboardHistory.at(-1);homeReturnLists();homeReturnEvents();returnHubLevelCard();const result=priorShow.apply(this,arguments);sharedChrome.toggleAttribute('data-cv-hub',dashboardCurrentView==='cv');quickRail.toggleAttribute('data-cv-hub',dashboardCurrentView==='cv');queueQuickRail();if(dashboardCurrentView==='cv'){if(hubLevelCard){document.getElementById('cvPrimaryLevelSlot')?.append(hubLevelCard);applyCompactCvCard();}if(previousView!=='cv')cvSelectHubTab('level');}const addedHistory=pbDashboardHistory.at(-1);if(addedHistory&&addedHistory!==previousHistory&&addedHistory.view===previousView)addedHistory.scrollY=previousScroll;document.body.classList.toggle('buzzing-home-active',dashboardCurrentView==='home');if(dashboardCurrentView==='home')queueRender();return result};
+dashboardShowView=function(){const previousView=dashboardCurrentView,previousScroll=window.scrollY,previousHistory=pbDashboardHistory.at(-1);homeReturnLists();homeReturnEvents();returnHubLevelCard();const result=priorShow.apply(this,arguments);sharedChrome.toggleAttribute('data-cv-hub',dashboardCurrentView==='cv');queueQuickRail();if(dashboardCurrentView==='cv'){if(hubLevelCard){document.getElementById('cvPrimaryLevelSlot')?.append(hubLevelCard);applyCompactCvCard();}if(previousView!=='cv')cvSelectHubTab('level');}const addedHistory=pbDashboardHistory.at(-1);if(addedHistory&&addedHistory!==previousHistory&&addedHistory.view===previousView)addedHistory.scrollY=previousScroll;document.body.classList.toggle('buzzing-home-active',dashboardCurrentView==='home');if(dashboardCurrentView==='home')queueRender();return result};
 // Keep existing listeners on the four retained bottom buttons; events replaces the menu slot.
 const nav=document.getElementById('dashboardBottomNav');
 if(nav){
@@ -26296,7 +26292,6 @@ body.dashboard-shell .pb-row-tools button,body.dashboard-shell .pb-bot-tools but
 <style id="pb-cv-level-first-design">
 body.dashboard-shell:has(#cvPanel[data-dashboard-view="cv"]:not([hidden])) :is(.dashboard-header,#pbSharedHubNav){display:none!important}
 body.dashboard-shell:has(#cvPanel[data-dashboard-view="cv"]:not([hidden]))::before{opacity:0!important}
-#cvPanel .cv-level-hub-title{text-align:center;color:#bc96c3;font:inherit;font-weight:600;margin:2px 0 16px}
 body.dashboard-shell #cvPanel .cv-main-tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 body.dashboard-shell #cvPanel .cv-main-tabs>button{min-height:36px;border:1px solid #392046!important;border-radius:999px!important;background:#100717!important;color:#d4b8dc!important}
 body.dashboard-shell #cvPanel .cv-main-tabs>button[aria-selected="true"]{background:#251131!important;border-color:#542b64!important;color:#ead4ed!important}
@@ -26323,7 +26318,6 @@ body.dashboard-shell #cvView-level .cv-level-actions>button+button{border-inline
 
 /* Follow the supplied Level sketch; do not restyle the Home card or any other CV tab. */
 body.dashboard-shell #cvPanel>.cv-content{gap:0!important}
-body.dashboard-shell #cvPanel .cv-level-hub-title{display:none!important}
 body.dashboard-shell #cvPanel .cv-main-tabs{margin:18px 0 12px!important;gap:4px!important}
 body.dashboard-shell #cvPanel .cv-main-tabs>button{
   min-height:0!important;height:27px!important;padding:2px!important;
