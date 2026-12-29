@@ -32,6 +32,7 @@ function message(s){status.textContent=s;}
 function save(next){
   if(storageIssue)throw Error('Existing data could not be opened. No data was replaced.');
   localStorage.setItem(key,JSON.stringify(next));rows=next;
+  if(tracker)window.dispatchEvent(new Event('pbOfficialAnalyticsChanged'));
 }
 function button(label,fn,attrs={}){const b=h('button',label,{type:'button',...attrs});b.addEventListener('click',fn);return b;}
 function input(type,attrs={}){return h('input',null,{type,...attrs});}
@@ -202,6 +203,15 @@ function trackerMetrics(day,period,ctx){
   }
   return value;
 }
+// Read-only projection using the same D+1 calculation as Official.
+if(tracker)window.pbOfficialMessageReports=()=>{
+  const ctx={days:new Map(analyticsSourceDays().map(x=>[x.date,x.snapshot])),subs:analyticsSubscriberDaily()};
+  return rows.map(row=>{
+    const label=row.week.messages||'', official=count(label), msg=trackerMetrics(row.date,'week',ctx).messages;
+    return {date:row.date,label,official,registered:msg?.n??null,registeredApprox:!!msg?.approx,
+      approx:!!msg?.approx||/[kmb]$/i.test(label),complete:!!msg&&msg.bots===msg.total};
+  });
+};
 const compactNumber=new Intl.NumberFormat('en-GB',{notation:'compact',maximumFractionDigits:1});
 const percentage=new Intl.NumberFormat('en-GB',{maximumFractionDigits:1,signDisplay:'exceptZero'});
 const monthLabel=new Intl.DateTimeFormat('en-GB',{month:'long',timeZone:'UTC'});
@@ -304,7 +314,7 @@ function render(want=select.value){
 }
 function dashEmpty(empty){editButton.hidden=historyButton.hidden=empty;if(empty)history.hidden=true;return empty;}
 for(const x of [select,trendMetric,filterRange])x.addEventListener('change',()=>render());
-root.addEventListener('toggle',()=>{if(root.open){reload();render();}});
+root.addEventListener('toggle',()=>{if(root.open){reload();render();if(tracker)window.dispatchEvent(new Event('pbOfficialAnalyticsChanged'));}});
 form.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;
   busy=true;storeBtn.disabled=true;skipButton.disabled=true;
   let saved=false;
