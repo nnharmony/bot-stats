@@ -28382,6 +28382,13 @@ function pbBulkEventDraft(events,cid,date,tag){
     ['tagged','pure'],['no-edit','no-edit'],['violation','violation'],['ranking','record'],
     ['freeze','freeze'],['inactive','inactive'],['restricted','restricted'],['banned','ban']
   ];
+  const deskRowTagOrder=new Map([
+    ['tagged',0],['web',0],['pure',0],['no-edit',1],['violation',2],['ranking',3],['top',3],
+    ['freeze',4],['frozen',4],['inactive',5],['restricted',6],['age_restricted',6],['banned',7],['ban',7],
+    ['new',8],['created',8],['edit',9],['avatar',10],['capped',11],['breakout',12],['rankBreakouts',12],
+    ['popular',13],['rankHot',13],['leader',14],['rankRelative',14],['alert',15],['booster',15]
+  ]);
+  const deskRowTagPriority=kind=>deskRowTagOrder.get(kind)??Infinity;
   const deskSortPicker=el('button','pb-desk-sort','sort');
   deskSortPicker.type='button';
   deskSortPicker.setAttribute('aria-label','sort characters: new / latest');
@@ -28845,6 +28852,7 @@ function pbBulkEventDraft(events,cid,date,tag){
       }
       if(links.includes('data-pb-restriction="bans"'))add('banned','shadow ban','bans');
       for(const tag of tags)add(tag==='web'?'tagged':tag,artLabels[tag]||tagLabel[tag]||tag);
+      marks.sort((a,b)=>deskRowTagPriority(a.kind)-deskRowTagPriority(b.kind));
       details=pbGroupedTagIcons(marks,cid,day);
       labels=[...new Set([...marks.map(mark=>mark.label),...changes])].map(t=>`<span>${archiveEscape(t)}</span>`).join('');
     }else{
