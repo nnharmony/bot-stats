@@ -25193,7 +25193,7 @@ const chromeStyle=document.createElement('style');chromeStyle.textContent=HOME_S
 .bottom-nav :is(a,button) svg{width:17px;height:17px;flex:none}
 .bottom-nav button{background:#262626;color:#ededed;border:1px solid #515151;cursor:pointer}
 .bottom-nav button[aria-expanded=true]{background:#383838;border-color:#909090}
-.bottom-nav{background:transparent}
+.bottom-nav{background:rgba(0,0,0,.72)}
 .bottom-nav :is(a,button),.bottom-nav a[aria-current=page],.bottom-nav button[aria-expanded=true]{background-color:transparent!important}
 .bottom-nav a[aria-current=page],.bottom-nav button[aria-expanded=true]{border-color:#909090!important}
 .bottom-nav :is(a,button):focus-visible{outline:2px solid #bd9dcb;outline-offset:-3px}
@@ -30486,6 +30486,41 @@ body.dashboard-shell #analyticsPanel .analytics-period-card .analytics-date-cont
 }
 body.dashboard-shell :is(#pbGraphControlPanel,#pbGraphCompareCard,#pbChartsPreviewDaily,#pbChartsPreviewEvents,#pbGraphTables,.pb-chart-table-card,.analytics-chart-panel,.freeze-history-card,.archive-card,.cv-ucu-panel){
  background-color:transparent!important;
+}
+</style>
+<style id="pb-portfolio-dark-glass">
+/* Soft black lets the watermark show through without turning the cards grey. */
+body.dashboard-shell #pbBotsView:not([data-buzzing-list]) #pbAllBots,
+body.dashboard-shell #pbBotsView[data-buzzing-list] #pbAllBots{
+ background-color:rgba(0,0,0,.42)!important;
+}
+body.dashboard-shell :is(#pbBotsView,#buzzingHomeHost) #pbBotsTopSlots,
+body.dashboard-shell #buzzingHomeHost .buzzing-source-lists > #pbBotsTopSlots{
+ background-color:rgba(0,0,0,.42)!important;
+}
+body.dashboard-shell :is(#pbBotsView,#buzzingHomeHost) #pbBotsTopSlots .pb-bots-lower-content,
+body.dashboard-shell #buzzingHomeHost .buzzing-source-lists > #pbBotsTopSlots .pb-bots-lower-content{
+ background-color:transparent!important;
+}
+body.dashboard-shell :is(#pbBotsView,#buzzingHomeHost) #pbBotsTopSlots .pb-slot-thumb,
+body.dashboard-shell #buzzingHomeHost .buzzing-source-lists > #pbBotsTopSlots .pb-slot-thumb{
+ background-color:rgba(0,0,0,.60)!important;
+}
+body.dashboard-shell :is(#pbBotsView,#buzzingHomeHost) #pbBotsTopSlots .pb-slot-thumb-footer,
+body.dashboard-shell #buzzingHomeHost .buzzing-source-lists > #pbBotsTopSlots .pb-slot-thumb-footer{
+ background-color:transparent!important;
+}
+body.dashboard-shell :is(#pbBotsView,#buzzingHomeHost) #pbBotsTopSlots :is(#pbSlotsDate,.pb-slots-tools button:not(.active)),
+body.dashboard-shell #buzzingHomeHost .buzzing-source-lists > #pbBotsTopSlots :is(#pbSlotsDate,.pb-slots-tools button:not(.active)){
+ background-color:rgba(0,0,0,.60)!important;
+}
+body.dashboard-shell #pbBotsTopSlots #pbSlotsDate{
+ appearance:none;-webkit-appearance:none;padding-inline-end:23px!important;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14'%3E%3Cpath d='m2 5 3-3 3 3m-6 4 3 3 3-3' fill='none' stroke='%23eee5ee' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;
+ background-position:right 9px center!important;background-repeat:no-repeat!important;background-size:9px 13px!important;
+}
+body.dashboard-shell :is(#pbBotsView,#buzzingHomeHost) #pbBotsTopSlots .pb-slot-view-toggle button.active{
+ background-color:#25072d!important;
 }
 </style>
 </body>
