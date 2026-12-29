@@ -27038,13 +27038,12 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 }
 </style>
 <style id="pb-growth-heat-css">
-#pbGrowthHeat{--heat-surface:transparent;--heat-header:#000;--heat-alpha:.8;--heat-growth-1:104,48,171;--heat-growth-2:134,44,180;--heat-growth-3:180,39,216;--heat-growth-4:196,46,189;--heat-growth-5:215,41,178;--heat-frozen-rgb:47,12,120;--heat-freeze-rgb:82,48,223;--heat-possible-rgb:126,39,204;--heat-slot-rgb:223,40,142;--heat-freeze:#9d9cff;--heat-possible:#bf92f3;min-width:0;max-width:100%;margin-top:0;color:#f6edf6}
+#pbGrowthHeat{--heat-surface:#19151e;--heat-header:#26212c;--heat-alpha:.8;--heat-growth-1:104,48,171;--heat-growth-2:134,44,180;--heat-growth-3:180,39,216;--heat-growth-4:196,46,189;--heat-growth-5:215,41,178;--heat-frozen-rgb:47,12,120;--heat-freeze-rgb:82,48,223;--heat-possible-rgb:126,39,204;--heat-slot-rgb:223,40,142;--heat-freeze:#9d9cff;--heat-possible:#bf92f3;min-width:0;max-width:100%;margin-top:0;color:#f6edf6}
 #pbGrowthHeat[hidden]{display:none!important}
 #pbGrowthHeat h3{margin:0 0 8px;font-size:16px}
 #pbGrowthHeat .pb-heat-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #pbGrowthHeat .pb-heat-tools label{min-width:0;display:grid;gap:4px;padding-top:1px;font-size:11px;color:#c3b9c9}
-#pbGrowthHeat .pb-heat-tools select{box-sizing:border-box;width:100%;min-width:0;appearance:none;-webkit-appearance:none;padding:0 8px;min-height:26px;height:26px;font:inherit;font-size:12px;color:#f6edf6;background:transparent;border:0;border-radius:8px}
-#pbGrowthHeat .pb-heat-tools select option{background:#000;color:#f6edf6}
+#pbGrowthHeat .pb-heat-tools select{box-sizing:border-box;width:100%;min-width:0;appearance:none;-webkit-appearance:none;padding:0 8px;min-height:26px;height:26px;font:inherit;font-size:12px;color:#f6edf6;background:#3a3540;border:0;border-radius:8px}
 #pbGrowthHeat .pb-heat-summary{font-size:11px;color:#dfcfe1;margin:7px 0}
 #pbGrowthHeat .pb-heat-legend{display:flex;align-items:center;justify-content:space-between;gap:5px;margin:0;font-size:11px;color:#c3b9c9}
 #pbGrowthHeat .pb-heat-legend span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
@@ -27075,7 +27074,7 @@ body.dashboard-shell #pbBotsView #pbAllBots :is(button,input,select,a,.pb-bot-da
 #pbGrowthHeat [data-tone="growth5"]{--heat-rgb:var(--heat-growth-5)}#pbGrowthHeat [data-tone="zero"]{--heat-rgb:59,48,150;--heat-text:#e9e9ff}
 #pbGrowthHeat [data-tone="missing"]{--heat-rgb:52,49,58;--heat-text:#b7adbc}#pbGrowthHeat [data-tone="decrease"]{--heat-rgb:64,55,73;--heat-text:#ded2e4}
 #pbGrowthHeat .pb-heat-marks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}
-#pbGrowthHeat .pb-heat-mark{margin:0;min-height:34px;padding:4px 7px;border:0;border-radius:8px;background:transparent;color:#e2d7e8;font:inherit;font-size:11px;cursor:pointer}
+#pbGrowthHeat .pb-heat-mark{margin:0;min-height:34px;padding:4px 7px;border:0;border-radius:8px;background:var(--heat-header);color:#e2d7e8;font:inherit;font-size:11px;cursor:pointer}
 #pbGrowthHeat .pb-heat-mark[aria-pressed="true"]{background:var(--heat-mark-fill,var(--heat-header));color:#fff4ff;box-shadow:none}
 #pbGrowthHeat .pb-heat-grid thead th{height:51px}
 #pbGrowthHeat thead .pb-heat-name{padding-inline:4px!important}
