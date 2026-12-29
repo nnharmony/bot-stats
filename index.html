@@ -30262,7 +30262,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   });
   function openBotEvents(source,cid,day){
     showPicker(false);pbLeaveBotsFullscreen(source);
-    dashboardShowView('events');eventSearch.value='';boosterMode=false;
+    window.pbOpenDeskEvents('edit');eventSearch.value='';boosterMode=false;
     if(!bulkBusy)resetBulkEvents();eventMode('edit');
     eventBot.value=cid||'';
     if(day)eventDate.value=day;
