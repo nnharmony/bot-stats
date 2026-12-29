@@ -25193,6 +25193,9 @@ const chromeStyle=document.createElement('style');chromeStyle.textContent=HOME_S
 .bottom-nav :is(a,button) svg{width:17px;height:17px;flex:none}
 .bottom-nav button{background:#262626;color:#ededed;border:1px solid #515151;cursor:pointer}
 .bottom-nav button[aria-expanded=true]{background:#383838;border-color:#909090}
+.bottom-nav{background:transparent}
+.bottom-nav :is(a,button),.bottom-nav a[aria-current=page],.bottom-nav button[aria-expanded=true]{background-color:transparent!important}
+.bottom-nav a[aria-current=page],.bottom-nav button[aria-expanded=true]{border-color:#909090!important}
 .bottom-nav :is(a,button):focus-visible{outline:2px solid #bd9dcb;outline-offset:-3px}
 .bottom-nav .shared-date-row{position:absolute;inset:auto 8px calc(100% + 4px);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;box-sizing:border-box;padding:7px;border:1px solid #5b4862;border-radius:12px;background:#28212f;color:#efe9f1;font-family:"avenir medium local","preview open sans",Arial,sans-serif}
 .bottom-nav .shared-date-row[hidden]{display:none}
@@ -25218,6 +25221,7 @@ const quickRoot=quickRail.attachShadow({mode:'open'});
 const quickStyle=document.createElement('style');quickStyle.textContent=HOME_STYLE+`
 :host{--rail-height:0px;min-height:var(--rail-height)}
 .quick-rail-inner{background:#000;border-radius:0 0 9px 9px}
+.quick-links .round-link{background-color:transparent}
 .quick-rail-inner.pinned{position:fixed;top:env(safe-area-inset-top,0px);left:var(--rail-left);width:var(--rail-width)}
 .quick-links{margin:0;padding:8px 0;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
 `;
@@ -25821,7 +25825,7 @@ navStyle.textContent=`
  .hub-grid>[data-action=analytics]{--hub-fill:#3a246d;--hub-edge:#4f27ae}
  .hub-grid>[data-action=chart]{--hub-fill:#785a38;--hub-edge:#dfa35a}
  .hub-grid>.hub-button[aria-current=page]{background:var(--hub-fill,#363137);border-color:var(--hub-edge,#515151);color:#f5eef6}
- .hub-grid:has(>[data-action=bots][aria-current=page]) > .hub-button:not([aria-current=page]):not([aria-expanded=true]){background:transparent}
+ .hub-grid > .hub-button:not([aria-current=page]),.home-more-links a{background:transparent}
  .hub-grid>#homeMoreToggle[aria-expanded=true]{background:#363137}
  .home-more-links{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
  .home-history-links{display:contents}
@@ -30440,6 +30444,49 @@ body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-grouped-detail-labels{disp
 #buzzingHomeHost > #eventsPanel[slot="home-desk-events"] #pbSharedEventBots :is(.pb-desk-click-row,.pb-desk-click-row.pb-desk-expanded) .pb-shared-bot-main{min-height:94px;padding-block:16px}
 #buzzingHomeHost > #eventsPanel[slot="home-desk-events"] #pbSharedEventBots .pb-desk-bot-heading :is(.pb-bot-identity,.pb-bot-identity a){color:#5d162f}
 #buzzingHomeHost > #eventsPanel[slot="home-desk-events"] #pbSharedEventBots .pb-desk-click-row:not(.pb-desk-expanded) .pb-desk-tag-labels{display:none}
+</style>
+<style id="pb-transparent-tracker-surfaces">
+/* Only surface fills: leave the watermark, chart data, badges and gradients in place. */
+body.dashboard-shell{
+ --dash-panel:transparent;
+ --dash-panel-2:transparent;
+ --dash-panel-3:transparent;
+}
+body.dashboard-shell :is(section[data-dashboard-view],#analyticsPanel,#subscriberPanel,#cvPanel,#eventsPanel,#graphPanel,.comparebox,.all-bots,.all-bots-content,.dashboard-card,.dashboard-top-bots-card,.dashboard-stat-card,.pb-bots-statistics,.pb-bots-lower-card,.pb-bots-lower-content,.analytics-card,.analytics-overview,.analytics-rolling-card,.analytics-records-card,.analytics-milestone-panel,.rankings-hub-card,.rankings-home-card,.rankings-metadata,.rankings-profile-score,.rankings-weekly-card,.rankings-weekly-archive,.freeze-center-card,.cv-bot-estimator,.cv-bot-estimator-row,.pb-integrated-fold,.pb-analytics-detail,.cv-direct-entry,.cv-reached,.cv-month-nav,.cv-main-tabs){
+ background-color:transparent!important;
+}
+body.dashboard-shell :is(#pbCharacterMilestones,#pbCharacterRecords) :is(.pb-bots-lower-content,.analytics-milestone-panel,.analytics-records-card,.analytics-rolling-card,#pbMilestoneDetails,#pbRecordDetails,.table-controls-row,.pb-date-row,select,input[type=date]),
+body.dashboard-shell :is(#pbBotsView,#buzzingHomeHost) #dashboardRankings :is(.rankings-hub-card,#rankingsFilterPanel,.rankings-settings,.rankings-hub-rows,.rankings-quick,.rankings-profile-score){
+ background-color:transparent!important;
+}
+body.dashboard-shell #pbBotsView #pbAllBots :is(.all-bots-table-wrap,.pb-bot-column-head,.pb-bot-picker),
+body.dashboard-shell #pbBotsView #pbAllBots #rows .total-row,
+body.dashboard-shell #pbBotsView:not([data-buzzing-list]) #pbAllBots .pb-bot-toolbar-v2:not(.pb-bot-toolbar-pinned){
+ background-color:transparent!important;
+}
+body.dashboard-shell #pbBotsView #pbAllBots .pb-bot-toolbar-v2 :is(button,select){
+ background-color:transparent!important;
+}
+body.dashboard-shell #pbBotsView #pbAllBots .pb-bot-toolbar-v2 button:is(.active,.pb-current,[aria-pressed=true],[aria-expanded=true]){
+ background-color:transparent!important;
+}
+body.dashboard-shell #pbBotsView #pbAllBots .pb-bot-toolbar-v2.pb-bot-toolbar-pinned{background-color:#000!important}
+body.dashboard-shell :is(#pbBotsView,#buzzingHomeHost) #dashboardRankings :is(.rankings-chips button,.rankings-quick-actions button,#rankingsFilterPanel select,#rankingsFilterPanel input):not(.active,[aria-pressed=true],[aria-selected=true],[aria-expanded=true]){
+ background-color:transparent!important;
+}
+body.dashboard-shell :is(#cvPanel,#pbPopularityHub,#dashboardFreeze,#analyticsPanel,#dashboardArchive,#dashboardHistoricalBackfill,#dashboardMore,#pbWebHub,#graphPanel,.pb-preview-tabs,.pb-preview-date-tools) :is(.pb-integrated-tabs,.rankings-chips,.cv-main-tabs,.cv-overview-tabs) > button:not(.active,[aria-pressed=true],[aria-selected=true],[aria-expanded=true]),
+body.pb-charts-preview :is(.pb-preview-tabs,.pb-preview-date-tools,.pb-chart-menu-row,.pb-chart-quick-actions) > button:not(.active,[aria-pressed=true],[aria-selected=true],[aria-expanded=true]){
+ background-color:transparent!important;
+}
+body.dashboard-shell #graphPanel.pb-graph-standalone,
+body.dashboard-shell #pbBotsView :is(#pbCharacterMilestones,#pbCharacterRecords) :is(input[type=date],select,.analytics-milestone-panel,.analytics-records-card),
+body.dashboard-shell #analyticsPanel .analytics-period-card .analytics-range-picker::before,
+body.dashboard-shell #analyticsPanel .analytics-period-card .analytics-date-control{
+ background-color:transparent!important;
+}
+body.dashboard-shell :is(#pbGraphControlPanel,#pbGraphCompareCard,#pbChartsPreviewDaily,#pbChartsPreviewEvents,#pbGraphTables,.pb-chart-table-card,.analytics-chart-panel,.freeze-history-card,.archive-card,.cv-ucu-panel){
+ background-color:transparent!important;
+}
 </style>
 </body>
 </html>
