@@ -6990,6 +6990,40 @@ body.dashboard-shell .pb-slot-thumb-footer .pb-thumb-growth .pb-owner-tag{--pb-o
 body.dashboard-shell .pb-slot-thumb-footer .pb-thumb-growth button.pb-restriction-freezes,
 body.dashboard-shell .pb-slot-row button.pb-restriction-freezes{width:16px!important;min-width:16px!important;height:16px!important;min-height:16px!important;padding:0!important;background:none!important;border:0!important;font-size:11px!important;line-height:1!important;box-shadow:none!important}
 </style>
+<style id="pb-analytics-all-style">
+#analyticsPanel[data-analytics-main="all"][data-analytics-all-view="overview"] #pbAnalyticsAllTabs,
+#pbAnalyticsView0 > :not(#pbAnalyticsAllCard){display:none!important}
+body.dashboard-shell #analyticsPanel #pbAnalyticsView0:not([hidden]){display:block;padding:0!important;margin:0 auto!important;border:0!important;background:transparent!important;box-shadow:none!important}
+#pbAnalyticsAllCard{box-sizing:border-box;width:100%;margin:0 auto;background:#000;color:#d9c6db;border:1px solid #392568;border-radius:22px;overflow:hidden;font-variant-numeric:tabular-nums;--all-divider:rgba(222,207,225,.2);--all-pad:clamp(16px,5vw,25px)}
+#pbAnalyticsAllCard .pb-all-updated,#pbAnalyticsAllCard .pb-all-heading{padding:18px var(--all-pad);border-bottom:1px solid var(--all-divider);background:none;color:inherit}
+#pbAnalyticsAllCard .pb-all-updated{font-size:12px;color:#a89bad}
+#pbAnalyticsAllCard .pb-all-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+#pbAnalyticsAllCard .pb-all-heading h2{color:inherit;margin:0;font-size:19px;font-weight:650}
+#pbAnalyticsAllCard small{color:#c7b9cc;font-size:12px;text-align:right}
+#pbAnalyticsAllCard > details{margin:0;border:0;border-bottom:1px solid var(--all-divider);border-radius:0;background:none;box-shadow:none}
+#pbAnalyticsAllCard > details:last-child{border-bottom:0}
+#pbAnalyticsAllCard > details > summary{list-style:none;padding:22px var(--all-pad);background:none;color:inherit;cursor:pointer;border:0;position:relative;font-size:16px;font-weight:400;line-height:1.26}
+#pbAnalyticsAllCard > details > summary::-webkit-details-marker{display:none}
+#pbAnalyticsAllCard > details > summary::after{display:none}
+#pbAnalyticsAllCard > details > summary .pb7-chevron{position:absolute;right:8px;top:50%;width:11px;height:11px;transform:translateY(-50%);color:#ab96af;pointer-events:none}
+#pbAnalyticsAllCard > details[open] > summary .pb7-chevron{transform:translateY(-50%) rotate(180deg)}
+#pbAnalyticsAllCard .pb-all-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#pbAnalyticsAllCard .pb-all-metric{display:grid;gap:12px;min-width:0}
+#pbAnalyticsAllCard .pb-all-metric + .pb-all-metric{border-left:1px solid var(--all-divider);padding-left:clamp(12px,4vw,25px)}
+#pbAnalyticsAllCard .pb-all-metric strong{font-size:19px;font-weight:650;white-space:nowrap}
+#pbAnalyticsAllCard .pb-all-message{grid-template-columns:repeat(2,minmax(0,1fr));align-items:baseline;gap:0}
+#pbAnalyticsAllCard .pb-all-message strong{padding-left:clamp(12px,4vw,25px)}
+#pbAnalyticsAllCard > .pb-all-growth{margin-top:3px;border-top:1px solid var(--all-divider)}
+#pbAnalyticsAllCard .pb-all-growth > summary{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+#pbAnalyticsAllCard .pb-all-growth > summary{font-weight:650}
+#pbAnalyticsAllCard .pb-all-growth small{font-weight:400}
+#pbAnalyticsAllCard .pb-all-details{display:grid;gap:12px;padding:0 var(--all-pad) 18px;font-size:13px}
+#pbAnalyticsAllCard .pb-all-detail-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+#pbAnalyticsAllCard .pb-all-detail-row button{background:none;border:0;border-radius:0;margin:0;padding:4px 0;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:3px;text-align:left}
+#pbAnalyticsAllCard .pb-all-growth .pb-all-details{padding-inline:7px;min-width:0}
+#pbAnalyticsAllCard .pb-all-growth #pbAnalyticsView1{min-width:0;width:100%;margin:0!important;border:0!important;background:transparent!important;box-shadow:none!important}
+@media(max-width:350px){#pbAnalyticsAllCard > details > summary{font-size:15px}#pbAnalyticsAllCard .pb-all-metric strong{font-size:17px}#pbAnalyticsAllCard small{font-size:11px}}
+</style>
 </head>
 
 <body>
@@ -12589,6 +12623,17 @@ function renderAnalyticsDashboard(){
   // Match the selected Analytics comparison period; ranking weeks stay independent.
   dashboardRenderAnalyticsStripPopularity(range,fromDay,toDay);
   analyticsRenderNewOverviewCards(range,fromDay,toDay,messageNow);
+  if(window.pbAnalyticsMainMode?.()==='all'){
+    const end=analyticsLatestDate(),start=analyticsEarliestDate()||end;
+    const allDay=analyticsDayAtOrBefore(end,days);
+    const allFrom=selectedPeriod==='all'?fromDay:analyticsDayBaselineForRange(start,end,days);
+    window.pbRenderAnalyticsAll?.({
+      day:allDay,messages:analyticsTotalAt(allDay,'messages'),collectors:analyticsTotalAt(allDay,'collectors'),
+      subs:selectedPeriod==='all'?subscriberStats.current:analyticsCurrentAndDelta(analyticsSubscriberDaily(),start,end).current,
+      cv:selectedPeriod==='all'?cvStats.current:analyticsCurrentAndDelta(analyticsCvEntriesAsc(),start,end).current,
+      milestones:analyticsNewMilestonesForRange(start,end,allFrom,allDay),split:analyticsCappedCurrentTotals(allDay)
+    });
+  }
   window.pbRenderAnalyticsSeven?.({date:toDay?.date||range.to,count:activeCharacterCount,metrics:[
     ['messages',messageGrowth,messagePercent],['collectors',collectorGrowth,collectorPercent],
     ['subs',subscriberStats.delta,subscriberPercent],['cv',cvStats.delta,cvPercent]
@@ -12642,6 +12687,7 @@ function renderAnalyticsDashboard(){
   pbRenderAnalyticsCvSummary();
   renderAnalyticsChart();
   window.pbAnalyticsRefreshComparison?.();
+  window.pbOfficialRefresh?.();
 }
 
 async function loadAnalytics(){
@@ -22568,6 +22614,7 @@ function pbRenderAnalyticsSnapshot(data){
     node.textContent=values[node.dataset.analyticsSnapshot]||'—';
   });
   window.pbRenderAnalyticsSevenSupplement?.(data,date,point);
+  window.pbRenderAnalyticsAllPopularity?.(data);
   const pointLabel=date?analyticsRecordDates(date):'—';
   const popChange=document.getElementById('pbAnalyticsPopularityChange');
   if(popChange)popChange.textContent=values.percent;
@@ -25927,7 +25974,7 @@ function applySharedDates(){
  }else if(dashboardCurrentView==='cv'){
   renderCvLedger();
  }else if(dashboardCurrentView==='analytics'){
-  if(window.pbAnalyticsMainMode?.()!=='all'||!document.getElementById('pbAnalyticsView0')?.hidden)return;
+  if(window.pbAnalyticsMainMode?.()!=='all'||(!document.getElementById('pbAnalyticsView0')?.hidden&&!document.getElementById('pbAllGrowthComparison')?.open))return;
   document.getElementById('analyticsFrom').value=range.from;
   document.getElementById('analyticsTo').value=range.to;
   document.getElementById('analyticsPeriod').value='custom';
@@ -27692,8 +27739,10 @@ function pbBulkEventDraft(events,cid,date,tag){
     tabs.append(b);return b;
   });
   function showAnalyticsTab(index){
+    analytics.dataset.analyticsAllView=index===0?'overview':'detail';
     panels.forEach(([,panel],i)=>{panel.hidden=index!==i;});
     analyticsTabs.forEach((b,i)=>{b.setAttribute('aria-selected',String(index===i));b.tabIndex=index===i?0:-1;});
+    window.pbAnalyticsSyncAllGrowth?.();
     if(index===1)requestAnimationFrame(()=>{
       if(growthView.hidden||analytics.hidden)return;
       renderAnalyticsChart();
@@ -27790,6 +27839,73 @@ function pbBulkEventDraft(events,cid,date,tag){
   addSummaryLink('milestones',milestoneTotal);
   addSummaryLink('records',recordMark);
   cards.replaceWith(snapshot);
+  const allCard=el('section');allCard.id='pbAnalyticsAllCard';allCard.setAttribute('aria-label','All-time stats');
+  const allUpdated=el('div','pb-all-updated','Last updated: —'),allHeading=el('header','pb-all-heading'),allCharacters=el('small');
+  allHeading.append(el('h2','','All'),allCharacters);allCard.append(allUpdated,allHeading);overview.prepend(allCard);
+  const allFields={},allExtra={};
+  function allMetric(key,label){
+    const value=el('strong','','—'),m=el('div','pb-all-metric'+(key==='messages'?' pb-all-message':''));
+    m.append(el('span','',label),value);allFields[key]=value;return m;
+  }
+  function allPair(a,b){const p=el('div','pb-all-pair');p.append(allMetric(...a),allMetric(...b));return p;}
+  function allFold(content,links){
+    const d=el('details'),sum=el('summary'),body=el('div','pb-all-details');
+    sum.append(content,chevron());
+    for(const [label,action,key] of links){
+      const row=el('div','pb-all-detail-row'),btn=el('button','',label);
+      btn.type='button';btn.addEventListener('click',action);row.append(btn);
+      if(key){allExtra[key]=el('strong','','—');row.append(allExtra[key]);}
+      body.append(row);
+    }
+    d.append(sum,body);allCard.append(d);return d;
+  }
+  const allDest=key=>()=>pbAnalyticsOpenDestination(key);
+  const allView=i=>()=>{showAnalyticsTab(i);analyticsTabs[i].focus({preventScroll:true});};
+  allFold(allMetric('messages','Messages'),[
+    ['Capped messages',allDest('capped'),'capped'],['Uncapped messages',allDest('uncapped'),'uncapped']
+  ]);
+  allFold(allPair(['subs','Subscribers'],['collectors','Collectors']),[
+    ['Subscribers',allView(4)],['Collectors',allView(5)]
+  ]);
+  allFold(allPair(['popularity','Popularity'],['cv','Creator value']),[
+    ['Popularity',allView(3)],['Creator value',allView(2)]
+  ]);
+  allFold(allPair(['records','Records'],['milestones','Milestones']),[
+    ['Records',allDest('records')],['Milestones',allDest('milestones')]
+  ]);
+  const allGrowth=el('details','pb-all-growth');allGrowth.id='pbAllGrowthComparison';
+  const allGrowthHead=el('summary'), allGrowthBody=el('div','pb-all-details');
+  allGrowthHead.append(el('span','','Growth comparison'),el('small','','Daily updates'),chevron());
+  allGrowth.append(allGrowthHead,allGrowthBody);allCard.append(allGrowth);
+  const growthAnchor=document.createComment('analytics growth position');
+  growthView.before(growthAnchor);
+  function mountAllGrowth(){
+    const inline=analytics.dataset.analyticsMain==='all'&&!overview.hidden&&allGrowth.open;
+    if(inline){if(growthView.parentNode!==allGrowthBody)allGrowthBody.append(growthView);growthView.hidden=false;}
+    else if(growthView.parentNode===allGrowthBody){
+      growthAnchor.after(growthView);
+      growthView.hidden=analyticsTabs[1].getAttribute('aria-selected')!=='true';
+    }
+    if(inline)requestAnimationFrame(()=>{if(allGrowth.open&&!overview.hidden)renderAnalyticsChart();});
+  }
+  allGrowth.addEventListener('toggle',mountAllGrowth);
+  window.pbAnalyticsSyncAllGrowth=mountAllGrowth;
+  window.pbRenderAnalyticsAll=function(meta){
+    if(analytics.dataset.analyticsMain!=='all')return;
+    const value=(n)=>Number.isFinite(n)?fmt.format(Math.round(n)):'—';
+    allUpdated.textContent='Last updated: '+analyticsDisplayDateLong(meta.day?.date);
+    const bots=meta.day?.snapshot?.bots;
+    allCharacters.textContent=Array.isArray(bots)?'Created '+value(new Set(bots.filter(rankingsIsPublic).map(b=>String(b.cid))).size)+' characters in total':'';
+    for(const key of ['messages','collectors','subs','cv','milestones'])allFields[key].textContent=value(meta[key]);
+    for(const key of ['capped','uncapped'])allExtra[key].textContent=meta.day?value(meta.split[key]):'—';
+    const moments=meta.day?analyticsPersonalBestMoments():[];
+    allFields.records.textContent=meta.day?value(moments.filter(row=>row.date<=meta.day.date).length):'—';
+  };
+  window.pbRenderAnalyticsAllPopularity=function(data){
+    if(analytics.dataset.analyticsMain!=='all')return;
+    const score=data.latest?data.daily(data.latest).score:null;
+    allFields.popularity.textContent=Number.isFinite(score)?rankingsFloat(score):'—';
+  };
   const seven=el('section');seven.id='pbAnalytics7Day';seven.hidden=true;seven.setAttribute('aria-label','7 days');
   const updated=el('div','pb7-updated');const h=el('header');const chars=el('small');
   h.append(el('h2','','7 days'),chars);seven.append(updated,h);
@@ -27951,12 +28067,12 @@ function pbBulkEventDraft(events,cid,date,tag){
       const active=mainItems[i][0]===mode;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;
     });
     op.hidden=mode!=='official';cp.hidden=mode!=='compare';
-    if(mode==='official')officialPanel.open=true;
+    if(mode==='official'){officialPanel.open=true;window.pbOfficialRefresh?.();}
     if(mode==='all'||mode==='seven'){
       showAnalyticsTab(0);$('analyticsPeriod').value=mode==='seven'?'7':'all';
       refreshSevenVisibility();renderAnalyticsDashboard();
     }else{
-      refreshSevenVisibility();
+      refreshSevenVisibility();mountAllGrowth();
       if(mode==='compare')refreshOfficialCompare();
     }
   }
@@ -30646,7 +30762,7 @@ body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-preview-filter-r
  window.pbChartsPreviewEvents=renderEventsTab;window.pbChartsPreviewGraph=()=>tabs('graph');
  mountMenus();tabs('graph');
 })();</script>
-<script src="official-analytics.js?v=14"></script>
+<script src="official-analytics.js?v=15"></script>
 <style id="pb-approved-grouped-tags">
 body.dashboard-shell .pb-grouped-tags{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:0}
 body.dashboard-shell .pb-grouped-tags .pb-owner-tag{--pb-owner-tag-size:15px}

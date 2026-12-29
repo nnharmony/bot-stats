@@ -46,9 +46,10 @@ fileActions.append(button('Import file',()=>{fileMenu.open=false;importer.click(
 if(tracker)fileActions.append(h('a','Open separately ↗',{href:'official-analytics.html'}));
 fileMenu.append(h('summary','Files'),fileActions);
 const scanButton=button('Scan screenshots',()=>{if(mode){openEditor();return;}upload.click();},{class:'pboa-primary'});
-const addButton=button('Add entry',()=>{if(mode){openEditor();return;}begin('add');});
+const addButton=button('Add entry',()=>{if(mode){openEditor();return;}if(tracker)upload.click();else begin('add');});
 const correctionPreview=h('div',null,{class:'pboa-corrections',hidden:''});
-top.append(scanButton,fileMenu,upload,importer,correctionFile);inner.append(top,status,correctionPreview);
+if(!tracker){top.append(scanButton,fileMenu);inner.append(top);}
+inner.append(upload,importer,correctionFile,status,correctionPreview);
 
 const editor=h('dialog',null,{class:'pboa-dialog','aria-labelledby':'pboaEditorTitle'}), form=h('form');
 const head=h('header',null,{class:'pboa-editor-head'}), editorTitle=h('h2','Add entry',{id:'pboaEditorTitle',tabindex:'-1',autofocus:''});
@@ -122,7 +123,9 @@ const footerActions=h('div',null,{class:'pboa-footer-actions'});
 footerActions.append(skipButton,storeBtn);footer.append(dateRow,footerActions);form.append(head,scroll,footer);editor.append(form);root.append(editor);
 editor.addEventListener('close',()=>syncButtons());
 editor.addEventListener('cancel',e=>{e.preventDefault();editor.close();});
-function syncButtons(){scanButton.textContent=mode==='scan'?'Resume review':mode?'Resume entry':'Scan screenshots';}
+function syncButtons(){scanButton.textContent=mode==='scan'?'Resume review':mode?'Resume entry':'Scan screenshots';
+  if(tracker)addButton.textContent=mode?'Resume':'Add entry';
+}
 function openEditor(){
   if(!editor.open){editor.showModal();editorTitle.focus({preventScroll:true});}
   syncButtons();
@@ -170,7 +173,7 @@ const editButton=button('Edit',()=>{
 });
 const historyButton=button('History',()=>{history.hidden=!history.hidden;historyButton.setAttribute('aria-expanded',String(!history.hidden));if(!history.hidden)render();},{'aria-expanded':'false'});
 const dashboardActions=h('div',null,{class:'pboa-dashboard-actions'});
-dashboardActions.append(editButton,addButton,historyButton);
+dashboardActions.append(editButton,...(tracker?[fileMenu]:[]),addButton,historyButton);
 dashboard.append(view,result,dashboardActions,history);inner.append(dashboard);
 function table(headers,lines){const t=h('table'),head=h('thead'),titles=h('tr'),body=h('tbody');
   for(const n of headers)titles.append(h('th',n,{scope:'col'}));
@@ -314,6 +317,7 @@ function render(want=select.value){
 }
 function dashEmpty(empty){editButton.hidden=historyButton.hidden=empty;if(empty)history.hidden=true;return empty;}
 for(const x of [select,trendMetric,filterRange])x.addEventListener('change',()=>render());
+if(tracker)window.pbOfficialRefresh=()=>{if(root.closest('#pbAnalyticsOfficialPane')?.hidden===false)render();};
 root.addEventListener('toggle',()=>{if(root.open){reload();render();if(tracker)window.dispatchEvent(new Event('pbOfficialAnalyticsChanged'));}});
 form.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;
   busy=true;storeBtn.disabled=true;skipButton.disabled=true;
@@ -592,7 +596,14 @@ style.textContent=`
 #pbOfficialAnalytics .pboa-dash-section-body>.pboa-dash-section>summary{font-size:12px;color:var(--dash-muted)}
 #pbOfficialAnalytics .pboa-dash-info{padding:0 10px 8px;overflow-x:auto}
 #pbOfficialAnalytics .pboa-dashboard-actions{padding:8px 8px 10px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
-#pbOfficialAnalytics :is(.pboa-dashboard-actions,.pboa-history) button{border-color:var(--dash-violet);background:transparent;font-size:12px;padding-inline:3px}
+#pbOfficialAnalytics :is(.pboa-dashboard-actions,.pboa-history) button,
+#pbOfficialAnalytics .pboa-dashboard-actions .pboa-files>summary{border-color:var(--dash-violet);background:transparent;font-size:12px;padding-inline:3px}
+#pbOfficialAnalytics .pboa-dashboard-actions:has(>.pboa-files){grid-template-columns:repeat(4,minmax(0,1fr))}
+#pbOfficialAnalytics .pboa-dashboard-actions:has(>button[hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
+#pbOfficialAnalytics .pboa-dashboard-actions .pboa-files>summary{cursor:pointer}
+#pbOfficialAnalytics .pboa-dashboard-actions .pboa-files[open]>summary{background:#26183d}
+#pbOfficialAnalytics .pboa-dashboard-actions .pboa-file-actions{inset:auto auto calc(100% + 4px) 0;margin:0}
+#pbOfficialAnalytics .pboa-dashboard-actions .pboa-file-actions :is(button,a){white-space:nowrap}
 #pbOfficialAnalytics .pboa-dashboard-actions button[aria-expanded="true"]{background:#26183d}
 #pbOfficialAnalytics .pboa-date-select .pboa-shot-link{margin-right:auto;border-color:transparent;background:transparent;min-height:36px;color:#cbb6f2;font-size:12px;padding-inline:0}
 #pbOfficialAnalytics .pboa-history{border-top:1px solid var(--dash-rule);padding:8px}
