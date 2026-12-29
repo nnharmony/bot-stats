@@ -25298,6 +25298,7 @@ const chromeStyle=document.createElement('style');chromeStyle.textContent=HOME_S
 .shared-chrome-top{width:min(100%,430px);margin:0 auto;padding-top:11px}
 .profile{padding:0 2px 12px}
 :host([data-cv-hub]) .profile{display:none!important}
+:host([data-cv-hub]) .shared-chrome-top{padding-top:0}
 .profile-main{gap:25px;min-height:77px;padding:2px 3px;padding-inline-start:19px}
 .profile-avatar{width:clamp(58px,19vw,72px);height:clamp(58px,19vw,72px)}
 .identity{flex:1;min-width:0}
@@ -25354,10 +25355,13 @@ const quickStyle=document.createElement('style');quickStyle.textContent=HOME_STY
 .quick-rail-inner{background:#000;border-radius:0 0 9px 9px}
 .quick-links .round-link{background-color:transparent}
 .quick-rail-inner.pinned{position:fixed;top:env(safe-area-inset-top,0px);left:var(--rail-left);width:var(--rail-width)}
-.quick-links{margin:0;padding:8px 0;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+ .quick-links{margin:0;padding:8px 0;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.cv-rail-title{display:none;margin:0;text-align:center;font-size:15px;line-height:1.2;font-weight:400;color:#ad91bb}
+:host([data-cv-hub]) .cv-rail-title{display:block;padding:4px 0 5px}
 `;
 const quickInner=document.createElement('div');quickInner.className='quick-rail-inner';
-quickInner.append(root.querySelector('.quick-links'));
+const cvRailTitle=document.createElement('h2');cvRailTitle.className='cv-rail-title';cvRailTitle.textContent='creator level & value';
+quickInner.append(cvRailTitle,root.querySelector('.quick-links'));
 quickRoot.append(quickStyle,root.querySelector('svg').cloneNode(true),quickInner);
 let quickFrame=0;
 function positionQuickRail(){
@@ -25831,7 +25835,7 @@ function queueRender(){if(renderQueued)return;renderQueued=true;requestAnimation
 const priorRefresh=dashboardRefresh;
 dashboardRefresh=function(){const result=priorRefresh.apply(this,arguments);queueRender();return result};
 const priorShow=dashboardShowView;
-dashboardShowView=function(){const previousView=dashboardCurrentView,previousScroll=window.scrollY,previousHistory=pbDashboardHistory.at(-1);homeReturnLists();homeReturnEvents();returnHubLevelCard();const result=priorShow.apply(this,arguments);sharedChrome.toggleAttribute('data-cv-hub',dashboardCurrentView==='cv');if(dashboardCurrentView==='cv'){if(hubLevelCard){document.getElementById('cvPrimaryLevelSlot')?.append(hubLevelCard);applyCompactCvCard();}if(previousView!=='cv')cvSelectHubTab('level');}const addedHistory=pbDashboardHistory.at(-1);if(addedHistory&&addedHistory!==previousHistory&&addedHistory.view===previousView)addedHistory.scrollY=previousScroll;document.body.classList.toggle('buzzing-home-active',dashboardCurrentView==='home');if(dashboardCurrentView==='home')queueRender();return result};
+dashboardShowView=function(){const previousView=dashboardCurrentView,previousScroll=window.scrollY,previousHistory=pbDashboardHistory.at(-1);homeReturnLists();homeReturnEvents();returnHubLevelCard();const result=priorShow.apply(this,arguments);sharedChrome.toggleAttribute('data-cv-hub',dashboardCurrentView==='cv');quickRail.toggleAttribute('data-cv-hub',dashboardCurrentView==='cv');queueQuickRail();if(dashboardCurrentView==='cv'){if(hubLevelCard){document.getElementById('cvPrimaryLevelSlot')?.append(hubLevelCard);applyCompactCvCard();}if(previousView!=='cv')cvSelectHubTab('level');}const addedHistory=pbDashboardHistory.at(-1);if(addedHistory&&addedHistory!==previousHistory&&addedHistory.view===previousView)addedHistory.scrollY=previousScroll;document.body.classList.toggle('buzzing-home-active',dashboardCurrentView==='home');if(dashboardCurrentView==='home')queueRender();return result};
 // Keep existing listeners on the four retained bottom buttons; events replaces the menu slot.
 const nav=document.getElementById('dashboardBottomNav');
 if(nav){
@@ -26316,6 +26320,46 @@ body.dashboard-shell #cvView-level .cv-level-actions>button+button{border-inline
 #cvLevelCharacterList{display:grid;gap:2px;max-height:52dvh;overflow-y:auto}
 #cvLevelCharacterPicker button{min-height:42px;padding:4px 10px;border:0;background:transparent;color:inherit;text-align:left;font:inherit}
 #cvLevelCharacterList button+button{border-top:1px solid #47334f}
+
+/* Follow the supplied Level sketch; do not restyle the Home card or any other CV tab. */
+body.dashboard-shell #cvPanel>.cv-content{gap:0!important}
+body.dashboard-shell #cvPanel .cv-level-hub-title{display:none!important}
+body.dashboard-shell #cvPanel .cv-main-tabs{margin:18px 0 12px!important;gap:4px!important}
+body.dashboard-shell #cvPanel .cv-main-tabs>button{
+  min-height:0!important;height:27px!important;padding:2px!important;
+  background:#100715!important;border-color:#281435!important;color:#aa8ab5!important;
+  font-size:clamp(12px,3.55vw,14px)!important;font-weight:400!important;line-height:1!important;box-shadow:none!important;
+}
+body.dashboard-shell #cvPanel .cv-main-tabs>button[aria-selected="true"]{background:#21102c!important;border-color:#351942!important;color:#ba99c5!important}
+body.dashboard-shell #cvPanel #cvView-level #cvPrimaryLevelSlot:not(:empty){margin:0 0 29px!important}
+/* Keep the original art/progress and only size its allotted space on Level. */
+body.dashboard-shell #cvView-level #cvPrimaryLevelSlot>#pbLevelPlacement .dashboard-creator-panel{min-height:clamp(168px,51vw,215px)!important;box-sizing:border-box;display:flex!important;flex-direction:column;justify-content:center}
+body.dashboard-shell #cvView-level .cv-level-month-heading{font-size:clamp(14px,4.1vw,17px)!important;font-weight:400!important;color:#a594a9!important;line-height:1.2;margin:0 0 21px!important;text-align:center}
+body.dashboard-shell #cvView-level #cvMonthBrowser{margin-inline:-12px!important}
+body.dashboard-shell #cvView-level #cvMonthBrowser .cv-summary-grid{border-top:1px solid #332a36!important}
+body.dashboard-shell #cvView-level #cvMonthBrowser .cv-summary-grid>.cv-stat{
+  position:relative;min-height:90px!important;gap:8px!important;margin:0!important;
+  padding:12px 0!important;border:none!important;border-bottom:1px solid #332a36!important;
+  font-weight:400!important;
+}
+body.dashboard-shell #cvView-level #cvMonthBrowser .cv-summary-grid>.cv-stat:nth-child(odd){padding-left:22%!important}
+body.dashboard-shell #cvView-level #cvMonthBrowser .cv-summary-grid>.cv-stat:nth-child(even){padding-right:22%!important}
+body.dashboard-shell #cvView-level #cvMonthBrowser .cv-summary-grid>.cv-stat::before,
+body.dashboard-shell #cvView-level #cvMonthBrowser .cv-summary-grid>.cv-stat::after{content:"";position:absolute;top:12px;bottom:12px;width:1px;background:#302733;pointer-events:none}
+body.dashboard-shell #cvView-level #cvMonthBrowser .cv-summary-grid>.cv-stat:nth-child(odd)::before{left:22%}
+body.dashboard-shell #cvView-level #cvMonthBrowser .cv-summary-grid>.cv-stat:nth-child(odd)::after{right:0}
+body.dashboard-shell #cvView-level #cvMonthBrowser .cv-summary-grid>.cv-stat:nth-child(even)::before{display:none}
+body.dashboard-shell #cvView-level #cvMonthBrowser .cv-summary-grid>.cv-stat:nth-child(even)::after{right:22%}
+body.dashboard-shell #cvView-level #cvMonthBrowser .cv-stat summary{gap:8px!important;padding:0!important;margin:0!important}
+body.dashboard-shell #cvView-level #cvMonthBrowser .cv-stat span{font-size:clamp(12px,3.7vw,15px)!important;color:#938198!important;font-weight:400!important;text-transform:lowercase;margin:0!important;line-height:1.25!important}
+body.dashboard-shell #cvView-level #cvMonthBrowser :is(.cv-stat strong,.cv-level-balance strong){font-size:clamp(20px,5.75vw,25px)!important;line-height:1.2!important;color:#b29aba!important;font-weight:400!important;letter-spacing:0!important}
+body.dashboard-shell #cvView-level #cvMonthBrowser .cv-level-balance{min-height:72px!important;grid-template-columns:repeat(2,minmax(0,1fr));border-bottom:1px solid #332a36!important;color:#938198!important;font-size:clamp(14px,4.1vw,17px)!important;font-weight:400!important}
+body.dashboard-shell #cvView-level #cvMonthBrowser .cv-level-balance>span{padding-left:22%}
+body.dashboard-shell #cvView-level #cvMonthBrowser .cv-level-balance>strong{padding-right:22%}
+body.dashboard-shell #cvView-level #cvMonthBrowser .cv-level-balance strong[data-tone="negative"]{color:#ba5277!important}
+body.dashboard-shell #cvView-level .cv-level-actions{width:90%;margin:23px auto 10px!important;border-radius:4px!important;border-color:#30163c!important;background:#170b1e!important}
+body.dashboard-shell #cvView-level .cv-level-actions>button{min-height:42px!important;color:#aa90b3!important;font-size:clamp(11px,3.4vw,14px)!important;font-weight:400!important}
+body.dashboard-shell #cvView-level .cv-level-actions>button+button{border-inline-start-color:#301f39!important}
 </style>
 <script id="pb-tracker-upgrade">
 (function cvUpgradeControls(){
