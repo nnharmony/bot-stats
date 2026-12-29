@@ -26535,8 +26535,17 @@ body.dashboard-shell #analyticsPanel #pbAnalytics7Day #analyticsRollingWindow{ma
 </style>
 <style id="pb-analytics-main-tabs-css">
 body.dashboard-shell #analyticsPanel .pb-analytics-main-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:0 0 13px}
-body.dashboard-shell #analyticsPanel .pb-analytics-main-tabs button{font-size:clamp(11px,3.3vw,14px);padding-inline:3px;white-space:nowrap;min-height:40px;border:1px solid #342448;border-radius:9px;color:#dacade;background:transparent}
-body.dashboard-shell #analyticsPanel .pb-analytics-main-tabs button[aria-selected="true"]{background:#302049;border-color:#51406c}
+body.dashboard-shell #analyticsPanel .pb-analytics-main-tabs button{font-size:clamp(11px,3.3vw,14px);padding-inline:3px;white-space:nowrap;min-height:36px}
+body.dashboard-shell #analyticsPanel[data-analytics-main] :is(.pb-analytics-main-tabs,.pb-analytics-growth-modes) > button{
+ border:1px solid #2e1b53!important;border-radius:999px!important;box-shadow:none!important;
+ color:#cfc3df!important;-webkit-tap-highlight-color:transparent;
+}
+body.dashboard-shell #analyticsPanel[data-analytics-main] :is(.pb-analytics-main-tabs,.pb-analytics-growth-modes) > button:not([aria-selected="true"],[aria-pressed="true"]){
+ background-color:#0d0625!important;
+}
+body.dashboard-shell #analyticsPanel[data-analytics-main] :is(.pb-analytics-main-tabs,.pb-analytics-growth-modes) > button:is([aria-selected="true"],[aria-pressed="true"]){
+ border-color:#39266e!important;background:#1b0d4b!important;color:#e8ddfb!important;
+}
 #analyticsPanel[data-analytics-main]:not([data-analytics-main="all"]) :is(#pbAnalyticsAllTabs,.analytics-period-card,#pbAnalyticsView0,#pbAnalyticsView1,#pbAnalyticsView2,#pbAnalyticsView3,#pbAnalyticsView4,#pbAnalyticsView5){display:none!important}
 #analyticsPanel :is(#pbAnalyticsOfficialPane,#pbAnalyticsComparePane)[hidden]{display:none!important}
 #analyticsPanel #pbAnalyticsOfficialPane #pbOfficialAnalytics>summary{display:none}
