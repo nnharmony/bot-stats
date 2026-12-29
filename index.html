@@ -26049,6 +26049,20 @@ body.dashboard-shell .buzzing-source-lists #pbBotsView #pbAllBots.pb-bots-fullsc
 body.dashboard-shell #cvPanel :is(.cv-upgrade-view,#cvMonthBreakdown,#cvCharacterDetails)[hidden],#pbWebHub[hidden],.pb-integrated-section[hidden],#analyticsPanel [hidden],#eventsPrivate [hidden],#pbBotsView>#pbAllBots[hidden],#pbBotsView>#pbBotsTopSlots[hidden]{display:none!important}
 .cv-upgrade-tabs,.pb-integrated-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:0 0 12px;min-width:0}
 .pb-integrated-tabs.pb-rank-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+body.dashboard-shell #pbBotsView > .pb-bots-view-tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+body.dashboard-shell #pbBotsView > .pb-bots-view-tabs > button{
+  --rank-pill-base:#130514;--rank-pill-active:#25072d;--rank-pill-edge:#42204f;--rank-pill-text:#c8aedc;
+  box-sizing:border-box;min-height:32px;border:1px solid var(--rank-pill-edge);border-radius:999px;
+  background:var(--rank-pill-base);color:var(--rank-pill-text);box-shadow:none;padding:4px 2px;
+  font-size:clamp(10px,2.95vw,12px);font-weight:500;line-height:1.15;text-align:center;
+}
+body.dashboard-shell #pbBotsView > .pb-bots-view-tabs > button:nth-child(-n+4){
+  --rank-pill-base:#1f0b02;--rank-pill-active:#391606;--rank-pill-edge:#71331c;--rank-pill-text:#c8a9a4;
+}
+body.dashboard-shell #pbBotsView > .pb-bots-view-tabs > button[aria-pressed=true]{
+  border-width:1px;background:var(--rank-pill-active);
+}
+body.dashboard-shell #pbBotsView > .pb-bots-view-tabs > button:focus-visible{outline:2px solid currentColor;outline-offset:1px}
 #cvPanel .cv-main-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
 #cvPanel .cv-overview-tabs,body.dashboard-shell #cvPanel .cv-caps-subtabs{grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 10px}
 #cvPanel #cvOverviewLatest{margin:0 0 10px;border:1px solid #665169;border-radius:12px}
@@ -27533,7 +27547,11 @@ function pbBulkEventDraft(events,cid,date,tag){
     ['leaderboard','leaderboard'],['all','top bots'],['slots','top slots'],
     ['stats','stats'],['milestones','milestones'],['records','records']
   ];
-  const selectBot=addTabs(bots,rankMount,characterViews,key=>{
+  const characterRankTabs=[
+    ['breakouts','breakouts'],['hot','popular'],['leaderboard','leaderboard'],['records','records'],
+    ['new','new&hot'],['all','top bots'],['slots','top slots'],['milestones','milestones']
+  ];
+  const selectBot=addTabs(bots,rankMount,characterRankTabs,key=>{
     botMode=key;all.hidden=key!=='all';slots.hidden=key!=='slots';rankMount.hidden=!rankType[key];
     stats.hidden=key!=='stats';milestones.hidden=key!=='milestones';records.hidden=key!=='records';
     if(rankType[key]){
