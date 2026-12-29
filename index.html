@@ -18356,7 +18356,7 @@ function pbRenderCvMonthHistory(){
   // "next" is the deduction at the next settlement, never the resulting balance.
   const deduction=current || projected
     ? (forecast?`≈ -${fmt.format(Math.round(forecast.loss))}`:'—')
-    : (Number.isFinite(recordedSettlement)?cvFormatSigned(recordedSettlement):'not recorded');
+    : (Number.isFinite(recordedSettlement)?cvFormatSigned(recordedSettlement):'—');
   set('cvSettlementEstimate',deduction);
   const monthShort=date=>new Date(date+'T12:00:00').toLocaleDateString('en-GB',{month:'short'}).toLowerCase();
   set('cvEarnedMonthLabel',monthShort(from)+' value');
