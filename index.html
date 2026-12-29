@@ -28383,10 +28383,10 @@ function pbBulkEventDraft(events,cid,date,tag){
     ['freeze','freeze'],['inactive','inactive'],['restricted','restricted'],['banned','ban']
   ];
   const deskRowTagOrder=new Map([
-    ['tagged',0],['web',0],['pure',0],['no-edit',1],['violation',2],['ranking',3],['top',3],
-    ['freeze',4],['frozen',4],['inactive',5],['restricted',6],['age_restricted',6],['banned',7],['ban',7],
-    ['new',8],['created',8],['edit',9],['avatar',10],['capped',11],['breakout',12],['rankBreakouts',12],
-    ['popular',13],['rankHot',13],['leader',14],['rankRelative',14],['alert',15],['booster',15]
+    ['freeze',0],['frozen',0],['inactive',1],['restricted',2],['age_restricted',2],['banned',3],['ban',3],
+    ['new',4],['created',4],['edit',5],['avatar',6],['capped',7],
+    ['tagged',8],['web',8],['pure',8],['no-edit',9],['violation',10],['ranking',11],['top',11],
+    ['breakout',12],['rankBreakouts',12],['popular',13],['rankHot',13],['leader',14],['rankRelative',14],['alert',15],['booster',15]
   ]);
   const deskRowTagPriority=kind=>deskRowTagOrder.get(kind)??Infinity;
   const deskSortPicker=el('button','pb-desk-sort','sort');
