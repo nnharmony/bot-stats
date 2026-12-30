@@ -26192,7 +26192,7 @@ sideGrid.replaceChildren(...sideEntries,sideHome);
 const sideTaskbar=document.createElement('nav');sideTaskbar.className='side-taskbar';sideTaskbar.hidden=true;sideTaskbar.setAttribute('aria-label','Tracker taskbar');
 const dateGlyph=dateButton.querySelector('svg').outerHTML;dateButton.className='side-task-button';dateButton.innerHTML=dateGlyph;dateButton.setAttribute('aria-label','date');dateButton.title='date';
 sharedDateRow.classList.add('side-date-panel');
-const taskLinkIds=['dashboardRefreshButton','dashboardShareShortcut','dashboardProfileShortcut','dashboardGithubShortcut'];
+const taskLinkIds=['dashboardShareShortcut','dashboardProfileShortcut','dashboardGithubShortcut','dashboardRefreshButton'];
 const sideTaskButtons=new Map();
 for(const id of taskLinkIds){
  const original=document.getElementById(id);
