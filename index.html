@@ -8487,7 +8487,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 
 <section class="cv-panel" id="cvPanel" aria-label="creator value">
   <div class="cv-content">
-<div class="cv-upgrade-tabs cv-main-tabs" role="tablist" aria-label="creator value views"><button type="button" id="cvTab-level" role="tab" aria-controls="cvView-level" aria-selected="true" tabindex="0" data-cv-tab="level">level</button><button type="button" id="cvTab-overview" role="tab" aria-controls="cvView-overview" aria-selected="false" tabindex="-1" data-cv-tab="overview">overview</button><button type="button" id="cvTab-caps" role="tab" aria-controls="cvView-caps" aria-selected="false" tabindex="-1" data-cv-tab="caps">caps</button><button type="button" id="cvTab-ledger" role="tab" aria-controls="cvView-ledger" aria-selected="false" tabindex="-1" data-cv-tab="ledger">ledger</button></div>
+<div class="cv-upgrade-tabs cv-main-tabs" role="tablist" aria-label="creator value views"><button type="button" id="cvTab-level" role="tab" aria-controls="cvView-level" aria-selected="true" tabindex="0" data-cv-tab="level">level</button><button type="button" id="cvTab-overview" role="tab" aria-controls="cvView-overview" aria-selected="false" tabindex="-1" data-cv-tab="overview">overview</button><button type="button" id="cvTab-caps" role="tab" aria-controls="cvView-caps" aria-selected="false" tabindex="-1" data-cv-tab="caps">caps</button></div>
 <section class="cv-upgrade-view" id="cvView-level" role="tabpanel" aria-labelledby="cvTab-level">
 <div id="cvPrimaryLevelSlot" class="pb-home-hero-stack"></div><div class="cv-hero" hidden aria-hidden="true">
       <div id="cvHubBadge" class="cv-hub-level-badge" aria-hidden="true"><img id="cvHubBadgeImage" alt="" hidden><span id="cvHubBadgeFallback">Lv—</span></div>
@@ -8715,7 +8715,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
     </style>
   </div>
 </section>
-<section class="cv-upgrade-view" id="cvView-ledger" role="tabpanel" aria-labelledby="cvTab-ledger" hidden>
+<section class="cv-upgrade-view" id="cvView-ledger" role="region" aria-label="CV ledger" hidden>
 <style>#cvAdminLedger{display:block;width:100%;height:460px;border:0;background:transparent}#cvView-ledger .cv-recorded-panel{margin:8px 0}</style>
 <iframe id="cvAdminLedger" title="CV ledger" data-src="./cv-ledger.html?v=2&amp;embed=1" allow="clipboard-write"></iframe>
 <details class="cv-ledger cv-recorded-panel">
@@ -14559,7 +14559,7 @@ function renderCvCapReconstruction(){
       (short?'observed message CV: '+f(book.rawCv)+' · ':'')+
       (book.unsupported||residual<0?'CV shortfall: ':'unassigned CV: ')+f(Math.abs(residual)).replace(/^\+/,'')+'</p>':'';
     const table='<div class="cv-cap-observed"><small>'+shortGraphDate(book.from)+' → '+shortGraphDate(book.to)+'</small>'+
-      (rows.length?'<table><thead><tr><th>bot</th><th>message growth</th><th>counted</th><th>messages at cap</th></tr></thead><tbody>'+
+      (rows.length?'<table><thead><tr><th>bot</th><th title="message growth">growth</th><th>counted</th><th title="messages at cap">at cap</th></tr></thead><tbody>'+
         rows.map(([cid,row])=>{const cap=cvTimelineModel.accounts[cid]?.capDetail;return '<tr><th scope="row">'+cvCapReconEsc(cvBotName(cid))+'</th><td>'+n(row.raw)+'</td><td>'+n(short&&!row.postCap?null:row.eligible)+'</td><td>'+n(row.cap?cap?.at:null)+'</td></tr>'}).join('')+'</tbody></table>':'')+'</div>';
     const ranking=book.capRanking?.length>1?'<p class="cv-cap-recon-muted">Cap selected by prior message CV: '+
       book.capRanking.slice(0,4).map(p=>cvCapReconEsc(cvBotName(p.cid))+' '+cvCapNumber(p.message)).join(' · ')+'</p>':'';
@@ -15040,6 +15040,8 @@ function cvOpenLevelPreset(type){
   if(!picker.open)picker.showModal();
 }
 function cvSelectHubTab(tab,focus=false){
+  if(tab==='ledger'&&!window.pbMoreViewActive?.('ledger')&&window.pbOpenCvLedger){window.pbOpenCvLedger();return;}
+  document.getElementById('cvView-ledger').hidden=tab!=='ledger';
   const editor=document.getElementById('cvEntryEditor');
   const openUpdate=tab==='update',subview=tab==='reconstruction'?'all-time':null;
   if(openUpdate)tab='level';
@@ -25609,7 +25611,7 @@ const signed=n=>Number.isFinite(n)?(n>0?'+':'')+fmt.format(n):'—';
 const dateText=date=>/^\d{4}-\d{2}-\d{2}$/.test(date||'')?new Date(date+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}).toLowerCase():'';
 const sharedDates={period:'1',from:'',to:''};
 function sharedDateRange(){
- const ledger=window.pbMoreViewActive?.('ledger')||dashboardCurrentView==='cv'&&document.getElementById('cvTab-ledger')?.getAttribute('aria-selected')==='true';
+ const ledger=Boolean(window.pbMoreViewActive?.('ledger'));
  const baseDates=pbPortfolioDates();
  const ledgerDates=ledger?cvSortedEntriesAsc().map(entry=>entry.date).filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date)):[];
  const dates=ledgerDates.length?[...new Set([...baseDates,...ledgerDates])].sort():baseDates;
@@ -25782,6 +25784,7 @@ function openMoreView(mode,options={}){
  homeMoreMode=mode;selectPage(4);
 }
 window.pbOpenWebLinks=()=>openMoreView('web');
+window.pbOpenCvLedger=()=>openMoreView('ledger');
 function syncPage(i,{mount=true}={}){
  activePage=Math.max(0,Math.min(4,i));
  if(activePage!==4)homeMoreMode='menu';
@@ -26225,7 +26228,7 @@ function syncSharedDateInputs(){
  rangePicker.value=heat?.period||sharedDates.period;
 }
 window.pbSharedHeaderLedgerRange=()=>{
- if(window.pbMoreViewActive?.('ledger')||dashboardCurrentView==='cv'&&document.getElementById('cvTab-ledger')?.getAttribute('aria-selected')==='true')syncSharedDateInputs();
+ if(window.pbMoreViewActive?.('ledger'))syncSharedDateInputs();
  return sharedDateRange();
 };
 window.pbSyncSharedDates=syncSharedDateInputs;
@@ -26679,7 +26682,7 @@ body.dashboard-shell .pb-row-tools button,body.dashboard-shell .pb-bot-tools but
 </style>
 <style id="pb-cv-level-first-design">
 body.dashboard-shell:has(#cvPanel[data-dashboard-view="cv"]:not([hidden]))::before{opacity:0!important}
-body.dashboard-shell #cvPanel .cv-main-tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+body.dashboard-shell #cvPanel .cv-main-tabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 body.dashboard-shell #cvPanel .cv-main-tabs>button{min-height:36px;border:1px solid #392046!important;border-radius:999px!important;background:#100717!important;color:#d4b8dc!important}
 body.dashboard-shell #cvPanel .cv-main-tabs>button[aria-selected="true"]{background:#251131!important;border-color:#542b64!important;color:#ead4ed!important}
 #cvPanel #cvView-level #cvPrimaryLevelSlot:not(:empty){margin:0 0 22px!important}
@@ -31609,6 +31612,19 @@ body.dashboard-shell #cvPanel #cvView-overview .cvo-detail:is([data-cvo-expanded
 body.dashboard-shell #cvPanel #cvView-overview :is(.cvo-count,.cvo-empty){display:flex;justify-content:space-between;padding:10px 4px;font-size:13px;color:#aa95b2}
 body.dashboard-shell #cvPanel #cvView-overview .cv-overview-history{margin-top:16px;border:1px solid #291237;border-radius:14px;background:transparent;padding:0 12px;color:#a58db0}
 body.dashboard-shell #cvPanel #cvView-overview .cv-overview-history>summary{cursor:pointer;padding:12px 0;font-size:13px!important;font-weight:400!important;color:#aa95b2!important}
+/* Give reconstruction names a proper column on narrow displays. */
+body.dashboard-shell #cvPanel #cvCapReconResult .cv-cap-observed table{
+ table-layout:fixed!important;width:100%!important;font-size:clamp(11px,3.05vw,13px)!important;
+}
+body.dashboard-shell #cvPanel #cvCapReconResult .cv-cap-observed :is(th,td){
+ padding:8px 3px!important;white-space:normal!important;word-break:normal!important;
+ overflow-wrap:break-word!important;vertical-align:middle;border-bottom:1px solid #35263b!important;
+ font-weight:400!important;line-height:1.35;
+}
+body.dashboard-shell #cvPanel #cvCapReconResult .cv-cap-observed thead th{font-weight:500!important}
+body.dashboard-shell #cvPanel #cvCapReconResult .cv-cap-observed tr>:first-child{width:42%;text-align:left}
+body.dashboard-shell #cvPanel #cvCapReconResult .cv-cap-observed tr>:not(:first-child){width:19.333%;text-align:right;font-variant-numeric:tabular-nums}
+body.dashboard-shell #cvPanel #cvCapReconstructionPanel>.cv-cap-recon-body{padding-inline:9px!important}
 @media(min-width:650px){body.dashboard-shell #cvPanel #cvView-overview .cv-overview-tabs{margin-inline:0!important}}
 </style>
 </body>
