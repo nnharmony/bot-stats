@@ -26113,6 +26113,9 @@ navStyle.textContent+=`
  .side-icon{width:44px;height:44px;border-radius:50%;background:var(--side-circle,var(--side-fill,#100d14))}
  .side-panel .hub-grid>.hub-button[aria-current=page],.side-panel .hub-grid>#homeMoreToggle[aria-expanded=true]{background:transparent;border:none;color:var(--side-ink,#cbb8ce)}
  .side-panel .hub-button[aria-current=page] :is(.side-name,.side-icon),.side-panel .hub-button[aria-expanded=true] :is(.side-name,.side-icon),.side-panel .side-utility[aria-current=page] :is(.side-name,.side-icon){background:color-mix(in srgb,var(--side-fill) 90%,var(--side-ink) 10%);border-color:color-mix(in srgb,var(--side-edge) 65%,var(--side-ink) 35%)}
+ .side-panel .side-buzz-row .side-name{color:inherit;text-decoration:none}
+ .side-panel .side-buzz-row .side-icon{padding:0;color:inherit;cursor:pointer}
+ .side-panel .side-buzz-row .side-icon[aria-expanded=true]{background:color-mix(in srgb,var(--side-fill) 90%,var(--side-ink) 10%);border-color:color-mix(in srgb,var(--side-edge) 65%,var(--side-ink) 35%)}
  .side-panel .home-more-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:0 51px 0 0;padding:0}
  .side-panel .home-history-links{display:contents}
  .side-panel .home-more-links a{min-height:34px;border-radius:12px;border:1px solid #332061;background:#110923;color:#b4a1db;font-size:12px;font-family:"avenir medium local","preview open sans",Arial,sans-serif}
@@ -26163,14 +26166,16 @@ const sideEntries=sideRows.map(([action,label,id,...colors])=>{
  sideDecorate(node,label,sideSvg(id),colors);return node;
 });
 const oldBuzz=sideGrid.querySelector('[data-action=news]');
-oldBuzz.remove();oldBuzz.className='';oldBuzz.textContent='buzz';moreLinks.prepend(oldBuzz);
-
-sideDecorate(moreToggle,'buzz & more',sideSvg('i-event'),['#150a2c','#11092b','#2e1662','#b29acc']);
-sideGrid.replaceChildren(...sideEntries,moreToggle,moreLinks);
+oldBuzz.remove();
+const sideBuzz=document.createElement('div');sideBuzz.className='hub-button side-buzz-row';sideBuzz.dataset.action='more';
+const sideHome=bottomLinks.get('home');sideHome.className='side-name';sideHome.textContent='buzz & more';sideHome.setAttribute('aria-label','buzz & more — home');
+moreToggle.className='side-icon';moreToggle.innerHTML=sideSvg('i-event');moreToggle.setAttribute('aria-label','more');
+['#150a2c','#11092b','#2e1662','#b29acc'].forEach((value,i)=>sideBuzz.style.setProperty('--side-'+['fill','circle','edge','ink'][i],value));
+sideBuzz.append(sideHome,moreToggle);
+sideGrid.replaceChildren(...sideEntries,sideBuzz,moreLinks);
 const sideUtilities=document.createElement('div');sideUtilities.className='side-utilities';
-const sideHome=bottomLinks.get('home');sideHome.className='side-utility';sideDecorate(sideHome,'home',sideSvg('i-home'));
 const dateGlyph=dateButton.querySelector('svg').outerHTML;dateButton.className='side-utility';sideDecorate(dateButton,'date',dateGlyph);
-sideUtilities.append(sideHome,dateButton,sharedDateRow);sidePanel.append(sideGrid,sideUtilities);
+sideUtilities.append(dateButton,sharedDateRow);sidePanel.append(sideGrid,sideUtilities);
 navRoot.append(sideSprite,sideShade,sidePanel,sideToggle);
 sharedBottom.hidden=true;
 chromeStyle.textContent+='\n.bottom-nav[hidden]{display:none!important}\n';
@@ -26249,8 +26254,8 @@ const hubKeyForView={
 };
 function updateSharedHubHighlight(){
  const view=dashboardCurrentView;
- const key=view==='home'?(activePage===0?'home':'more'):hubKeyForView[view];
- if(key==='home')sideHome.setAttribute('aria-current','page');else sideHome.removeAttribute('aria-current');
+ const key=view==='home'?'more':hubKeyForView[view];
+ if(view==='home')sideHome.setAttribute('aria-current','page');else sideHome.removeAttribute('aria-current');
  moreToggle.toggleAttribute('data-archive-active',view==='archive'||view==='backfill');
  for(const button of navRoot.querySelectorAll('.hub-button')){
   const current=(button===moreToggle?'more':button.dataset.action)===key;
