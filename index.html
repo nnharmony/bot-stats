@@ -13586,12 +13586,14 @@ function renderCvEstimator(){
       : number(messageCv)+(account?.capDetail?' message CV':!account?.first&&previous?' message CV before cap day':meta.cap?' message CV at cap':unresolvedCap?' message CV before cap check':' message CV');
     const ucuLabel=meta.cap&&displayEstimate!==null
       ? 'UCU est. '+number(Math.max(0,500-displayEstimate))+' CV':'';
-    const cutoff=account?.capDetail?.at??(!account?.capDetail?beforeCap?.messages:null);
+    // Historical rounded stands can produce half-message midpoints. Round for display only.
+    const capPoint=account?.capDetail?.at??beforeCap?.messages;
+    const cutoff=Number.isFinite(capPoint)&&capPoint>=0?Math.round(capPoint):null;
     const capAge=meta.cap?cvAgeAtCap(cid,meta.cap):'';
     const ageLabel=capAge?' · '+cvCapReconEsc(capAge):'';
     const atGlance=!meta.cap?'':Number.isSafeInteger(cutoff)
       ? '<div class="cv-cap-at-glance"><b>'+fmt.format(cutoff)+'</b> messages at cap <small>· '+cvCapReconEsc(shortGraphDate(meta.cap))+ageLabel+'</small></div>'
-      : '<div class="cv-cap-at-glance">Cap recorded <small>· '+cvCapReconEsc(shortGraphDate(meta.cap))+ageLabel+'</small></div>';
+      : '<div class="cv-cap-at-glance"><b>—</b> messages at cap <small>· '+cvCapReconEsc(shortGraphDate(meta.cap))+ageLabel+'</small></div>';
     return `
       <div class="cv-bot-estimator-row ${colorClass}" data-character-cv-row="${meta.cap?'capped':'uncapped'}" data-cv-cap-cid="${cvCapReconEsc(cid)}">
         <div class="cv-bot-estimator-top">
