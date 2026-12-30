@@ -8870,8 +8870,8 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
       <option value="cid">cid</option>
     </select>
     <select id="compareMetric" aria-label="graph metric">
-      <option value="messages">messages</option>
-      <option value="growth" selected>growth</option>
+      <option value="messages" selected>messages</option>
+      <option value="growth">growth</option>
       <option value="collectors">collectors</option>
       <option value="rankRelative">❤️‍🔥 relative %</option>
       <option value="rankBreakouts">⚡ breakouts</option>
@@ -10983,10 +10983,25 @@ function applyGraphCapSelection(end){
   });
   const profile=document.getElementById('totalProfile');if(profile)profile.checked=false;
 }
+// Keep the last chart metric on this device. This is UI state only.
+const PB_GRAPH_METRIC_PREF='pbGraphMetricPreferenceV1';
+function pbGraphMetricPreference(control){
+  let value='';
+  try{value=localStorage.getItem(PB_GRAPH_METRIC_PREF)||'';}catch(_){}
+  return [...control.options].some(option=>option.value===value)?value:'messages';
+}
+function pbGraphRememberMetric(control){
+  if(!control||![...control.options].some(option=>option.value===control.value))return;
+  try{if(localStorage.getItem(PB_GRAPH_METRIC_PREF)!==control.value)localStorage.setItem(PB_GRAPH_METRIC_PREF,control.value);}catch(_){}
+}
+const pbInitialGraphMetric=document.getElementById('compareMetric');
+if(pbInitialGraphMetric)pbInitialGraphMetric.value=pbGraphMetricPreference(pbInitialGraphMetric);
 function drawCompareChart(){
-  if(!globalThis.Chart)return;
   const metricControl=document.getElementById('compareMetric');
-  if(!metricControl.value) metricControl.value='growth';
+  if(!metricControl)return;
+  if(!metricControl.value)metricControl.value=pbGraphMetricPreference(metricControl);
+  pbGraphRememberMetric(metricControl);
+  if(!globalThis.Chart)return;
   window.pbChartsPreviewSyncDate?.();
   pbSyncChartFilterCaption();
   const sourceDays=getGraphDays();
@@ -23734,7 +23749,6 @@ function pbGraphOpenPreset(kind='total',cid='',selectedIds=null){
   const metric=document.getElementById('compareMetric');
   const from=document.getElementById('fromDate'),to=document.getElementById('toDate');
   if(from)from.value='';if(to)to.value='';if(period){period.value='7';period.disabled=false;}
-  if(metric)metric.value='growth';
   document.querySelectorAll('#compareBots .graph-event-filter.active').forEach(b=>{b.classList.remove('active','uncapped');b.setAttribute('aria-pressed','false');});
   cappedFilterMode='off';
   inputs.forEach(input=>{input.checked=false;});
