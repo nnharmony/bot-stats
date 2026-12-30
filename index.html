@@ -25837,7 +25837,7 @@ function rankingRows(){
 function render(){
  renderQueued=false;
  const current=cvCurrentEntry(),value=current&&Number.isFinite(Number(current.total))?Number(current.total):NaN;
- links();profile(value);creator(value);news();rankingRows();syncSharedDateInputs();
+ links();syncSideTaskButtons();profile(value);creator(value);news();rankingRows();syncSharedDateInputs();
  document.body.classList.toggle('buzzing-home-active',dashboardCurrentView==='home');
  selectPage(activePage);host.dataset.ready='true';
 }
@@ -25988,10 +25988,10 @@ const bottomLinks=new Map([...sharedBottom.querySelectorAll('a[data-action]')].m
 sharedBottom.replaceChildren(bottomLinks.get('bots'),bottomLinks.get('chart'),bottomLinks.get('events'),dateButton,bottomLinks.get('home'),sharedDateRow);
 function setSharedDateOpen(open,{restore=false}={}){
  sharedDateRow.hidden=!open;dateButton.setAttribute('aria-expanded',String(open));
- if(open){syncSharedDateInputs();requestAnimationFrame(()=>sharedDateRow.scrollIntoView({block:'nearest'}));}
+ if(open){syncSharedDateInputs();}else if(sharedDateRow.querySelector('.side-wheel'))closeSideWheel();
  if(restore)dateButton.focus({preventScroll:true});
 }
-dateButton.addEventListener('click',()=>setSharedDateOpen(sharedDateRow.hidden));
+dateButton.addEventListener('click',()=>{const open=sharedDateRow.hidden;if(!sidePanel.hidden)setSideOpen(false);setSharedDateOpen(open);});
 sharedBottom.addEventListener('click',event=>{if(event.target.closest('a[data-action]'))setSharedDateOpen(false)});
 sharedBottom.addEventListener('keydown',event=>{
  if(event.key==='Escape'&&!sharedDateRow.hidden){event.preventDefault();setSharedDateOpen(false,{restore:true})}
@@ -26047,7 +26047,7 @@ window.pbSyncSharedDates=syncSharedDateInputs;
    syncSharedDateInputs();
   },
   focus(){
-   setSideOpen(true);setSharedDateOpen(true);
+   if(!sidePanel.hidden)setSideOpen(false);setSharedDateOpen(true);
    rangePicker.focus({preventScroll:true});
   }
  };
@@ -26132,11 +26132,17 @@ navStyle.textContent+=`
  .side-panel .home-more-links a{min-height:34px;border-radius:12px;border:1px solid #332061;background:#110923;color:#b4a1db;font-size:12px;font-family:"avenir medium local","preview open sans",Arial,sans-serif}
  .side-utilities{display:grid;gap:6px;margin-top:8px}
  .side-panel .side-utility{--side-fill:#0d0b11;--side-edge:#44384b;--side-ink:#b8a7be}
- .side-panel .shared-date-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-right:51px;padding:6px 0;color:#b8a7be}
- .side-panel .shared-date-row :is(select,label,button){position:relative;display:grid;place-items:center;min-height:38px;min-width:0;width:100%;box-sizing:border-box;border:1px solid #44384b;border-radius:12px;background:#0d0b11;color:inherit;font:500 12px "avenir medium local","preview open sans",Arial,sans-serif;text-align:center;padding:4px;cursor:pointer}
- .side-panel .shared-date-row input{position:absolute;inset:0;opacity:0;width:100%;height:100%;font-size:16px;pointer-events:none}
- .side-panel .shared-date-row[data-event-date]{grid-template-columns:1fr 1fr}
- .side-panel .shared-date-row[data-event-date] :is(select,label:first-of-type){display:none}
+ .side-taskbar{position:fixed;right:calc(max(12px,env(safe-area-inset-right,0px)) + 54px);bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:1200;width:min(294px,calc(100vw - 78px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;gap:6px;background:#000;border-radius:999px}
+ .side-task-button{display:grid;place-items:center;justify-self:center;width:min(46px,100%);height:auto;aspect-ratio:1;box-sizing:border-box;min-width:0;padding:0;border:1px solid #44384b;border-radius:50%;background:#0d0b11;color:#b8a7be;cursor:pointer;-webkit-tap-highlight-color:transparent}
+ .side-task-button svg{width:20px;height:20px;display:block}
+ .side-task-button[aria-expanded=true]{border-color:#8c76aa;background:#150a2c}
+ .side-task-button:disabled{opacity:.42;cursor:default}
+ .side-task-button:focus-visible{outline:2px solid #987ab1;outline-offset:1px}
+ .side-date-panel{position:fixed;right:max(10px,env(safe-area-inset-right,0px));bottom:calc(68px + env(safe-area-inset-bottom,0px));z-index:1199;width:min(342px,calc(100vw - 24px));max-height:calc(100dvh - 90px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px;color:#b8a7be;background:#000;border:1px solid #44384b;border-radius:16px}
+ .side-date-panel :is(select,label,button){position:relative;display:grid;place-items:center;min-height:38px;min-width:0;width:100%;box-sizing:border-box;border:1px solid #44384b;border-radius:12px;background:#0d0b11;color:inherit;font:500 12px "avenir medium local","preview open sans",Arial,sans-serif;text-align:center;padding:4px;cursor:pointer}
+ .side-date-panel input{position:absolute;inset:0;opacity:0;width:100%;height:100%;font-size:16px;pointer-events:none}
+ .side-date-panel[data-event-date]{grid-template-columns:1fr 1fr}
+ .side-date-panel[data-event-date] :is(select,label:first-of-type){display:none}
  .side-wheel{grid-column:1/-1;min-width:0;background:#08060d;border:1px solid #44384b;border-radius:14px;padding:5px;position:relative}
  .side-wheel-columns{display:grid;grid-template-columns:1fr 1.4fr 1.25fr;gap:3px;position:relative}
  .side-wheel-columns::after{content:'';position:absolute;inset:42px 0 42px;border-block:1px solid #51445a;pointer-events:none}
@@ -26145,7 +26151,7 @@ navStyle.textContent+=`
  .side-wheel-column button[aria-selected=true]{color:#cbb8ce!important}
  .side-wheel-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:5px}
  .side-panel :is(button,a,select,[tabindex]):focus-visible{outline:2px solid #987ab1;outline-offset:1px}
- :host-context(body.cv-wheel-open) .side-trigger,:host-context(body.pb-bots-screen-active) .side-trigger{display:none!important}
+ :host-context(body.cv-wheel-open) :is(.side-trigger,.side-taskbar,.side-date-panel),:host-context(body.pb-bots-screen-active) :is(.side-trigger,.side-taskbar,.side-date-panel){display:none!important}
 `;
 const sideSprite=chromeRoot.querySelector('svg').cloneNode(true);
 const sideGrid=navRoot.querySelector('.hub-grid');
@@ -26182,16 +26188,29 @@ const sideHome=bottomLinks.get('home');sideHome.className='hub-button';
 sideDecorate(sideHome,'buzz & more',sideSvg('i-event'),['#150a2c','#11092b','#2e1662','#b29acc']);
 sideHome.setAttribute('aria-label','buzz & more — home');
 sideGrid.replaceChildren(...sideEntries,sideHome);
-const sideUtilities=document.createElement('div');sideUtilities.className='side-utilities';
-const dateGlyph=dateButton.querySelector('svg').outerHTML;dateButton.className='side-utility';sideDecorate(dateButton,'date',dateGlyph);
-sideUtilities.append(dateButton,sharedDateRow);sidePanel.append(sideGrid,sideUtilities);
-navRoot.append(sideSprite,sideShade,sidePanel,sideToggle);
+const sideTaskbar=document.createElement('nav');sideTaskbar.className='side-taskbar';sideTaskbar.setAttribute('aria-label','Tracker taskbar');
+const dateGlyph=dateButton.querySelector('svg').outerHTML;dateButton.className='side-task-button';dateButton.innerHTML=dateGlyph;dateButton.setAttribute('aria-label','date');dateButton.title='date';
+sharedDateRow.classList.add('side-date-panel');
+const taskLinkIds=['dashboardRefreshButton','dashboardShareShortcut','dashboardProfileShortcut','dashboardGithubShortcut'];
+const sideTaskButtons=new Map();
+for(const id of taskLinkIds){
+ const original=document.getElementById(id);
+ if(!original)continue;
+ const button=document.createElement('button');button.type='button';button.className='side-task-button';button.dataset.proxy=id;button.setAttribute('aria-label',original.getAttribute('aria-label')||original.title);button.title=original.title;button.innerHTML=original.innerHTML;button.disabled=original.disabled;
+ for(const p of button.querySelectorAll('.icon-stroke')){p.setAttribute('fill','none');p.setAttribute('stroke','currentColor');p.setAttribute('stroke-width','1.7');p.setAttribute('stroke-linecap','round');p.setAttribute('stroke-linejoin','round');}
+ for(const p of button.querySelectorAll('.icon-fill'))p.setAttribute('fill','currentColor');
+ button.addEventListener('click',()=>{if(!sidePanel.hidden)setSideOpen(false);else setSharedDateOpen(false);});
+ sideTaskButtons.set(id,button);
+}
+function syncSideTaskButtons(){for(const [id,button] of sideTaskButtons){const original=document.getElementById(id);if(original)button.disabled=original.disabled;}}
+sideTaskbar.append(dateButton,...sideTaskButtons.values());sidePanel.append(sideGrid);
+navRoot.append(sideSprite,sideShade,sidePanel,sharedDateRow,sideTaskbar,sideToggle);
 sharedBottom.hidden=true;
 chromeStyle.textContent+='\n.bottom-nav[hidden]{display:none!important}\n';
 function setSideOpen(open,{restore=false}={}){
  sidePanel.hidden=!open;sideShade.hidden=!open;sideToggle.setAttribute('aria-expanded',String(open));sideToggle.innerHTML=open?sideSvg('i-close'):sideMenuGlyph;
  if(!open){setHomeMore(false);setSharedDateOpen(false);closeSideWheel();}
- else {syncSharedDateInputs();updateSharedHubHighlight();}
+ else {setSharedDateOpen(false);syncSharedDateInputs();updateSharedHubHighlight();}
  if(restore)sideToggle.focus({preventScroll:true});
 }
 sideToggle.addEventListener('click',()=>setSideOpen(sidePanel.hidden));
@@ -26205,7 +26224,7 @@ function sideApplySelectedDate(){
  if(heat&&sideSelectedDay>=heat.earliest&&sideSelectedDay<=heat.latest&&heat.to!==sideSelectedDay){window.pbHeatmapToolbarDates.change('to',sideSelectedDay,heat);syncSharedDateInputs();}
 }
 navRoot.addEventListener('click',event=>{const target=event.target.closest('a[data-action]');if(target){setSideOpen(false);requestAnimationFrame(sideApplySelectedDate);}});
-navRoot.addEventListener('keydown',event=>{if(event.key==='Escape'&&!sidePanel.hidden){event.preventDefault();if(!sideWheel.hidden)closeSideWheel();else setSideOpen(false,{restore:true});}});
+navRoot.addEventListener('keydown',event=>{if(event.key==='Escape'&&(!sidePanel.hidden||!sharedDateRow.hidden)){event.preventDefault();if(!sideWheel.hidden)closeSideWheel();else if(!sharedDateRow.hidden)setSharedDateOpen(false,{restore:true});else setSideOpen(false,{restore:true});}});
 const sideWheel=document.createElement('div');sideWheel.className='side-wheel';sideWheel.hidden=true;
 sideWheel.innerHTML='<div class="side-wheel-columns"><div class="side-wheel-column" tabindex="0" role="listbox" aria-label="day"></div><div class="side-wheel-column" tabindex="0" role="listbox" aria-label="month"></div><div class="side-wheel-column" tabindex="0" role="listbox" aria-label="year"></div></div><div class="side-wheel-actions"><button type="button" data-wheel-cancel>cancel</button><button type="button" data-wheel-done>done</button></div>';
 sharedDateRow.append(sideWheel);
