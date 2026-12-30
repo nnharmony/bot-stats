@@ -26115,6 +26115,8 @@ navStyle.textContent+=`
  .side-icon{width:44px;height:44px;border-radius:50%;background:var(--side-circle,var(--side-fill,#100d14))}
  .side-panel .hub-grid>.hub-button[aria-current=page],.side-panel .hub-grid>#homeMoreToggle[aria-expanded=true]{background:transparent;border:none;color:var(--side-ink,#cbb8ce)}
  .side-panel .hub-button[aria-current=page] :is(.side-name,.side-icon),.side-panel .hub-button[aria-expanded=true] :is(.side-name,.side-icon),.side-panel .side-utility[aria-current=page] :is(.side-name,.side-icon){background:color-mix(in srgb,var(--side-fill) 90%,var(--side-ink) 10%);border-color:color-mix(in srgb,var(--side-edge) 65%,var(--side-ink) 35%)}
+ .side-panel .hub-button[data-action=bots][aria-current=page] :is(.side-name,.side-icon){background:#1a0420;border-color:#32113e}
+ .side-panel .hub-button[data-action=cv][aria-current=page] :is(.side-name,.side-icon){background:#23072d;border-color:#3c0b4d}
  .side-panel .side-buzz-row .side-name{color:inherit;text-decoration:none}
  .side-panel .side-buzz-row .side-icon{padding:0;color:inherit;cursor:pointer}
  .side-panel .side-buzz-row .side-icon[aria-expanded=true]{background:color-mix(in srgb,var(--side-fill) 90%,var(--side-ink) 10%);border-color:color-mix(in srgb,var(--side-edge) 65%,var(--side-ink) 35%)}
@@ -26150,8 +26152,8 @@ const sideRows=[
  ['chart','charts','i-charts','#1e1300','#281901','#69410a','#be9253'],
  ['weekly','popularity & subscribers','i-people','#1f0b01','#291000','#662706','#c48b68'],
  ['web','creator desk & events','i-event','#1e080f','#1d070e','#4e1026','#bd8199'],
- ['bots','characters & rankings','i-heart','#100316','#100316','#260d32','#b591c7'],
- ['cv','creator level & value','i-creator','#0c0210','#0c0210','#1a0227','#a78ab4'],
+ ['bots','characters & rankings','i-heart','#0c0210','#0c0210','#1a0227','#a78ab4'],
+ ['cv','creator level & value','i-creator','#100316','#100316','#260d32','#b591c7'],
  ['freeze','freezes & bans','i-freeze','#05020f','#060413','#0e0630','#9b96ca'],
  ['analytics','analytics','i-analytics','#0a041d','#0a021e','#1b064d','#a995d6']
 ];
