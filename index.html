@@ -25295,28 +25295,36 @@ const chromeRoot=sharedChrome.attachShadow({mode:'open'});
 const chromeStyle=document.createElement('style');chromeStyle.textContent=HOME_STYLE+`
 :host{background:transparent}
 .shared-chrome-top{width:min(100%,430px);margin:0 auto;padding-top:11px;padding-bottom:12px}
-.profile{padding:0 2px 12px}
-.profile-main{gap:25px;min-height:77px;padding:2px 3px;padding-inline-start:19px}
-.profile-avatar{width:clamp(58px,19vw,72px);height:clamp(58px,19vw,72px)}
-.identity{flex:1;min-width:0}
-.identity-top{gap:4px}
-.identity-top h1{font-size:clamp(23px,7vw,32px);line-height:1.15;overflow-wrap:anywhere;letter-spacing:-.02em}
-.uid-copy{font-size:12px;line-height:1.4;color:var(--secondary);margin-bottom:4px;max-width:100%;text-align:left;overflow-wrap:anywhere;white-space:normal}
-.shared-profile-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;align-items:start;margin-top:12px}
-.shared-profile-stat{min-height:44px;min-width:0;display:grid;grid-template-rows:24px auto;align-content:center;justify-items:center;align-items:center;padding:2px 0;gap:3px;text-align:center;line-height:1.15}
-.shared-profile-stat strong,.shared-profile-stat .level-fallback{font-size:17px;color:var(--ink);font-weight:600;line-height:1}
-.shared-characters-count{display:inline-flex;align-items:center;gap:5px}
-.shared-characters-count .shared-characters-crown{display:block;width:14px;height:14px;max-height:none;object-fit:contain}
-.shared-profile-stat small{font-size:11px;color:var(--secondary);white-space:nowrap}
-.shared-profile-stat .profile-level-badge{display:grid;place-items:center;min-height:24px}
-.shared-profile-stat img{width:53px;height:auto;max-height:23px;object-fit:contain}
-.subscriber-stat{position:relative;display:grid}
-.subscriber-meter{position:absolute;inset-block-start:-31px;inset-inline:2px;height:44px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(88px,calc(100% - 4px));margin-inline:auto;z-index:1}
-.subscriber-dots{position:absolute;inset:0;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));place-items:center;pointer-events:none}
-.subscriber-dots span{width:4px;height:4px;border-radius:50%;background:#c9accd;opacity:.38}
-.subscriber-dots .filled{opacity:1}
+.profile{position:relative;padding:0 0 12px;border-bottom:0}
+.profile::after{content:'';position:absolute;bottom:0;left:50%;width:min(100vw,430px);height:1px;transform:translateX(-50%);background:#61536a;pointer-events:none}
+.profile-main{display:grid;grid-template-columns:clamp(55px,19vw,79px) minmax(0,1fr) minmax(0,1.21fr);grid-template-rows:27px 31px 25px;align-items:center;column-gap:clamp(8px,4.4vw,17px);row-gap:2px;min-height:0;padding:0 clamp(5px,1.5vw,7px) 0 clamp(8px,4.4vw,19px)}
+.profile-avatar{grid-column:1;grid-row:1/4;align-self:center;justify-self:start;width:100%;height:auto;aspect-ratio:1;border-radius:50%;outline:1.4px solid #ad5074;outline-offset:2px}
+.profile-main .identity,.shared-profile-stats{display:contents}
+.profile-main .uid-copy{grid-column:2;grid-row:1;align-self:center;justify-self:start;display:flex;align-items:center;gap:3px;max-width:100%;min-width:0;margin:0;font-size:clamp(7.5px,2.25vw,10px);font-weight:500;line-height:1.25;color:#bba5c1;text-align:left;white-space:nowrap}
+.uid-copy span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.uid-copy svg{width:9px;height:9px;flex-shrink:0}
+.profile-main .identity-top{grid-column:2;grid-row:2;align-self:center;min-width:0;display:block;margin:0;gap:0}
+.identity-top h1{font-size:clamp(20px,6.6vw,27px);line-height:1.08;letter-spacing:-.02em;color:#8a2245;font-weight:800;min-width:0;margin:0}
+.identity-top .edit-profile{display:flex;align-items:center;gap:3px;width:100%;min-width:0;padding:0;font:inherit;color:inherit;text-align:left}
+.profile-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.profile-main .shared-characters-crown{display:block;width:clamp(12px,4vw,17px);height:clamp(12px,4vw,17px);object-fit:contain;flex:none}
+.identity-top .edit-profile svg{width:10px;height:10px;flex:none;color:#bba5c1}
+.shared-profile-stat{display:flex;align-items:center;min-width:0;min-height:25px;gap:8px;margin:0;padding:0;text-align:left;color:#bba5c1;line-height:1.15}
+.shared-profile-stat small{font-size:clamp(9px,2.55vw,11px);font-weight:500;white-space:nowrap;color:inherit}
+.shared-profile-stat strong{font-family:var(--font-body);font-size:clamp(11px,3.05vw,13px);line-height:1.1;color:#c0acc8;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.character-stat{grid-column:2;grid-row:3;justify-content:space-between;width:100%;max-width:78px}
+.shared-profile-stat .profile-level-badge{display:grid;place-items:center;min-width:0}
+.shared-profile-stat .profile-level-badge img{width:77px;max-width:100%;height:auto;max-height:27px;object-fit:contain}
+.shared-profile-stat .level-fallback{font-family:var(--font-heavy);font-size:17px;color:#c0acc8}
+.level-stat{grid-column:3;grid-row:1;justify-content:center;justify-self:stretch}
+.subscriber-meter{grid-column:3;grid-row:2;position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));height:100%;min-width:0;align-self:stretch;z-index:1}
+.subscriber-dots{position:absolute;inset:0;display:grid;grid-template-columns:repeat(40,minmax(0,1fr));place-items:center;pointer-events:none}
+.subscriber-dots span{width:clamp(1.7px,.60vw,2.7px);height:clamp(1.7px,.60vw,2.7px);border-radius:50%;background:#c0acc8;opacity:.82}
+.subscriber-dots .filled{background:#ad587a;opacity:1}
 .subscriber-meter .subscriber-step{position:relative;min-width:0;border:0;padding:0;border-radius:4px;background:transparent;touch-action:manipulation}
 .subscriber-step:focus-visible{outline:2px solid #c9accd;outline-offset:-2px}
+.subscriber-stat{grid-column:3;grid-row:3;justify-self:center;justify-content:center;gap:clamp(6px,3vw,13px)}
+@media(max-width:355px){.profile-main{grid-template-columns:clamp(53px,18.5vw,65px) minmax(0,1fr) minmax(0,1.12fr);column-gap:9px;padding-inline:12px 5px}.identity-top h1{font-size:clamp(20px,6.6vw,23px)}.identity-top .edit-profile{gap:2px}}
 .bottom-nav{box-sizing:border-box;min-height:0;padding:5px 8px calc(5px + env(safe-area-inset-bottom,0px));gap:4px}
 .bottom-nav :is(a,button){box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:44px;margin:0;padding:2px 3px;border-radius:10px;font:inherit;font-size:10px;line-height:1.15}
 .bottom-nav :is(a,button) svg{width:17px;height:17px;flex:none}
@@ -25681,24 +25689,24 @@ function profile(value){
  const hasGoal=Number.isFinite(count)&&Number.isFinite(goal)&&goal>0;
  const start=hasGoal?pbSubscriberGoalRangeStart(goal):0;
  const progress=hasGoal?Math.max(0,Math.min(1,(count-start)/Math.max(1,goal-start))):0;
- const dotCount=Math.round(progress*12);
- const dots=Array.from({length:12},(_,i)=>i<dotCount?'<span class="filled"></span>':'<span></span>').join('');
+ const dotCount=Math.round(progress*40);
+ const dots=Array.from({length:40},(_,i)=>i<dotCount?'<span class="filled"></span>':'<span></span>').join('');
  const meter=hasGoal?' role="progressbar" aria-label="subscriber goal progress" aria-valuenow="'+Math.round(progress*100)+'" aria-valuetext="'+count+' subscribers; goal '+goal+'"':' aria-hidden="true"';
  const crownSrc=document.querySelector('.dashboard-identity-characters .dashboard-identity-crown')?.getAttribute('src');
  const characterCrown=crownSrc?'<img class="shared-characters-crown" src="'+esc(crownSrc)+'" alt="">':'';
  const initials='<span class="avatar-initial">'+esc(name.slice(0,1))+'</span>';
  const portrait=meta.avatarDataUrl?'<img src="'+esc(meta.avatarDataUrl)+'" alt="profile avatar">':initials;
  $('.profile').innerHTML=
-  '<div class="profile-main"><button class="profile-avatar" type="button" data-proxy="dashboardAvatarButton" aria-label="edit profile picture">'+portrait+'</button>'+
-  '<div class="identity"><button class="uid-copy" type="button" data-proxy="dashboardCopyUid" aria-label="copy UID">'+esc(meta.uid?'UID: '+meta.uid:'UID —')+icon('copy')+'</button>'+
-  '<div class="identity-top"><h1>'+esc(name)+'</h1><button class="edit-profile" type="button" data-proxy="dashboardEditProfile" aria-label="edit profile">'+icon('edit')+'</button></div></div></div>'+
+  '<div class="profile-main" aria-label="creator profile"><button class="profile-avatar" type="button" data-proxy="dashboardAvatarButton" aria-label="edit profile picture">'+portrait+'</button>'+
+  '<div class="identity"><button class="uid-copy" type="button" data-proxy="dashboardCopyUid" aria-label="copy UID" title="copy UID"><span>'+esc(meta.uid?'UID: '+meta.uid:'UID —')+'</span>'+icon('copy')+'</button>'+
+  '<div class="identity-top"><h1><button class="edit-profile" type="button" data-proxy="dashboardEditProfile" aria-label="edit profile" title="edit username &amp; UID"><span class="profile-name">'+esc(name)+'</span>'+characterCrown+icon('edit')+'</button></h1></div>'+
+  '<a class="shared-profile-stat character-stat" href="#bots" data-action="bots"><small>characters</small><strong>'+esc(characters)+'</strong></a></div>'+
   '<div class="shared-profile-stats" aria-label="creator totals">'+
-  '<a class="shared-profile-stat" href="#bots" data-action="bots"><strong class="shared-characters-count">'+characterCrown+esc(characters)+'</strong><small>characters</small></a>'+
-  '<button class="shared-profile-stat" type="button" data-action="cv" aria-label="open creator level hub"><span class="profile-level-badge">'+badge(value)+'</span><small>creator level</small></button>'+
-  '<div class="subscriber-stat"><div class="subscriber-meter"><div class="subscriber-dots"'+meter+'>'+dots+'</div>'+
+  '<button class="shared-profile-stat level-stat" type="button" data-action="cv" aria-label="open creator level hub"><span class="profile-level-badge">'+badge(value)+'</span></button>'+
+  '<div class="subscriber-meter"><div class="subscriber-dots"'+meter+'>'+dots+'</div>'+
   '<button type="button" class="subscriber-step" data-proxy="pbPillMinus" aria-label="subtract 1 subscriber" title="−1 subscriber"></button>'+
   '<button type="button" class="subscriber-step" data-proxy="pbPillPlus" aria-label="add 1 subscriber" title="+1 subscriber"></button></div>'+
-  '<a class="shared-profile-stat" href="#subscribers" data-action="subscribers"><strong>'+esc(subscribers)+'</strong><small>subscribers</small></a></div></div>';
+  '<a class="shared-profile-stat subscriber-stat" href="#subscribers" data-action="subscribers"><small>subscribers</small><strong>'+esc(subscribers)+'</strong></a></div></div>';
  const date=getLatestEntry()?.date;
  const displayedDate=date?new Date(date+'T12:00:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'';
  const stamp=(document.getElementById('updated')?.textContent||'').match(/^update:\s*(\d{2})\/(\d{2})\/(\d{4})\s*~\s*(\d{1,2}:\d{2}:\d{2})$/);
