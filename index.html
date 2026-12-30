@@ -25989,7 +25989,7 @@ sharedBottom.replaceChildren(bottomLinks.get('bots'),bottomLinks.get('chart'),bo
 function setSharedDateOpen(open,{restore=false}={}){
  if(open&&!isSideOpen())setSideOpen(true);
  sharedDateRow.hidden=!open;dateButton.setAttribute('aria-expanded',String(open));
- if(open){sidePanel.hidden=true;syncSharedDateInputs();}else {if(sharedDateRow.querySelector('.side-wheel'))closeSideWheel();if(isSideOpen())sidePanel.hidden=false;}
+ if(open){sidePanel.hidden=true;syncSharedDateInputs();}else if(sharedDateRow.querySelector('.side-wheel'))closeSideWheel();
  if(restore)dateButton.focus({preventScroll:true});
 }
 dateButton.addEventListener('click',()=>setSharedDateOpen(sharedDateRow.hidden));
@@ -25998,7 +25998,7 @@ sharedBottom.addEventListener('keydown',event=>{
  if(event.key==='Escape'&&!sharedDateRow.hidden){event.preventDefault();setSharedDateOpen(false,{restore:true})}
 });
 document.addEventListener('pointerdown',event=>{
- if(!sharedDateRow.hidden&&!event.composedPath().includes(sharedBottom)&&!event.composedPath().includes(navRoot))setSharedDateOpen(false);
+ if(isSideOpen()&&!event.composedPath().includes(sharedBottom)&&!event.composedPath().includes(navRoot))collapseSideRows();
 });
 const rangePicker=sharedDateRow.querySelector('select');
 const [rangeFrom,rangeTo]=sharedDateRow.querySelectorAll('input');
@@ -26200,7 +26200,7 @@ for(const id of taskLinkIds){
  const button=document.createElement('button');button.type='button';button.className='side-task-button';button.dataset.proxy=id;button.setAttribute('aria-label',original.getAttribute('aria-label')||original.title);button.title=original.title;button.innerHTML=original.innerHTML;button.disabled=original.disabled;
  for(const p of button.querySelectorAll('.icon-stroke')){p.setAttribute('fill','none');p.setAttribute('stroke','currentColor');p.setAttribute('stroke-width','1.7');p.setAttribute('stroke-linecap','round');p.setAttribute('stroke-linejoin','round');}
  for(const p of button.querySelectorAll('.icon-fill'))p.setAttribute('fill','currentColor');
- button.addEventListener('click',()=>setSideOpen(false));
+ button.addEventListener('click',()=>collapseSideRows());
  sideTaskButtons.set(id,button);
 }
 function syncSideTaskButtons(){for(const [id,button] of sideTaskButtons){const original=document.getElementById(id);if(original)button.disabled=original.disabled;}}
@@ -26210,13 +26210,17 @@ sharedBottom.hidden=true;
 chromeStyle.textContent+='\n.bottom-nav[hidden]{display:none!important}\n';
 function isSideOpen(){return navRoot.querySelector('.side-trigger')?.getAttribute('aria-expanded')==='true';}
 function setSideOpen(open,{restore=false}={}){
- sidePanel.hidden=!open;sideTaskbar.hidden=!open;sideShade.hidden=!open;sideToggle.setAttribute('aria-expanded',String(open));sideToggle.innerHTML=open?sideSvg('i-close'):sideMenuGlyph;
+ sidePanel.hidden=!open;sideTaskbar.hidden=!open;sideShade.hidden=true;sideToggle.setAttribute('aria-expanded',String(open));sideToggle.innerHTML=open?sideSvg('i-close'):sideMenuGlyph;
  if(!open){setHomeMore(false);setSharedDateOpen(false);closeSideWheel();}
  else {setSharedDateOpen(false);syncSharedDateInputs();updateSharedHubHighlight();}
  if(restore)sideToggle.focus({preventScroll:true});
 }
+function collapseSideRows(){
+ if(!isSideOpen())return;
+ sidePanel.hidden=true;setSharedDateOpen(false);
+}
 sideToggle.addEventListener('click',()=>setSideOpen(!isSideOpen()));
-sideShade.addEventListener('click',()=>setSideOpen(false,{restore:true}));
+window.addEventListener('scroll',()=>{if(isSideOpen()&&!sidePanel.hidden)collapseSideRows();},{passive:true});
 let sideSelectedDay='';
 function sideApplySelectedDate(){
  if(!sideSelectedDay)return;
@@ -26225,8 +26229,8 @@ function sideApplySelectedDate(){
  const heat=window.pbHeatmapToolbarDates?.read();
  if(heat&&sideSelectedDay>=heat.earliest&&sideSelectedDay<=heat.latest&&heat.to!==sideSelectedDay){window.pbHeatmapToolbarDates.change('to',sideSelectedDay,heat);syncSharedDateInputs();}
 }
-navRoot.addEventListener('click',event=>{const target=event.target.closest('a[data-action]');if(target){setSideOpen(false);requestAnimationFrame(sideApplySelectedDate);}});
-navRoot.addEventListener('keydown',event=>{if(event.key==='Escape'&&(!sidePanel.hidden||!sharedDateRow.hidden)){event.preventDefault();if(!sideWheel.hidden)closeSideWheel();else if(!sharedDateRow.hidden)setSharedDateOpen(false,{restore:true});else setSideOpen(false,{restore:true});}});
+navRoot.addEventListener('click',event=>{const target=event.target.closest('a[data-action]');if(target){collapseSideRows();requestAnimationFrame(sideApplySelectedDate);}});
+navRoot.addEventListener('keydown',event=>{if(event.key==='Escape'&&isSideOpen()){event.preventDefault();if(!sideWheel.hidden)closeSideWheel();else if(!sharedDateRow.hidden)setSharedDateOpen(false,{restore:true});else setSideOpen(false,{restore:true});}});
 const sideWheel=document.createElement('div');sideWheel.className='side-wheel';sideWheel.hidden=true;
 sideWheel.innerHTML='<div class="side-wheel-columns"><div class="side-wheel-column" tabindex="0" role="listbox" aria-label="day"></div><div class="side-wheel-column" tabindex="0" role="listbox" aria-label="month"></div><div class="side-wheel-column" tabindex="0" role="listbox" aria-label="year"></div></div><div class="side-wheel-actions"><button type="button" data-wheel-cancel>cancel</button><button type="button" data-wheel-done>done</button></div>';
 sharedDateRow.append(sideWheel);
