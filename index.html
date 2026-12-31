@@ -32,7 +32,7 @@ function buildReplayInputs(meta,daily,historical,getRecord,ledgerEntries,{openin
   const found=getRecord(date)||{};
   const selected=new Map();
   for(const [cid,r] of Object.entries(found)){
-    if(!Object.hasOwn(byCid,cid)||r.messagesCarried||r.messagesInferred||!Number.isSafeInteger(r.messages))continue;
+    if(!Object.hasOwn(byCid,cid)||!Number.isSafeInteger(r.messages))continue;
     const range=messageRange(r.messages,r.messagesRaw,r.messagesApproximate);
     if(range)selected.set(cid,range);
   }
@@ -43,7 +43,7 @@ function buildReplayInputs(meta,daily,historical,getRecord,ledgerEntries,{openin
   if(!dates.has(dt))dates.set(dt,new Map());
   for(const b of day.snapshot?.bots||[]){
    const cid=String(b.cid||'');
-   if(Object.hasOwn(byCid,cid)&&Number.isSafeInteger(b.messages)&&!b.stale)dates.get(dt).set(cid,[b.messages,b.messages]);
+   if(Object.hasOwn(byCid,cid)&&Number.isSafeInteger(b.messages)&&b.messages>=0&&!b.stale)dates.get(dt).set(cid,[b.messages,b.messages]);
   }
  }
  for(const [day,bots] of [...dates].sort(([a],[b])=>a.localeCompare(b)))for(const [cid,[lo,hi]] of bots)byCid[cid].push({day,lo,hi});
@@ -94,9 +94,9 @@ function buildReplayInputs(meta,daily,historical,getRecord,ledgerEntries,{openin
 }
 
 
-function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules={}, creationEvents={}, detectedCaps={} }){
+function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules={}, creationEvents={}, creationDates={}, detectedCaps={} }){
   const eps=1e-7, per=1/400, max=500;
-  const ids=Object.keys(series), accounts={}, cursor={}, last={}, history=[], byDate=new Map();
+  const ids=Object.keys(series), accounts={}, cursor={}, last={}, lastPoint={}, history=[], byDate=new Map();
   const base=new Map(baseline.map(x=>[x.cid,x])), first=ledger[0]?.from;
   const value=c=>c.creation+c.message;
   for(const cid of ids){
@@ -104,8 +104,11 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
     let i=0;
     while(i<inputs.length&&inputs[i].day<=first)i++;
     const obs=inputs[i-1]||null;
-    cursor[cid]=i;last[cid]=obs;
-    accounts[cid]={cid,creation:seed?.creationCv??0,message:seed?(seed.point??seed.lo)*per:0,ucu:0,cap:null,first:obs?(inputs[0]?.day??obs.day):null,rows:[]};
+    cursor[cid]=i;last[cid]=obs;lastPoint[cid]=seed?(seed.point??seed.lo):obs?messageMidpoint(obs.lo,obs.hi):0;
+    const knownFirst=creationEvents[cid]?.date||creationDates[cid]||'';
+    const oldCap=capRules[cid]?capRules[cid].date:capAnchors[cid]||detectedCaps[cid]?.date;
+    accounts[cid]={cid,creation:seed?.creationCv??0,message:seed?(seed.point??seed.lo)*per:0,ucu:0,cap:oldCap&&oldCap<=first?oldCap:null,first:knownFirst&&knownFirst<=first?knownFirst:obs?(inputs[0]?.day??obs.day):null,rows:[],messageUncertain:false};
+    if(accounts[cid].cap)accounts[cid].capSource=capRules[cid]?'manual':'checkpoint';
     if(obs&&seed)accounts[cid].rows.push({date:first,observed:messageMidpoint(obs.lo,obs.hi),eligible:null,message:accounts[cid].message,ucu:0,creation:seed.creationCv,baseline:true});
   }
   let totalEarned=0;
@@ -124,9 +127,12 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
         if(!declaredDate||obs.day<=declaredDate)safe=obs;
       }
       last[cid]=obs;
+      const previousPoint=lastPoint[cid];
+      if(obs&&(!prev||obs.lo!==prev.lo||obs.hi!==prev.hi))lastPoint[cid]=messageMidpoint(obs.lo,obs.hi);
       matchingSnapshot ||= obs?.day===day.to;
+      const hq=creationEvents[cid], created=hq?.date||creationDates[cid]||'';
+      if(!c.first&&created&&created<=day.to)c.first=created;
       if(!c.first&&obs)c.first=data[0].day;
-      const hq=creationEvents[cid];
       // The NEW marker sets one opening amount. A linked ledger HQ entry
       // already belongs to adjustments and must not be charged twice.
       let opening=0;
@@ -143,16 +149,19 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
       c.rows.push(row);alloc.set(cid,row);
       const anchor=!!declaredDate&&day.from<declaredDate&&declaredDate<=day.to;
       const target=anchor?safe:obs;
-      const start=prev?messageMidpoint(prev.lo,prev.hi):0,end=target?messageMidpoint(target.lo,target.hi):start;
+      const start=previousPoint;
+      const point=o=>o?(prev&&o.lo===prev.lo&&o.hi===prev.hi?start:messageMidpoint(o.lo,o.hi)):start;
+      const end=point(target);
       const raw=Math.max(0,end-start);
       row.raw=raw;
       if(c.cap)continue;
       const explicitDate=anchor?declaredDate:'';
       
       if(prev&&obs!==prev&&prev.day<day.from&&raw>0)row.bridged=true;
-      const exact=obs?.day===day.to&&obs.lo===obs.hi&&
-        ((prev?.day===day.from&&prev.lo===prev.hi)||(!prev&&hq?.date===day.to));
-      if(raw||anchor)candidates.push({cid,c,row,start,end,raw,lo:prev?.day===day.from||(!prev&&hq?.date===day.to)?Math.max(0,(target?.lo??prev?.lo??0)-(prev?.hi??0)):0,hi:Math.max(0,(target?.hi??prev?.hi??0)-(prev?.lo??0)),sameWindow:!!obs&&obs.day===day.to&&(prev?.day===day.from||(!prev&&hq?.date===day.to)),at:raw,anchor,explicitDate,manual,detected,exact,close:anchor});
+      const bornInside=!prev&&created&&created>day.from&&created<=day.to;
+      const sameWindow=!!obs&&obs.day===day.to&&(prev?.day===day.from||bornInside);
+      const exact=sameWindow&&obs.lo===obs.hi&&(!prev||prev.lo===prev.hi);
+      if(raw||anchor)candidates.push({cid,c,row,start,end,raw,lo:sameWindow?Math.max(0,(target?.lo??prev?.lo??0)-(prev?.hi??0)):0,hi:Math.max(0,(target?.hi??prev?.hi??0)-(prev?.lo??0)),sameWindow,at:raw,anchor,explicitDate,manual,detected,exact,close:anchor});
     }
     const organic=day.organic-inferredCreation, budget=Math.max(0,organic);
     const rawCv=candidates.reduce((n,p)=>n+p.raw*per,0);
@@ -160,7 +169,7 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
     // Missing intermediate dates do not invalidate comparable message growth.
     const intervalDays=(Date.parse(day.to)-Date.parse(day.from))/86400000;
     const dayCertain=intervalDays>=1&&!day.unresolvedAdjustments&&!inferredCreation&&
-      (intervalDays===1||candidates.every(p=>p.sameWindow));
+      candidates.every(p=>p.sameWindow);
     const dayExact=dayCertain&&intervalDays===1&&candidates.every(p=>p.exact);
     const lower=candidates.reduce((n,p)=>n+p.lo*per,0);
     const upper=candidates.reduce((n,p)=>n+p.hi*per,0);
@@ -178,18 +187,34 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
     const chosen=anchors.length===1&&needed>eps&&anchors[0].raw*per+eps>=needed
       ? anchors[0] : !anchors.length ? rankedCandidate : null;
     if(chosen){
-      chosen.at=Math.max(0,chosen.raw-Math.ceil((needed-eps)/per));chosen.close=true;
+      chosen.at=Math.max(0,chosen.raw-needed/per);chosen.close=true;
     }
-    // Rounded growth is booked at the midpoint unless that would exceed measured CV.
-    // Only the uncertain share can move within its observed range; this cannot trigger a cap.
-    if(!chosen&&!anchors.length&&dayCertain&&organic>=0&&needed>eps&&lower<=budget+eps){
-      const flexible=candidates.filter(p=>p.sameWindow&&!p.exact&&p.at>p.lo);
-      const room=flexible.reduce((n,p)=>n+p.at-p.lo,0), excess=needed/per;
-      if(room>eps&&room+eps>=excess)for(const p of flexible)p.at-=Math.min(1,excess/room)*(p.at-p.lo);
-    }
+    // A CV interval is a financial measurement, not a row-by-row validation.
+    // Apply message priority across its full endpoints: over-budget messages
+    // are excluded at profile level even when the exact per-character cap split
+    // is not determined. Never discard the other characters' earned CV.
     const demand=candidates.reduce((n,p)=>n+p.at*per,0);
-    const unsupported=!!day.unresolvedAdjustments||organic<0||demand>budget+eps;
+    const unsupported=!!day.unresolvedAdjustments||organic<0;
+    const comparable=!unsupported;
     const capEvidence=!anchors.length&&!chosen?possible.map(p=>p.cid):[];
+    const excessMessages=comparable?Math.max(0,(demand-budget)/per):0;
+    let sharedEligible=0;
+    if(comparable&&excessMessages>eps){
+      // The exact aggregate is known from the payout; calculate each
+      // character's guaranteed share and keep the rest separately. Do not
+      // choose an arbitrary cap date or distribute shared UCU to fill caps.
+      const pool=anchors.length&&anchors.reduce((n,p)=>n+p.at,0)>=excessMessages-eps
+        ?anchors:possible.length>1&&possible.reduce((n,p)=>n+p.at,0)>=excessMessages-eps?possible:candidates.filter(p=>p.at>0);
+      const total=pool.reduce((n,p)=>n+p.at,0);
+      const counted=Math.max(0,total-excessMessages);
+      for(const p of pool){
+        const original=p.at, min=Math.max(0,original-excessMessages);
+        const upper=Math.min(original,counted);
+        p.at=min;
+        if(upper-min>eps){p.row.eligibleMax=upper;p.row.shared=true;p.c.messageUncertain=true;}
+      }
+      sharedEligible=Math.max(0,counted-pool.reduce((n,p)=>n+p.at,0));
+    }
     if(!unsupported){
       for(const p of candidates){
         const {c,row}=p;
@@ -198,7 +223,7 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
       for(const p of candidates.filter(x=>x.close)){
         p.c.cap=p.explicitDate||day.to;
         p.c.capSource=p.manual?'manual':p.detected&&p.anchor?'repeated-gap':p.anchor?'checkpoint':'reconciled';
-        p.c.capDetail={date:p.c.cap,from:day.from,intervalCap:intervalDays>1&&!p.manual&&(!p.anchor||!!p.detected),start:p.start,end:p.end,included:p.at,cut:p.raw-p.at,at:p.start+p.at,msg:p.row.message,ucu:0,evidence:p.detected?.confirm||null,total:value(p.c),gap:Math.max(0,max-value(p.c))};
+        p.c.capDetail={date:p.c.cap,from:day.from,intervalCap:intervalDays>1&&!p.manual&&(!p.anchor||!!p.detected),start:p.start,end:p.end,included:p.row.shared?null:p.at,cut:p.row.shared?null:p.raw-p.at,at:p.row.shared?null:p.start+p.at,msg:p.row.shared?null:p.row.message,ucu:0,evidence:p.detected?.confirm||null,total:value(p.c),gap:Math.max(0,max-value(p.c)),splitPending:!!p.row.shared||p.c.messageUncertain};
         p.row.cap=true;
       }
     }else{
@@ -206,9 +231,9 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
       // update. Preserve the observed contribution and the unresolved gap.
       for(const p of candidates){p.row.message=null;p.row.eligible=null;if(p.anchor){p.c.cap=p.explicitDate;p.c.capSource=p.manual?'manual':'checkpoint';p.row.cap=true;}}
     }
-    const m=[...alloc.values()].reduce((n,r)=>n+(r.message||0),0);
+    const m=[...alloc.values()].reduce((n,r)=>n+(r.message||0),0)+sharedEligible*per;
     const u=[...alloc.values()].reduce((n,r)=>n+r.ucu,0);
-    const period={...day,organic,inferredCreation,rawCv,message:m,ucu:u,unassigned:organic-m-u,shortfall:Math.max(0,demand-organic),alloc,unsupported,capEvidence,matchingSnapshot,lower,upper,dayExact,
+    const period={...day,organic,inferredCreation,rawCv,message:m,ucu:u,unassigned:organic-m-u,shortfall:Math.max(0,demand-organic),sharedEligible,sharedMessageCv:sharedEligible*per,alloc,unsupported,capEvidence,matchingSnapshot,lower,upper,dayExact,
       capRanking:chosen&&chosen===rankedCandidate&&comparison.length>1&&!unsupported?comparison:null};
     history.push(period);byDate.set(day.to,period);
   }
@@ -249,7 +274,7 @@ function pbBuildCvTimeline(input){
         const actual=trial.accounts[cid];
         const interval=trial.history.slice(i,trial.history.findIndex(p=>p.to===later.to)+1);
         if(actual.cap!==early.to||actual.capSource!=='repeated-gap'||!(actual.capDetail?.cut>0)||
-           interval.some(p=>p.unsupported||p.unassigned< -1e-7)||
+           interval.some(p=>p.unsupported||p.sharedEligible>1e-7||p.unassigned< -1e-7)||
            Object.entries(model.accounts).some(([id,a])=>a.cap&&a.cap<early.to&&trial.accounts[id].cap!==a.cap))continue;
         detected[cid]=confirm;model=trial;accepted=true;break;
       }
@@ -13251,7 +13276,7 @@ function cvSettlementForecast(){
 }
 
 function cvExactDailyEntry(date){
-  return state.daily.find(day=>day.date===date) || cvHistoricalMessageDays?.get(date) || null;
+  return cvHistoricalMessageDays?.get(date) || state.daily.find(day=>day.date===date) || null;
 }
 
 let cvCapEventList=null,cvOverrideByCid=new Map();
@@ -13302,15 +13327,39 @@ function cvRefreshNativeCaps(){
   try{
     backfillLoad();
     const recovery=typeof characterTimelineRecovery==='undefined'?null:characterTimelineRecovery;
-    const dates=[...new Set([...backfillSavedDates(),...(recovery?.dates()||[])])];
-    const record=date=>{const legacy=backfillSnapshot(date);return recovery?.mergeDate(date,legacy,backfillPreviousObservedField)||legacy;};
+    const savedDates=[...new Set([...backfillSavedDates(),...(recovery?.dates()||[])])].sort();
+    const firstAutomatic=state.daily[0]?.date||'9999-12-31';
+    const latestHistorical=savedDates.filter(date=>date<firstAutomatic).at(-1)||'';
+    const record=date=>{
+      const legacy=date<=latestHistorical?backfillResolvedSnapshot(date):backfillSnapshot(date);
+      return recovery?.mergeDate(date,legacy,backfillPreviousObservedField)||legacy;
+    };
     const meta=new Map([...state.meta].filter(([cid])=>cvEligibleCharacter(cid)));
     if(!cvState.adminRevisions)throw Error('CV ledger is loading');
     if(!window.pbEffectiveCvLedger)throw Error('CV ledger model could not load');
     const snapshot=cvState.adminSnapshot=window.pbEffectiveCvLedger.assemble({entries:cvState.entries},cvState.adminRevisions,{});
     const ledger=window.pbEffectiveCvLedger.replay(snapshot,meta);
-    const input=window.pbCvTimelineInputs(meta,state.daily,dates,record,[],{adminBook:ledger});
-    const model=window.pbBuildCvTimeline({ledger:input.periods,series:input.byCid,baseline:input.baseline,capAnchors:input.capAnchors,creationEvents:ledger.creationEvents,capRules:cvReplayCapRules(ledger.capRules)});
+    const dates=[...new Set([...savedDates,ledger.anchor.date,...ledger.periods.flatMap(p=>[p.from,p.to]).filter(date=>date<=latestHistorical)])];
+    const freshByDay=new Map();
+    for(const run of [...(state.history?.snapshots||[])].sort((a,b)=>String(a.timestamp).localeCompare(String(b.timestamp)))){
+      if(!run.timestamp||!Number.isFinite(Date.parse(run.timestamp)))continue;
+      const date=dayKey(run.timestamp);
+      if(!freshByDay.has(date))freshByDay.set(date,new Map());
+      for(const b of run.bots||[])if(!b.stale&&Number.isSafeInteger(b.messages)&&b.messages>=0)freshByDay.get(date).set(String(b.cid),b);
+    }
+    const automatic=state.daily.map(day=>{
+      const rows=new Map((day.snapshot?.bots||[]).map(b=>[String(b.cid),b]));
+      for(const [cid,fresh] of freshByDay.get(day.date)||[])if(!rows.has(cid)||rows.get(cid).stale||!Number.isFinite(rows.get(cid).messages))rows.set(cid,fresh);
+      return {...day,snapshot:{...day.snapshot,bots:[...rows.values()]}};
+    });
+    const input=window.pbCvTimelineInputs(meta,automatic,dates,record,[],{adminBook:ledger});
+    const creationDates=Object.fromEntries([...meta.keys()].map(cid=>[cid,cvKnownCreationDate(cid)]));
+    const model=window.pbBuildCvTimeline({ledger:input.periods,series:input.byCid,baseline:input.baseline,capAnchors:input.capAnchors,creationEvents:ledger.creationEvents,creationDates,capRules:cvReplayCapRules(ledger.capRules)});
+    for(const date of dates.filter(date=>date<=latestHistorical)){
+      const rows=record(date),bots=Object.entries(rows).filter(([cid,r])=>meta.has(cid)&&Number.isSafeInteger(r.messages)).map(([cid,r])=>({cid,messages:window.pbHistoricalMessagePoint(r.messages,r.messagesRaw,r.messagesApproximate),collectors:r.collectors,stale:false,historical:true,messagesApproximate:!!r.messagesApproximate,messagesCarried:!!r.messagesCarried}));
+      if(bots.length)cvHistoricalMessageDays.set(date,{date,snapshot:{historical:true,bots}});
+    }
+    for(const day of automatic)cvHistoricalMessageDays.set(day.date,day);
     window.pbBookSharedUcu(model);
     // Expose the already-replayed checkpoint for the all-time overview only.
     model.overviewOpening={
@@ -13368,6 +13417,11 @@ function cvEligibleCharacter(cid){
 }
 
 function cvCalibration(){
+  if(cvTimelineModel){
+    const points=cvTimelineModel.history.filter(p=>!p.unsupported&&p.matchingSnapshot&&p.ucu>0&&p.message>0).map(p=>({from:p.from,to:p.to,actualDelta:p.profileEnd-p.profileStart,knownAdjustment:p.adjustments,messageCv:p.message,ucuCv:p.ucu,estimatedUcu:p.ucu/CV_PER_UCU,messageGrowth:p.message/CV_PER_MESSAGE,messagesPerUcu:(p.message/CV_PER_MESSAGE)/(p.ucu/CV_PER_UCU)}));
+    const totalMessages=points.reduce((s,p)=>s+p.messageGrowth,0),totalUcu=points.reduce((s,p)=>s+p.estimatedUcu,0);
+    return {points,latest:points.at(-1)?.messagesPerUcu||null,rolling:totalUcu>0?totalMessages/totalUcu:null};
+  }
   const entries=cvSortedEntriesAsc().filter(entry=>entry.type==='update'&&entry.date);
   const points=[];
 
@@ -13587,12 +13641,12 @@ function renderCvEstimator(){
     const limitOnly=meta.capSource==='limit';
     const previous=meta.cap&&!beforeCap&&!limitOnly?cvLastStandBeforeCap(cid,meta.cap):null;
     const messageCv=account?.first?account.message:meta.cap?(beforeCap?beforeCap.messages*CV_PER_MESSAGE:previous?previous.messages*CV_PER_MESSAGE:null):fullMessageCv;
-    const exactCap=Boolean(meta.cap&&(account?.capDetail||beforeCap));
+    const exactCap=Boolean(meta.cap&&(Number.isFinite(account?.capDetail?.at)||beforeCap));
     const estimate=account?.first?account.creation+account.message:messageCv!==null?character.creationCv+messageCv:null;
     const capMismatch=Boolean(meta.cap && estimate!==null && estimate>500.005);
     const unresolvedCap=!meta.cap&&estimate!==null&&estimate>500.005;
     const displayEstimate=capMismatch||unresolvedCap||meta.cap&&!exactCap?null:estimate;
-    const value=(displayEstimate===null?'—':number(displayEstimate))+' / 500';
+    const value=(displayEstimate===null?'—':(account?.messageUncertain?'≥ ':'')+number(displayEstimate))+' / 500';
     const width=Math.min(100,Math.max(0,(displayEstimate??0)/5));
     const colorClass=meta.cap?'cv-critical':estimate>=480?'cv-critical':estimate>=450?'cv-hot':estimate>=400?'cv-near':'';
     const barLabel=meta.cap
@@ -13609,9 +13663,9 @@ function renderCvEstimator(){
       ? ' · '+cvCapReconEsc(cvCapSigned(netCorrection)+' '+correctionLabel) : '';
     const messageLabel=messageCv===null
       ? (meta.cap?'message CV at cap not determined':'message CV not determined')
-      : number(messageCv)+(account?.capDetail?' message CV':!account?.first&&previous?' message CV before cap day':meta.cap?' message CV at cap':unresolvedCap?' message CV before cap check':' message CV');
+      : (account?.messageUncertain?'≥ ':'')+number(messageCv)+(account?.capDetail?' message CV':!account?.first&&previous?' message CV before cap day':meta.cap?' message CV at cap':unresolvedCap?' message CV before cap check':' message CV');
     const ucuLabel=meta.cap&&displayEstimate!==null
-      ? 'UCU est. '+number(Math.max(0,500-displayEstimate))+' CV':'';
+      ? 'UCU est. '+(account?.messageUncertain?'≤ ':'')+number(Math.max(0,500-displayEstimate))+' CV':'';
     // Historical rounded stands can produce half-message midpoints. Round for display only.
     const capPoint=account?.capDetail?.at??beforeCap?.messages;
     const cutoff=Number.isFinite(capPoint)&&capPoint>=0?Math.round(capPoint):null;
@@ -13690,7 +13744,7 @@ function cvInstallTimelineView(){
     const fmt4=new Intl.NumberFormat('nl-NL',{maximumFractionDigits:4});
     const number=x=>Number.isFinite(x)?fmt4.format(x):'—';
     const cap=account.capDetail;
-    const details=cap?'<p class="cv-cap-timeline-note">Cap day: '+number(cap.included)+' messages counted · '+number(cap.cut)+' after cap'+
+    const details=cap&&!cap.splitPending?'<p class="cv-cap-timeline-note">Cap day: '+number(cap.included)+' messages counted · '+number(cap.cut)+' after cap'+
       ' · UCU est. '+number(Math.max(0,500-account.creation-account.message))+' CV</p>':'';
     const field=(label,value)=>'<td data-label="'+label+'">'+value+'</td>';
     el.querySelector('[data-cv-timeline-note]').innerHTML=details;
@@ -14226,9 +14280,10 @@ function cvDailyUpdateContext(date=''){
 
 function cvUncappedMessagesForDate(date,targetEntry=null){
   const after=cvExactDailyEntry(date);
-  const recorded=state.daily.some(day=>day.date===date);
-  const prior=recorded?state.daily:[...(cvHistoricalMessageDays?.values()||[])];
-  const before=prior.reduce((best,day)=>day.date<date&&(!best||day.date>best.date)?day:best,null);
+  const context=cvDailyUpdateContext(date);
+  const from=context?.messageFromDate||context?.baseline?.date;
+  const prior=[...(cvHistoricalMessageDays?.values()||state.daily)];
+  const before=from?cvExactDailyEntry(from)||prior.filter(day=>day.date<=from).at(-1):prior.reduce((best,day)=>day.date<date&&(!best||day.date>best.date)?day:best,null);
   if(!after||!before)return null;
 
   // CV and message updates belong together by their selected update date.
@@ -14258,7 +14313,7 @@ function cvUncappedMessagesForDate(date,targetEntry=null){
     const beforeBot=beforeMap.get(cid);
     const start=cvComparableStartMessages(cid,beforeBot,before.date,after.date);
     if(start===null){provisional=true;continue;}
-    provisional ||= Boolean(beforeBot?.stale||afterBot.stale||beforeBot?.messagesApproximate||afterBot.messagesApproximate||beforeBot?.messagesInferred||afterBot.messagesInferred);
+    provisional ||= Boolean(beforeBot?.stale||afterBot.stale);
     const resolved=cvCapResolution(cid);
     const capToday=Boolean(resolved.date&&resolved.date<=after.date);
     const automaticBoundary=Number.isFinite(resolved.detail?.at)
@@ -14446,6 +14501,7 @@ function cvOverviewDailyData(){
       data.messageRows=[...book.alloc].filter(([,row])=>!row.postCap&&row.eligible>0)
         .map(([cid,row])=>({cid,name:cvBotName(cid),messages:row.eligible,messageCv:row.message}))
         .sort((a,b)=>b.messageCv-a.messageCv);
+      if(book.sharedEligible>1e-7)data.messageRows.push({name:'Cap split',messages:book.sharedEligible,messageCv:book.sharedMessageCv});
     }else{
       const detail=cvMessageContributionBreakdown(date);
       if(detail.available&&!detail.observed)data.messageRows=detail.rows;
@@ -14489,6 +14545,8 @@ function cvOverviewAllTimeData(latest=cvOverviewDailyData()){
   out.ucuCount=out.ucu/CV_PER_UCU;
   out.ratio=out.ucuCount>0?out.eligible/out.ucuCount:null;
   out.messageRows=[...messages].filter(([,count])=>count>0).map(([cid,count])=>({cid,name:cvBotName(cid),messages:count,messageCv:count*CV_PER_MESSAGE})).sort((a,b)=>b.messages-a.messages);
+  const shared=model.history.reduce((sum,book)=>sum+(book.sharedEligible||0),0);
+  if(shared>1e-7)out.messageRows.push({name:'Cap split',messages:shared,messageCv:shared*CV_PER_MESSAGE});
   return out;
 }
 function cvRenderNewOverview(){
@@ -14575,7 +14633,7 @@ function renderCvCapReconstruction(){
       (book.unsupported||residual<0?'CV shortfall: ':'unassigned CV: ')+f(Math.abs(residual)).replace(/^\+/,'')+'</p>':'';
     const table='<div class="cv-cap-observed"><small>'+shortGraphDate(book.from)+' → '+shortGraphDate(book.to)+'</small>'+
       (rows.length?'<table><thead><tr><th>bot</th><th title="message growth">growth</th><th>counted</th><th title="messages at cap">at cap</th></tr></thead><tbody>'+
-        rows.map(([cid,row])=>{const cap=cvTimelineModel.accounts[cid]?.capDetail;return '<tr><th scope="row">'+cvCapReconEsc(cvBotName(cid))+'</th><td>'+n(row.raw)+'</td><td>'+n(short&&!row.postCap?null:row.eligible)+'</td><td>'+n(row.cap?cap?.at:null)+'</td></tr>'}).join('')+'</tbody></table>':'')+'</div>';
+        rows.map(([cid,row])=>{const cap=cvTimelineModel.accounts[cid]?.capDetail;return '<tr><th scope="row">'+cvCapReconEsc(cvBotName(cid))+'</th><td>'+n(row.raw)+'</td><td>'+(row.shared?'≥ ':'')+n(short&&!row.postCap?null:row.eligible)+'</td><td>'+n(row.cap?cap?.at:null)+'</td></tr>'}).join('')+(book.sharedEligible>1e-7?'<tr><th scope="row">Cap split</th><td>—</td><td>'+n(book.sharedEligible)+'</td><td>—</td></tr>':'')+'</tbody></table>':'')+'</div>';
     const ranking=book.capRanking?.length>1?'<p class="cv-cap-recon-muted">Cap selected by prior message CV: '+
       book.capRanking.slice(0,4).map(p=>cvCapReconEsc(cvBotName(p.cid))+' '+cvCapNumber(p.message)).join(' · ')+'</p>':'';
     box.innerHTML=head+adjustments+gap+candidates+ranking+table;
@@ -14745,8 +14803,9 @@ function cvMessageContributionBreakdown(date){
   if(estimate?.timelineBook){
     const observed=estimate.mode==='unresolved-cap';
     const rows=[...estimate.timelineBook.alloc].filter(([,r])=>!r.postCap&&(observed?r.raw:r.eligible)>0)
-      .map(([cid,r])=>({cid,name:state.meta.get(cid)?.name||cid,messages:observed?r.raw:r.eligible,messageCv:observed?r.raw*CV_PER_MESSAGE:r.message}))
+      .map(([cid,r])=>({cid,name:state.meta.get(cid)?.name||cid,messages:observed?r.raw:r.eligible,messageCv:observed?r.raw*CV_PER_MESSAGE:r.message,partial:!!r.shared}))
       .sort((a,b)=>b.messageCv-a.messageCv);
+    if(!observed&&estimate.timelineBook.sharedEligible>1e-7)rows.push({name:'Cap split',messages:estimate.timelineBook.sharedEligible,messageCv:estimate.timelineBook.sharedMessageCv});
     return {estimate,rows,available:true,observed,totalMessages:rows.reduce((n,r)=>n+r.messages,0),totalCv:rows.reduce((n,r)=>n+r.messageCv,0)};
   }
   const observed=estimate && ['unresolved-cap','decrease','cap-range'].includes(estimate.mode);
@@ -14928,7 +14987,7 @@ function cvCapResearchData(model){
   const opening=cvOpeningUcuValue(model),openingDate=model.overviewOpening?.date;
   const rows=Object.values(model.accounts).filter(a=>a.cap).map(a=>{
     const v=a.creation+a.message;
-    const value=a.capDetail&&Number.isFinite(v)&&v<=500+1e-7?v:null;
+    const value=a.capDetail&&!a.messageUncertain&&Number.isFinite(v)&&v<=500+1e-7?v:null;
     return {cid:a.cid,date:a.cap,value,needed:value===null?null:Math.max(0,500-value)};
   }).sort((a,b)=>a.date.localeCompare(b.date)||a.cid.localeCompare(b.cid));
   const history=[];
@@ -15002,7 +15061,7 @@ function cvRenderMonthBreakdown(data){
   const restoration=sum(e=>e.type==='unbanned'||(CV_CHARACTER_ADJUSTMENT_TYPES.has(e.type)&&Number(e.adjustment)>0&&!['new','hq_new','compliant_new'].includes(e.type)));
   const deductions=sum(e=>CV_CHARACTER_ADJUSTMENT_TYPES.has(e.type)&&Number(e.adjustment)<0);
   let message=0,ucu=0,known=0,pending=0,hasEstimate=false,unassigned=0,aboveRecorded=0;
-  for(const date of new Set(range.filter(e=>e.type==='update').map(e=>e.date))){
+  for(const date of new Set(range.filter(e=>e.type==='update'||cvTimelineModel?.byDate.has(e.date)).map(e=>e.date))){
     const d=cvDailyEstimate(date);
     if(d&&Number.isFinite(d.messageCv)&&Number.isFinite(d.ucuCv)){
       message+=d.messageCv;ucu+=d.ucuCv;unassigned+=d.unassignedCv||0;known++;hasEstimate ||= d.mode==='estimated';
