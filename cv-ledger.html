@@ -35,7 +35,7 @@ body.embedded{background:transparent}body.embedded main{max-width:none;padding:0
 <p><small>Already signed in to your tracker? You can copy your data here without signing in again. The download contains no sign-in details.</small></p></details>
 </main>
 <dialog id="dialog" aria-labelledby="modal-title"><form id="form"><h2 id="modal-title"></h2><p id="context" class="muted"></p><div id="fields"></div><p id="feedback" role="status"></p><div class="spread bar"><button class="primary" type="submit" id="save">Save</button><button type="button" id="cancel">Cancel</button></div></form></dialog>
-<script src="./cv-ledger-model.js?v=1"></script>
+<script src="./cv-ledger-model.js?v=2"></script>
 <script>
 'use strict';
 const {TYPES,normalize,fits,applyRevision,assemble}=window.pbEffectiveCvLedger;
@@ -313,7 +313,7 @@ $('form').onsubmit=async e=>{
    (p.type!=='update'&&parts.slice(0,i).some(k=>exact(k)===exact(p)))||
    (p.type!=='update'&&data.rows.some(r=>r.id!==ref?.id&&r.date===date&&r.parts.some(k=>exact(k)===exact(p))))
   )))return err('This event already exists on that date. Add a note to distinguish separate events of the same type.');
- if(parts.some(p=>p.type.startsWith('removed_')&&p.cv!==known(p.type)[2]))return err('Use +30 or −30 for a removed character.');
+ if(parts.some(p=>p.type.startsWith('removed_')&&p.cv!==known(p.type)[2]))return err('Use the amount of the selected removed character event.');
  const changing=kind==='edit'||kind==='split', current=selected;
  selected=date.slice(0,7);
  const ok=await change({add:'Entry added',before:'Entry inserted',after:'Entry inserted',edit:'Entry edited',split:'Entry split'}[kind],r=>{

@@ -1,8 +1,8 @@
 'use strict';
 (()=>{
 const TYPES={
- hq_new:['+30 HQ character','creation',30],compliant_new:['+10 compliant character','creation',10],removed_add:['+30 removed character','removed',30],removed_sub:['−30 removed character','removed',-30],
- hard_ban:['−30 violation','moderation',-30],shadow_ban:['−20 shadow ban','moderation',-20],hard_ban_extra:['−10 hard ban','moderation',-10],unbanned:['+20 unban','moderation',20],unban30:['+30 unban','moderation',30],
+ hq_new:['+30 HQ character','creation',30],compliant_new:['+10 compliant character','creation',10],removed_add:['+30 removed character','removed',30],removed_sub:['−30 removed character','removed',-30],removed_sub20:['−20 removed character','removed',-20],removed_sub10:['−10 removed character','removed',-10],
+ hard_ban:['−30 violation','moderation',-30],shadow_ban:['−20 shadow ban','moderation',-20],hard_ban_extra:['−10 hard ban','moderation',-10],unbanned:['+20 unban','moderation',20],unban30:['+30 unban','moderation',30],unban10:['+10 compliant unban','moderation',10],
  update:['CV update','update'],settlement:['monthly settlement','adjustment'],manual:['manual adjustment','adjustment'],cap:['cap','marker'],uncap:['uncap','marker'],level_up:['↑ level upgrade','marker'],level_down:['↓ level downgrade','marker'],baseline:['baseline','marker'],legacy:['unknown type','adjustment']};
 const ADMIN='__cv_ledger_admin__';
 const uid=()=>crypto.randomUUID(), cp=x=>structuredClone(x);
@@ -25,6 +25,9 @@ function convert(cv,names,captured){
  const rows=normalize(cv.entries.map((r,i)=>{
   let type=alias[r.type]||r.type||'legacy'; const original=type;
   if(type==='unbanned'&&Number(r.adjustment)===30)type='unban30';
+  if(type==='unbanned'&&Number(r.adjustment)===10)type='unban10';
+  if(type==='removed_sub'&&Number(r.adjustment)===-10)type='removed_sub10';
+  if(type==='removed_sub'&&Number(r.adjustment)===-20)type='removed_sub20';
   if(!Object.hasOwn(TYPES,type))type='legacy';
   const lines=String(r.note||'').split('\n'),marked=/^\[(creation only|character adjustment only)\s+.*no profile measurement\]/i.test(lines[0]);
   const rawTotal=num(r.total), rawAdjustment=num(r.adjustment);

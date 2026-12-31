@@ -47,3 +47,19 @@ const carried=n.pbCvTimelineInputs(new Map([['a',{name:'A'}]]),[],[from,to],date
 assert.equal(carried.byCid.a.length,2);
 assert.equal(carried.byCid.a[1].lo,100);
 console.log('CV interval regression checks passed.');
+
+// Low-value removed adjustments and compliant unban remain financial rows,
+// never a new tracked character.
+const ledgerWindow={};vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'..','cv-ledger-model.js'),'utf8'),{window:ledgerWindow,crypto:require('node:crypto').webcrypto,structuredClone});
+const ledgerApi=ledgerWindow.pbEffectiveCvLedger;
+const repaired=ledgerApi.replay(ledgerApi.assemble({entries:[
+{id:'baseline',date:'2026-03-17',total:733,type:'update'},
+{id:'r20',date:'2026-03-18',total:713,type:'removed_sub20',adjustment:-20},
+{id:'r10',date:'2026-03-19',total:703,type:'removed_sub10',adjustment:-10},
+{id:'u10',date:'2026-03-20',total:713,type:'unban10',adjustment:10,botCid:'active'}
+]},[],{}),new Map([['active',{name:'Active'}]]));
+assert.deepEqual(Array.from(repaired.periods,p=>p.adjustments),[-20,-10,10]);
+assert.deepEqual(Array.from(repaired.periods,p=>p.organic),[0,0,0]);
+assert.equal(repaired.periods[0].events[0].cid,'');assert.equal(repaired.periods[1].events[0].cid,'');
+assert.equal(repaired.periods[2].events[0].cid,'active');
+console.log('Anonymous removed adjustments and compliant unban passed.');
