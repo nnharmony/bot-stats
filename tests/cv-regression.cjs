@@ -8,10 +8,10 @@ function close(a,b,msg){assert(Math.abs(a-b)<1e-6,msg+': '+a+' != '+b)}
 const d0='2026-03-17',d1='2026-03-18',d2='2026-03-19',d3='2026-03-20';
 const fixture={ledger:[period(d0,d2,74)],series:{first:[point(d0,90000),point(d1,100000),point(d2,140000)],second:[point(d0,100),point(d1,500),point(d2,500)],third:[point(d0,300),point(d2,700)]},baseline:[base('first',90000),base('second',100),base('third',300)]};
 let newResult=run(n,fixture.ledger,fixture.series,fixture.baseline);
-close(newResult.history[0].message,74,'full combined CV interval');
+close(newResult.history[0].message,127,'full combined message interval');
 close(newResult.history[0].ucu,0,'no UCU in over-budget interval');
-close(newResult.history[0].unassigned,0,'no removed CV');
-close([...newResult.history[0].alloc.values()].reduce((s,r)=>s+(r.message||0),0)+newResult.history[0].sharedMessageCv,74,'per-CID floors and shared sum');
+close(newResult.history[0].unassigned,-53,'unexplained CV shortfall stays visible');
+close([...newResult.history[0].alloc.values()].reduce((s,r)=>s+(r.message||0),0),127,'per-character message sum equals profile message value');
 assert(!newResult.history[0].unsupported);
 const known=run(n,fixture.ledger,fixture.series,fixture.baseline,{capRules:{first:{date:d2}}});
 close(known.history[0].message,74,'known cap reconciles');
@@ -20,26 +20,29 @@ close(known.accounts.third.rows.at(-1).message,1,'third counted fully');
 assert.equal(known.accounts.first.cap,d2);
 close(known.accounts.first.capDetail.at,118800,'cutoff');
 const amb=run(n,[period(d0,d2,5)],{a:[point(d0,0),point(d2,1600)],b:[point(d0,0),point(d2,1600)]},[base('a',0),base('b',0)]);
-close(amb.history[0].message,5,'ambiguous cap aggregate');
-close(amb.history[0].sharedMessageCv,3,'shared 3 CV not allocated twice');
-assert.equal(amb.accounts.a.cap,null);assert.equal(amb.accounts.b.cap,null);assert(amb.accounts.a.messageUncertain);
+close(amb.history[0].message,8,'all observed growth remains eligible pending cap evidence');
+close(amb.history[0].sharedMessageCv,0,'no synthetic cap split in the message ledger');
+close(amb.history[0].unassigned,-3,'unresolved cap evidence does not erase the difference');
+assert.equal(amb.accounts.a.cap,null);assert.equal(amb.accounts.b.cap,null);
+close(amb.accounts.a.valueMessageCv,4,'uncapped A lifetime value');
+close(amb.accounts.b.valueMessageCv,4,'uncapped B lifetime value');
 const r=run(n,[period(d0,d1,0),period(d1,d2,0),period(d2,d3,1)],{a:[point(d0,1000,1099),point(d1,1000,1099),point(d2,1000,1099),point(d3,1400,1499)]},[base('a',1000,1099,1020)]);
 close(r.history[0].rawCv,0,'carry baseline 1');close(r.history[1].rawCv,0,'carry baseline 2');
 assert.equal(r.history[0].message,0); assert.equal(r.history[1].message,0);
-close(r.history[2].rawCv,429.5/400,'consistent opening point');
+close(r.history[2].rawCv,430/400,'rounded integer message counter and consistent opening point');
 const newBot=run(n,[period(d0,d2,5,30)],{a:[point(d0,100),point(d2,1700)],b:[point(d2,400)]},[base('a',100)],{creationEvents:{b:{date:d1,value:30}}});
 close(newBot.accounts.b.message,1,'new starts at zero');close(newBot.accounts.b.creation,30,'creation once');close(newBot.history[0].message,5,'full interval including new bot');
 const prevCap=run(n,[period(d0,d2,2)],{a:[point(d0,100),point(d2,5000)],b:[point(d0,20),point(d2,420)]},[base('a',100),base('b',20)],{capRules:{a:{date:'2026-03-16'}}});
 close(prevCap.history[0].message,1,'already capped excluded');close(prevCap.history[0].ucu,1,'remaining UCU');
 assert.equal(prevCap.accounts.a.cap,'2026-03-16');
 
-// A wide interval with several possible caps must conserve the measured
-// profile CV without arbitrarily withholding the entire update.
+// A wide interval with several possible caps must keep observed messages
+// and the measured profile CV separate, without inventing a cap or a split.
 const from='2026-06-22',to='2026-06-24';
 const two=run(n,[period(from,to,74)],{a:[point(from,30000),point(to,50000)],b:[point(from,40000),point(to,60000)]},[base('a',30000),base('b',40000)]);
-close(two.history[0].message,74,'entire two-day payout');
-close(two.history[0].unassigned,0,'no missing paid CV');
-assert(two.history[0].sharedMessageCv>0);
+close(two.history[0].message,100,'entire two-day message growth');
+close(two.history[0].unassigned,-26,'measured CV deficit retained');
+close(two.history[0].sharedMessageCv,0,'no unassigned synthetic messages');
 assert(!two.history[0].unsupported);
 assert.equal(two.accounts.a.cap,null);assert.equal(two.accounts.b.cap,null);
 // An unidentifiable allocation is not a recorded missing snapshot.
@@ -68,11 +71,12 @@ console.log('Anonymous removed adjustments and compliant unban passed.');
 // silently turn one growing character into a permanently capped character.
 const earlySignal=run(n,[period(d0,d2,5),period(d2,d3,40)],
  {a:[point(d0,1000),point(d2,5000),point(d3,12000)]},[base('a',1000)]);
-close(earlySignal.history[0].message,5,'two-day early signal counted');
+close(earlySignal.history[0].message,10,'two-day early signal uses the full message growth');
+close(earlySignal.history[0].unassigned,-5,'two-day deficit stays visible');
 assert.equal(earlySignal.accounts.a.cap,null,'no cap solely from a multi-day deficit');
 close(earlySignal.accounts.a.valueMessageCv,30,'uncapped CV uses full observed stand');
 // Prior shortfalls cannot change the units in a later cap. The profile's
-// book remains the measured sum; the clean cap follows the actual cutoff.
+// measured CV is reconciled separately; the clean cap follows its cutoff.
 const clean=run(n,[period(d0,d1,2),period(d1,d2,5),period(d2,d3,4)],
  {a:[point(d0,1000),point(d1,3000),point(d2,7000),point(d3,10000)]},[base('a',1000)],{capRules:{a:{date:d2}}});
 assert.equal(clean.accounts.a.cap,d2);
@@ -80,7 +84,8 @@ assert.equal(clean.accounts.a.capMessages,5000);
 close(clean.accounts.a.valueMessageCv,12.5,'messages at cap / 400');
 close(clean.accounts.a.valueTotal,42.5,'clean cap includes creation');
 close(clean.accounts.a.rows.at(-1).valueTotal,42.5,'cap frozen through later growth');
-close(clean.history[0].message,2,'actual older profile allocation unchanged');
+close(clean.history[0].message,5,'older growth is not clipped without cap evidence');
+close(clean.history[0].unassigned,-3,'older CV shortage is not silently discarded');
 close(clean.history[2].message,0,'post cap excluded from actual profile');
 // No calculated cap can ever exceed 500 CV, even if a late measured
 // snapshot is much larger than the maximum number of eligible messages.
@@ -162,3 +167,14 @@ console.log('Manual cap protection passed.');
  assert.equal(reserve.profileUcu,125);
  assert.equal(JSON.stringify(reserveModel),reserveBefore,'presentation never changes the financial model');
  console.log('Chronological UCU cap coverage passed.');
+
+// All-time account CV is exactly the opening counter plus each interval's
+// signed message contribution. No message disappears merely because CV is zero.
+const zero=run(n,[period(d0,d1,0),period(d1,d2,4)],{a:[point(d0,1000),point(d1,1400),point(d2,1800)],b:[point(d0,0),point(d1,800),point(d2,1600)]},[base('a',1000),base('b',0)],{capRules:{a:{source:'manual'},b:{source:'manual'}}});
+close(zero.history[0].message,3,'zero CV with registered message growth');
+close(zero.history[0].unassigned,-3,'zero CV does not delete message value');
+close(zero.history[0].ucu,0,'no negative UCU');
+close(zero.history[1].ucu,1,'profile-wide positive residual');
+close(1000/400+zero.history.reduce((sum,p)=>sum+p.message,0),Object.values(zero.accounts).reduce((sum,a)=>sum+a.valueMessageCv,0),'lifetime and interval CV agree');
+for(const p of zero.history)close(p.message+p.ucu+p.unassigned,p.organic,'measured profile CV reconciles');
+console.log('Single-source message totals and visible CV shortfalls passed.');
