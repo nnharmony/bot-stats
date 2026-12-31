@@ -178,3 +178,26 @@ close(zero.history[1].ucu,1,'profile-wide positive residual');
 close(1000/400+zero.history.reduce((sum,p)=>sum+p.message,0),Object.values(zero.accounts).reduce((sum,a)=>sum+a.valueMessageCv,0),'lifetime and interval CV agree');
 for(const p of zero.history)close(p.message+p.ucu+p.unassigned,p.organic,'measured profile CV reconciles');
 console.log('Single-source message totals and visible CV shortfalls passed.');
+
+// The character audit must use the existing replay, not change saved caps or
+// silently select a bot if the same CV deficit can be explained by several.
+const auditSource=now.slice(now.indexOf('function cvAuditInterval('),now.indexOf('function cvAuditFormat('));
+const audit=vm.runInNewContext(auditSource+';({interval:cvAuditInterval,scan:cvAuditScan})');
+const auditModel=run(n,[period(d0,d1,5),period(d1,d2,2),period(d2,d3,13)],{
+  a:[point(d0,100000),point(d1,104000),point(d2,106000),point(d3,110000)],
+  b:[point(d0,4000),point(d1,4400),point(d2,4800),point(d3,8800)]
+},[base('a',100000),base('b',4000)],{capRules:{a:{source:'manual'},b:{source:'manual'}}});
+const auditBefore=JSON.stringify(auditModel.accounts);
+const firstAudit=audit.interval(auditModel,auditModel.history[0],'a');
+close(firstAudit.own,10,'own expected CV');close(firstAudit.other,1,'other character CV');
+close(firstAudit.remaining,4,'remaining organic CV after others');
+assert.equal(firstAudit.exceeds,2400);assert.equal(firstAudit.boundary,101600);
+assert.equal(firstAudit.rawGrowth,4000);close(firstAudit.share,1000/11,'share of expected message CV');
+const scan=audit.scan(auditModel);
+assert.equal(scan.length,3);assert.equal(scan[0].candidates.length,1);
+assert.equal(scan[0].candidates[0].cid,'a');assert(scan[0].candidates[0].repeated);
+assert.equal(scan[2].candidates.length,2,'ambiguous cap is not chosen automatically');
+assert.equal(JSON.stringify(auditModel.accounts),auditBefore,'detection is read-only');
+auditModel.history[0].unsupported=true;
+assert.equal(audit.scan(auditModel)[0].candidates.length,0,'incomplete financial interval is not a cap');
+console.log('Character CV audit and automatic cap evidence scan passed.');
