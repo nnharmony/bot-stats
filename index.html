@@ -8799,10 +8799,6 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
       <button type="button" id="cvCharacterUncapped" role="tab" data-character-cv="uncapped" aria-controls="cvCharacterListPanel" aria-selected="true">uncapped</button>
       <button type="button" id="cvCharacterCapped" role="tab" data-character-cv="capped" aria-controls="cvCharacterListPanel" aria-selected="false" tabindex="-1">capped</button>
     </div>
-    <details class="cv-audit-scan" id="cvAuditScan">
-      <summary>cap detection <span id="cvAuditScanCount"></span></summary>
-      <div id="cvAuditScanBody"></div>
-    </details>
     <div id="cvCharacterListPanel" role="tabpanel" aria-labelledby="cvCharacterUncapped">
       <div class="cv-bot-estimator"><div id="cvBotEstimatorRows" class="cv-bot-estimator-rows"></div></div>
       <p class="cv-caps-explainer" id="cvCharacterEmpty" hidden></p>
@@ -13876,7 +13872,6 @@ function renderCvEstimator(){
       </div>`;
   }).join('');
   cvApplyCharacterValueTab();
-  cvRenderCapAuditScan();
 }
 
 function cvApplyCharacterValueTab(){
@@ -13954,10 +13949,10 @@ function cvAuditMetric(label,value,cls=''){
 function cvAuditCard(r,name){
   const f=cvAuditFormat,d=cvAuditDate,e=cvCapReconEsc,n=v=>f(v,0),cv=v=>f(v,4,true);
   const title=d(r.from)+' → '+d(r.date);
-  const status=r.cap?'cap day':r.postCap?'capped':r.partial?'incomplete comparison':r.exceeds>0?'CV gap':'';
+  const status=r.cap?'cap day':r.postCap?'capped':r.partial?'incomplete comparison':'';
   const excess=r.exceeds!==null&&r.exceeds>0;
   const remaining=r.remaining===null?'—':cv(r.remaining)+' CV';
-  return '<article class="cv-audit-day'+(excess?' has-gap':'')+'" data-cv-audit-day="'+e(r.date)+'">'+
+  return '<article class="cv-audit-day'+''+'" data-cv-audit-day="'+e(r.date)+'">'+
     '<div class="cv-audit-day-head"><strong>'+title+'</strong>'+(status?'<span class="cv-audit-status">'+status+'</span>':'')+'</div>'+
     '<div class="cv-audit-hero">'+cvAuditMetric('Message growth',Number.isFinite(r.rawGrowth)?f(r.rawGrowth,0,true):'—')+
       cvAuditMetric('Calculated message CV',cv(r.own),'own')+'</div>'+
@@ -13969,9 +13964,9 @@ function cvAuditCard(r,name){
     '<div class="cv-audit-section"><div class="cv-audit-line"><span>Other characters · message CV</span><strong>'+cv(r.other)+'</strong></div>'+
       '<div class="cv-audit-line"><span>Remaining for '+e(name)+'</span><strong>'+remaining+'</strong></div>'+
       '<div class="cv-audit-line"><span>'+e(name)+' · calculated message CV</span><strong>'+cv(r.own)+'</strong></div>'+
-      (r.comparable&&excess?'<div class="cv-audit-result"><span>Above remaining CV budget</span><strong>'+n(r.exceeds)+' messages · '+f(r.exceeds/400)+' CV</strong></div>':'')+
-      (r.comparable&&r.boundary!==null?'<div class="cv-audit-line"><span>Possible messages at cap</span><strong>'+n(r.boundary)+'</strong></div>':'')+
-      (r.candidate&&!r.cap?'<button type="button" class="cv-audit-use" data-audit-use-date="'+e(r.date)+'">Use this cap date</button>':'')+
+      (r.comparable&&excess?'<div class="cv-audit-line"><span>Difference above remaining CV</span><strong>'+n(r.exceeds)+' messages · '+f(r.exceeds/400)+' CV</strong></div>':'')+
+
+
       (r.comparable&&r.remaining<0?'<small>Other characters alone exceed the measured CV. This character cannot explain the entire gap.</small>':'')+
       (r.partial?'<small>Incomplete or non-matching message interval; no cap boundary inferred.</small>':'')+'</div>'+
     '<div class="cv-audit-section"><div class="cv-audit-line"><span>Share of all eligible message CV</span><strong>'+(r.share===null?'—':f(r.share,1)+'%')+'</strong></div>'+
@@ -13991,12 +13986,9 @@ function cvRenderCharacterAudit(el,focusDate=''){
   const months=[...new Set(rows.map(r=>r.date.slice(0,7)))].reverse();
   const first=gaps[0];
   const opening=account.rows.find(r=>r.baseline);
-  const defaultFilter=focusDate?'all':gaps.length?'gaps':'growth';
-  root.innerHTML='<div class="cv-audit-summary">'+
-    cvAuditMetric('Growing intervals with a CV gap',f(gaps.length,0))+
-    cvAuditMetric('First gap',first?d(first.date):'—')+'</div>'+
-    '<p class="cv-audit-hint">Remaining CV assumes all other eligible character messages are covered first. This is a cap check, not an allocation of actual UCU or CV.</p>'+
-    '<div class="cv-audit-controls"><label>Show<select data-audit-filter><option value="gaps">CV gaps ('+gaps.length+')</option><option value="growth">Growth ('+growth.length+')</option><option value="all">All intervals ('+rows.length+')</option></select></label>'+
+  const defaultFilter=focusDate?'all':'growth';
+  root.innerHTML='<p class="cv-audit-hint">Calculated message CV and profile CV are shown for comparison; remaining CV is not measured character CV.</p>'+
+    '<div class="cv-audit-controls"><label>Show<select data-audit-filter><option value="growth">Growth ('+growth.length+')</option><option value="all">All intervals ('+rows.length+')</option></select></label>'+
     '<label>Month<select data-audit-month><option value="">All months</option>'+months.map(m=>'<option value="'+m+'">'+new Intl.DateTimeFormat('en',{month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-01T00:00:00Z'))+'</option>').join('')+'</select></label>'+
     '<label>Order<select data-audit-sort><option value="oldest">Oldest first</option><option value="latest">Latest first</option></select></label></div>'+
     (opening?'<div class="cv-audit-opening"><span>Opening '+d(opening.date)+'</span><strong>'+f(opening.observed,0)+' messages · '+f(opening.valueTotal)+' CV</strong></div>':'')+
@@ -14004,7 +13996,7 @@ function cvRenderCharacterAudit(el,focusDate=''){
   const filter=root.querySelector('[data-audit-filter]'),month=root.querySelector('[data-audit-month]'),sort=root.querySelector('[data-audit-sort]'),list=root.querySelector('[data-audit-list]'),more=root.querySelector('[data-audit-more]');
   filter.value=defaultFilter;month.value=focusDate?focusDate.slice(0,7):'';let count=6,focus=focusDate;
   function show(){
-    let result=(filter.value==='gaps'?gaps:filter.value==='growth'?growth:rows).filter(r=>!month.value||r.date.startsWith(month.value));
+    let result=(filter.value==='growth'?growth:rows).filter(r=>!month.value||r.date.startsWith(month.value));
     if(sort.value==='latest')result=result.slice().reverse();
     if(focus){const selected=result.find(r=>r.date===focus);if(selected)result=[selected,...result.filter(r=>r!==selected)];}
     list.innerHTML=result.slice(0,count).map(r=>cvAuditCard(r,name)).join('')||'<p class="cv-audit-hint">No matching intervals.</p>';
