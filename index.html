@@ -13342,13 +13342,21 @@ function cvReadCapEvents(){
 function cvManualCapOverride(cid){cvReadCapEvents();return cvOverrideByCid.get(String(cid))||null;}
 function cvReplayCapRules(adminRules={}){
   const rules=Object.create(null);
+  cvReadCapEvents();
+  const manualMode=cvOverrideByCid.size>0;
   for(const [cid] of state.meta){
     if(!cvEligibleCharacter(cid))continue;
     const manual=cvManualCapOverride(cid);
     const ledger=adminRules[cid];
     if(ledger&&!manual){rules[cid]=ledger;continue;}
-    if(!manual)continue;
-    rules[cid]=/^CV cap override v2: uncapped[ \t]*$/m.test(manual.note)?{source:'manual'}:{date:manual.date,source:'manual'};
+    if(manual){
+      rules[cid]=/^CV cap override v2: uncapped[ \t]*$/m.test(manual.note)?{source:'manual'}:{date:manual.date,source:'manual'};
+      continue;
+    }
+    // Once caps are edited manually, the replay must not infer extra caps
+    // from account-wide CV gaps. Unselected characters stay uncapped.
+    // Retain the original verified Ren checkpoint unless explicitly changed.
+    if(manualMode)rules[cid]=cid==='YVLJv'?{date:'2026-03-30',source:'checkpoint'}:{source:'manual'};
   }
   return rules;
 }
@@ -13358,6 +13366,8 @@ function cvCapResolution(cid){
   if(ledger&&!manual)return {date:ledger.date,source:'manual',detail:cvNativeCapRows.get(String(cid))?.capDetail};
   if(manual)return /^CV cap override v2: uncapped[ \t]*$/m.test(manual.note)?{date:'',source:'manual'}:{date:manual.date,source:'manual',detail:cvNativeCapRows.get(String(cid))?.capDetail};
   const automatic=cvNativeCapRows.get(String(cid));
+  // Do not display a stale or automatically inferred cap after a manual edit.
+  if(cvOverrideByCid.size>0 && String(cid)!=='YVLJv')return {date:'',source:'manual'};
   if(automatic?.cap)return {date:automatic.cap,source:automatic.source||'automatic',detail:automatic.capDetail};
   return {date:'',source:''};
 }

@@ -93,3 +93,35 @@ close(ceiling.history[0].message,470,'clip only eligible messages');
 close(ceiling.history[1].message,0,'all post cap messages excluded');
 assert.equal(ceiling.accounts.a.rows.at(-1).observed,300000,'raw growth preserved');
 console.log('Cap date corroboration and clean-cap unit calculations passed.');
+
+// A manual cap session must never turn unrelated characters into caps.
+// Exercise the exact UI rule resolver and the chronological replay together.
+const start=now.indexOf('let cvCapEventList=null');
+const end=now.indexOf('// Run the existing daily reconstruction',start);
+const manualEvents=[
+ {cid:'manual',date:d2,note:'CV cap override v2: manual',updatedAt:'2026-12-31T03:12:34Z'},
+ {cid:'off',date:'2026-12-30',note:'CV cap override v2: uncapped',updatedAt:'2026-12-31T03:12:20Z'},
+ {cid:'manual',date:'2026-12-30',note:'CV cap override v2: uncapped',updatedAt:'2026-12-31T03:12:00Z'}
+];
+const result=vm.runInNewContext(now.slice(start,end)+';({rules:cvReplayCapRules(cvEffectiveReplay.capRules),states:Object.fromEntries([...state.meta.keys()].map(cid=>[cid,cvCapResolution(cid).date]))})',{
+ state:{meta:new Map(['manual','off','other','ledger','YVLJv'].map(cid=>[cid,{}]))},
+ eventsState:{events:manualEvents},cvEligibleCharacter:()=>true,
+ cvEffectiveReplay:{capRules:{ledger:{date:d3,source:'manual'},off:{date:d3,source:'manual'}}},
+ cvNativeCapRows:new Map([['other',{cap:d1}],['off',{cap:d1}]])
+});
+assert.equal(result.rules.manual.date,d2,'newer manual date beats older uncapped record');
+assert.equal(result.rules.off.date,undefined,'uncapped override beats ledger');
+assert.equal(result.rules.other.date,undefined,'no automatic cap for untouched bot');
+assert.equal(result.rules.YVLJv.date,'2026-03-30','historical checkpoint retained');
+assert.equal(result.states.other,'','stale automatic cap hidden');
+const chosenOnly=run(n,[period(d0,d1,600),period(d1,d2,1),period(d2,d3,1)],{
+ manual:[point(d0,100),point(d1,2000),point(d2,2400),point(d3,10000)],
+ off:[point(d0,1),point(d1,1),point(d2,600),point(d3,250000)],
+ other:[point(d0,1),point(d1,1),point(d2,401),point(d3,1000)],
+ ledger:[point(d0,100),point(d1,101),point(d2,101),point(d3,101)]
+},[base('manual',100),base('off',1),base('other',1),base('ledger',100)],{capRules:result.rules});
+assert.equal(chosenOnly.accounts.manual.cap,d2);
+assert.equal(chosenOnly.accounts.off.cap,null);
+assert.equal(chosenOnly.accounts.other.cap,null);
+assert.equal(chosenOnly.accounts.ledger.cap,d3);
+console.log('Manual cap protection passed.');
