@@ -18992,11 +18992,19 @@ function pbStepCvMonth(step){
 function pbUpdateReturnButton(){
   const button=document.getElementById('pbViewBack');
   if(button){button.hidden=false;button.disabled=pbDashboardHistory.length===0;}
+  window.pbTaskbarSyncHistory?.();
 }
 function pbDashboardGoBack(){
   const previous=pbDashboardHistory.pop();if(!previous)return;
+  pbDashboardForwardHistory.push({view:dashboardCurrentView,scrollY:window.scrollY});
   dashboardShowView(previous.view,{scroll:false,remember:false});
   requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo({top:previous.scrollY,behavior:'instant'})));
+}
+function pbDashboardGoForward(){
+  const next=pbDashboardForwardHistory.pop();if(!next)return;
+  pbDashboardHistory.push({view:dashboardCurrentView,scrollY:window.scrollY});
+  dashboardShowView(next.view,{scroll:false,remember:false});
+  requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo({top:next.scrollY,behavior:'instant'})));
 }
 function pbRenderAnalyticsCvSummary(){
   const target=document.getElementById('pbAnalyticsCvSummary');
@@ -19082,7 +19090,7 @@ function pbInitAnalyticsNavigation(){
 
 /* ===== dashboard shell controller ===== */
 let dashboardCurrentView='home';
-const pbDashboardHistory=[];
+const pbDashboardHistory=[],pbDashboardForwardHistory=[];
 
 function dashboardTargets(){
   return {
@@ -19114,6 +19122,7 @@ function dashboardShowView(view,{scroll=true,remember=true}={}){
   const targets=dashboardTargets();
   if(!targets[view]) view='home';
   if(remember && view!==dashboardCurrentView){
+    pbDashboardForwardHistory.length=0;
     pbDashboardHistory.push({view:dashboardCurrentView,scrollY:window.scrollY});
     if(pbDashboardHistory.length>50)pbDashboardHistory.shift();
   }
@@ -26484,7 +26493,7 @@ function rankingRows(){
 function render(){
  renderQueued=false;
  const current=cvCurrentEntry(),value=current&&Number.isFinite(Number(current.total))?Number(current.total):NaN;
- links();syncSideTaskButtons();profile(value);creator(value);news();rankingRows();syncSharedDateInputs();
+ links();syncSideTaskButtons();profile(value);creator(value);news();rankingRows();syncSharedDateInputs();window.pbChartBotToolbarSync?.();
  document.body.classList.toggle('buzzing-home-active',dashboardCurrentView==='home');
  selectPage(activePage);host.dataset.ready='true';
 }
@@ -26635,9 +26644,8 @@ dateButton.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 3v
 const bottomLinks=new Map([...sharedBottom.querySelectorAll('a[data-action]')].map(a=>[a.dataset.action,a]));
 sharedBottom.replaceChildren(bottomLinks.get('bots'),bottomLinks.get('chart'),bottomLinks.get('events'),dateButton,bottomLinks.get('home'),sharedDateRow);
 function setSharedDateOpen(open,{restore=false}={}){
- if(open&&!isSideOpen())setSideOpen(true);
  sharedDateRow.hidden=!open;dateButton.setAttribute('aria-expanded',String(open));
- if(open){setChartBotsOpen(false);sidePanel.hidden=true;syncSharedDateInputs();}else if(sharedDateRow.querySelector('.side-wheel'))closeSideWheel();
+ if(open){setChartBotsOpen(false);hideTaskbarSelection();hideSideMenu();syncSharedDateInputs();}else if(sharedDateRow.querySelector('.side-wheel'))closeSideWheel();
  if(restore)dateButton.focus({preventScroll:true});
 }
 dateButton.addEventListener('click',()=>setSharedDateOpen(sharedDateRow.hidden));
@@ -26646,7 +26654,7 @@ sharedBottom.addEventListener('keydown',event=>{
  if(event.key==='Escape'&&!sharedDateRow.hidden){event.preventDefault();setSharedDateOpen(false,{restore:true})}
 });
 document.addEventListener('pointerdown',event=>{
- if(isSideOpen()&&!event.composedPath().includes(sharedBottom)&&!event.composedPath().includes(navRoot)&&!event.composedPath().includes(document.getElementById('pbGraphControlPanel')))collapseSideRows();
+ if((isSideOpen()||!sharedDateRow.hidden||chartBotButton.getAttribute('aria-expanded')==='true')&&!event.composedPath().includes(sharedBottom)&&!event.composedPath().includes(navRoot)&&!event.composedPath().includes(document.getElementById('pbGraphControlPanel'))&&!event.composedPath().includes(document.getElementById('pbDeskFilters'))&&!event.composedPath().includes(document.getElementById('pbBotSelectionPicker')))collapseSideRows();
 });
 const rangePicker=sharedDateRow.querySelector('select');
 const [rangeFrom,rangeTo]=sharedDateRow.querySelectorAll('input');
@@ -26782,10 +26790,11 @@ navStyle.textContent+=`
  .side-panel .home-more-links a{min-height:34px;border-radius:12px;border:1px solid #332061;background:#110923;color:#b4a1db;font-size:12px;font-family:"avenir medium local","preview open sans",Arial,sans-serif}
  .side-utilities{display:grid;gap:6px;margin-top:8px}
  .side-panel .side-utility{--side-fill:#0d0b11;--side-edge:#44384b;--side-ink:#b8a7be}
- .side-taskbar{position:fixed;right:calc(max(12px,env(safe-area-inset-right,0px)) + 54px);bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:1200;width:min(294px,calc(100vw - 78px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;gap:6px;background:#000;border-radius:999px}
- .side-task-button{display:grid;place-items:center;justify-self:center;width:min(46px,100%);height:auto;aspect-ratio:1;box-sizing:border-box;min-width:0;padding:0;border:1px solid #44384b;border-radius:50%;background:#0d0b11;color:#b8a7be;cursor:pointer;-webkit-tap-highlight-color:transparent}
- .side-task-button svg{width:20px;height:20px;display:block}
- .side-task-button[aria-expanded=true]{border-color:#8c76aa;background:#150a2c}
+ .side-taskbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:1200;width:min(398px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:center;gap:6px;background:#000}
+ .side-taskbar>.side-task-button{position:static;display:grid;place-items:center;justify-self:center;width:min(46px,100%);height:auto;aspect-ratio:1;box-sizing:border-box;min-width:0;padding:0;border:1px solid #50337a;border-radius:50%;background:#000;color:#b8a7be;cursor:pointer;-webkit-tap-highlight-color:transparent}
+ .side-taskbar>.side-task-button svg{width:20px;height:20px;display:block}
+ .side-taskbar>.side-task-button[aria-expanded=true]{border-color:#8c76aa;background:#150a2c}
+ @media(max-width:350px){.side-taskbar{gap:4px}.side-taskbar>.side-task-button svg{width:18px;height:18px}}
  .side-task-button:disabled{opacity:.42;cursor:default}
  .side-task-button:focus-visible{outline:2px solid #987ab1;outline-offset:1px}
  .side-date-panel{position:fixed;right:max(10px,env(safe-area-inset-right,0px));bottom:calc(68px + env(safe-area-inset-bottom,0px));z-index:1199;width:min(342px,calc(100vw - 24px));max-height:calc(100dvh - 90px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px;color:#b8a7be;background:#000;border:1px solid #44384b;border-radius:16px}
@@ -26807,8 +26816,8 @@ const sideSprite=chromeRoot.querySelector('svg').cloneNode(true);
 const sideGrid=navRoot.querySelector('.hub-grid');
 const sidePanel=document.createElement('div');sidePanel.className='side-panel';sidePanel.id='pbSidePanel';sidePanel.hidden=true;sidePanel.setAttribute('role','navigation');sidePanel.setAttribute('aria-label','Tracker menu');
 const sideShade=document.createElement('div');sideShade.className='side-shade';sideShade.hidden=true;
-const sideToggle=document.createElement('button');sideToggle.className='side-trigger';sideToggle.type='button';sideToggle.setAttribute('aria-label','Menu');sideToggle.setAttribute('aria-expanded','false');sideToggle.setAttribute('aria-controls',sidePanel.id);
-const sideMenuGlyph='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+const sideToggle=document.createElement('button');sideToggle.className='side-trigger side-task-button';sideToggle.type='button';sideToggle.setAttribute('aria-label','Menu');sideToggle.setAttribute('aria-expanded','false');sideToggle.setAttribute('aria-controls',sidePanel.id);
+const sideMenuGlyph='<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="5" cy="12" r="1.65"/><circle cx="12" cy="12" r="1.65"/><circle cx="19" cy="12" r="1.65"/></svg>';
 sideToggle.innerHTML=sideMenuGlyph;
 const sideSvg=id=>'<svg aria-hidden="true" viewBox="0 0 24 24"><use href="#'+id+'"></use></svg>';
 const sideRows=[
@@ -26838,10 +26847,10 @@ const sideHome=bottomLinks.get('home');sideHome.className='hub-button';
 sideDecorate(sideHome,'buzz & more',sideSvg('i-event'),['#150a2c','#11092b','#2e1662','#b29acc']);
 sideHome.setAttribute('aria-label','buzz & more — home');
 sideGrid.replaceChildren(...sideEntries,sideHome);
-const sideTaskbar=document.createElement('nav');sideTaskbar.className='side-taskbar';sideTaskbar.hidden=true;sideTaskbar.setAttribute('aria-label','Tracker taskbar');
+const sideTaskbar=document.createElement('nav');sideTaskbar.className='side-taskbar';sideTaskbar.setAttribute('aria-label','Tracker taskbar');
 const dateGlyph=dateButton.querySelector('svg').outerHTML;dateButton.className='side-task-button';dateButton.innerHTML=dateGlyph;dateButton.setAttribute('aria-label','date');dateButton.title='date';
 sharedDateRow.classList.add('side-date-panel');
-const taskLinkIds=['dashboardShareShortcut','dashboardProfileShortcut','dashboardGithubShortcut','dashboardRefreshButton'];
+const taskLinkIds=['dashboardGithubShortcut','dashboardShareShortcut'];
 const sideTaskButtons=new Map();
 for(const id of taskLinkIds){
  const original=document.getElementById(id);
@@ -26849,44 +26858,61 @@ for(const id of taskLinkIds){
  const button=document.createElement('button');button.type='button';button.className='side-task-button';button.dataset.proxy=id;button.setAttribute('aria-label',original.getAttribute('aria-label')||original.title);button.title=original.title;button.innerHTML=original.innerHTML;button.disabled=original.disabled;
  for(const p of button.querySelectorAll('.icon-stroke')){p.setAttribute('fill','none');p.setAttribute('stroke','currentColor');p.setAttribute('stroke-width','1.7');p.setAttribute('stroke-linecap','round');p.setAttribute('stroke-linejoin','round');}
  for(const p of button.querySelectorAll('.icon-fill'))p.setAttribute('fill','currentColor');
- button.addEventListener('click',()=>collapseSideRows());
+ if(id==='dashboardShareShortcut')button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19v-8a7 7 0 1 1 14 0v8l-3.5-2-3.5 2-3.5-2L5 19Z"/><circle cx="9.5" cy="11" r=".8" fill="currentColor" stroke="none"/><circle cx="14.5" cy="11" r=".8" fill="currentColor" stroke="none"/></svg>';
+  button.addEventListener('click',()=>collapseSideRows());
  sideTaskButtons.set(id,button);
 }
 function syncSideTaskButtons(){for(const [id,button] of sideTaskButtons){const original=document.getElementById(id);if(original)button.disabled=original.disabled;}}
-const chartBotButton=document.createElement('button');chartBotButton.type='button';chartBotButton.className='side-task-button';chartBotButton.hidden=true;
-chartBotButton.title='characters';chartBotButton.setAttribute('aria-label','select characters');chartBotButton.setAttribute('aria-expanded','false');
-chartBotButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 5"/></svg>';
-function setChartBotsOpen(on){
- const open=!!on&&dashboardCurrentView==='chart'&&isSideOpen();
- if(open){sidePanel.hidden=true;setSharedDateOpen(false);}
- chartBotButton.setAttribute('aria-expanded',String(open));
- window.pbGraphResearchBotOpen?.(open);
-}
-window.pbChartBotToolbarSync=()=>{
- const visible=dashboardCurrentView==='chart';
- chartBotButton.hidden=!visible;sideTaskbar.toggleAttribute('data-chart-select',visible);
- if(!visible)setChartBotsOpen(false);
-};
-chartBotButton.onclick=()=>setChartBotsOpen(chartBotButton.getAttribute('aria-expanded')!=='true');
-sideTaskbar.append(dateButton,chartBotButton,...sideTaskButtons.values());sidePanel.append(sideGrid);
-navStyle.textContent+='\n.side-taskbar[data-chart-select]{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;width:min(318px,calc(100vw - 78px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)))}\n.side-taskbar>[hidden]{display:none!important}\n';
-navRoot.append(sideSprite,sideShade,sidePanel,sharedDateRow,sideTaskbar,sideToggle);
-sharedBottom.hidden=true;
+const chartBotButton=document.createElement('button');chartBotButton.type='button';chartBotButton.className='side-task-button';
+ chartBotButton.title='characters';chartBotButton.setAttribute('aria-label','select characters');chartBotButton.setAttribute('aria-expanded','false');
+ chartBotButton.innerHTML=sideSvg('i-heart');
+ const taskSelection=()=>[window.pbDeskToolbarSelection,window.pbHeatToolbarSelection,window.pbPortfolioToolbarSelection].find(api=>api?.available());
+ function hideTaskbarSelection(){for(const api of [window.pbDeskToolbarSelection,window.pbPortfolioToolbarSelection])api?.close();chartBotButton.setAttribute('aria-expanded','false');}
+ function setChartBotsOpen(on){
+  const open=!!on&&dashboardCurrentView==='chart';
+  if(open){hideSideMenu();setSharedDateOpen(false);}
+  chartBotButton.setAttribute('aria-expanded',String(open));
+  window.pbGraphResearchBotOpen?.(open);
+ }
+ window.pbChartBotToolbarSync=()=>{
+  const chart=dashboardCurrentView==='chart';
+  const selection=taskSelection();
+  chartBotButton.disabled=!chart&&!selection;
+  if(!chart){window.pbGraphResearchBotOpen?.(false);chartBotButton.setAttribute('aria-expanded',String(!!selection?.isOpen?.()));}
+ };
+ chartBotButton.onclick=()=>{
+  const chart=dashboardCurrentView==='chart',selection=taskSelection(),open=chart?chartBotButton.getAttribute('aria-expanded')==='true':!!selection?.isOpen?.();
+  hideSideMenu();setSharedDateOpen(false);
+  if(chart)setChartBotsOpen(!open);
+  else if(selection){if(open)selection.close?.();else selection.open(chartBotButton);window.pbChartBotToolbarSync();}
+ };
+ const taskArrow=(label,d,action)=>{
+  const b=document.createElement('button');b.type='button';b.className='side-task-button';b.title=label;b.setAttribute('aria-label',label);
+  b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  b.onclick=()=>{collapseSideRows();action();};return b;
+ };
+ const previousButton=taskArrow('previous screen','m14.5 5.5-6.5 6.5 6.5 6.5',pbDashboardGoBack);
+ const nextButton=taskArrow('next screen','m9.5 5.5 6.5 6.5-6.5 6.5',pbDashboardGoForward);
+ window.pbTaskbarSyncHistory=()=>{previousButton.disabled=pbDashboardHistory.length===0;nextButton.disabled=pbDashboardForwardHistory.length===0;};
+ window.pbTaskbarSyncHistory();
+ sideTaskbar.append(...sideTaskButtons.values(),chartBotButton,dateButton,previousButton,nextButton,sideToggle);sidePanel.append(sideGrid);
+ navRoot.append(sideSprite,sideShade,sidePanel,sharedDateRow,sideTaskbar);
+ sharedBottom.hidden=true;
 chromeStyle.textContent+='\n.bottom-nav[hidden]{display:none!important}\n';
-function isSideOpen(){return navRoot.querySelector('.side-trigger')?.getAttribute('aria-expanded')==='true';}
-function setSideOpen(open,{restore=false}={}){
- sidePanel.hidden=!open;sideTaskbar.hidden=!open;sideShade.hidden=true;sideToggle.setAttribute('aria-expanded',String(open));sideToggle.innerHTML=open?sideSvg('i-close'):sideMenuGlyph;
- if(!open){setChartBotsOpen(false);setHomeMore(false);setSharedDateOpen(false);closeSideWheel();}
- else {setSharedDateOpen(false);syncSharedDateInputs();updateSharedHubHighlight();}
- if(restore)sideToggle.focus({preventScroll:true});
-}
-function collapseSideRows(){
- if(!isSideOpen())return;
- sidePanel.hidden=true;setSharedDateOpen(false);setChartBotsOpen(false);
-}
-sideToggle.addEventListener('click',()=>setSideOpen(!isSideOpen()));
-window.addEventListener('scroll',()=>{if(isSideOpen()&&!sidePanel.hidden)collapseSideRows();},{passive:true});
-let sideSelectedDay='';
+function isSideOpen(){return !sidePanel.hidden;}
+ function hideSideMenu(){sidePanel.hidden=true;sideShade.hidden=true;sideToggle.setAttribute('aria-expanded','false');setHomeMore(false);}
+ function setSideOpen(open,{restore=false}={}){
+  setSharedDateOpen(false);setChartBotsOpen(false);hideTaskbarSelection();closeSideWheel();
+  if(!open){hideSideMenu();}
+  else {sidePanel.hidden=false;sideToggle.setAttribute('aria-expanded','true');syncSharedDateInputs();updateSharedHubHighlight();}
+  if(restore)sideToggle.focus({preventScroll:true});
+ }
+ function collapseSideRows(){
+  hideSideMenu();setSharedDateOpen(false);setChartBotsOpen(false);hideTaskbarSelection();
+ }
+ sideToggle.addEventListener('click',()=>setSideOpen(!isSideOpen()));
+ window.addEventListener('scroll',()=>{if(isSideOpen())hideSideMenu();},{passive:true});
+ let sideSelectedDay='';
 function sideApplySelectedDate(){
  if(!sideSelectedDay)return;
  const desk=window.pbDeskDateSelection?.read();
@@ -26895,7 +26921,7 @@ function sideApplySelectedDate(){
  if(heat&&sideSelectedDay>=heat.earliest&&sideSelectedDay<=heat.latest&&heat.to!==sideSelectedDay){window.pbHeatmapToolbarDates.change('to',sideSelectedDay,heat);syncSharedDateInputs();}
 }
 navRoot.addEventListener('click',event=>{const target=event.target.closest('a[data-action]');if(target){collapseSideRows();requestAnimationFrame(sideApplySelectedDate);}});
-navRoot.addEventListener('keydown',event=>{if(event.key==='Escape'&&isSideOpen()){event.preventDefault();if(!sideWheel.hidden)closeSideWheel();else if(!sharedDateRow.hidden)setSharedDateOpen(false,{restore:true});else if(chartBotButton.getAttribute('aria-expanded')==='true')setChartBotsOpen(false);else setSideOpen(false,{restore:true});}});
+navRoot.addEventListener('keydown',event=>{if(event.key==='Escape'&&(isSideOpen()||!sharedDateRow.hidden||chartBotButton.getAttribute('aria-expanded')==='true')){event.preventDefault();if(!sideWheel.hidden)closeSideWheel();else if(!sharedDateRow.hidden)setSharedDateOpen(false,{restore:true});else if(chartBotButton.getAttribute('aria-expanded')==='true'){setChartBotsOpen(false);hideTaskbarSelection();}else setSideOpen(false,{restore:true});}});
 const sideWheel=document.createElement('div');sideWheel.className='side-wheel';sideWheel.hidden=true;
 sideWheel.innerHTML='<div class="side-wheel-columns"><div class="side-wheel-column" tabindex="0" role="listbox" aria-label="day"></div><div class="side-wheel-column" tabindex="0" role="listbox" aria-label="month"></div><div class="side-wheel-column" tabindex="0" role="listbox" aria-label="year"></div></div><div class="side-wheel-actions"><button type="button" data-wheel-cancel>cancel</button><button type="button" data-wheel-done>done</button></div>';
 sharedDateRow.append(sideWheel);
@@ -29385,7 +29411,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   deskFilter.append(deskBody);
   eventToolbar.after(deskFilter);
   eventToolbar.append(deskSortPicker);
-  let deskSection='tags';
+  let deskSection='tags',deskTaskbarAnchor=null;
   const deskPill=(name,action)=>{
     const b=el('button','pb-desk-pill',name);b.type='button';b.onclick=action;return b;
   };
@@ -29423,20 +29449,21 @@ function pbBulkEventDraft(events,cid,date,tag){
   const deskSectionButtons=new Map([['sort',deskSortPicker]]);
   function positionDeskDropdown(){
     if(deskFilter.hidden||!deskActive())return;
-    const trigger=deskSectionButtons.get(deskSection);
+    const trigger=deskTaskbarAnchor||deskSectionButtons.get(deskSection);
     if(!trigger)return;
     const anchor=trigger.getBoundingClientRect(),bounds=eventToolbar.getBoundingClientRect();
     const viewport=window.visualViewport;
-    const top=anchor.bottom+5;
+    const top=deskTaskbarAnchor?Math.max((viewport?.offsetTop||0)+10,anchor.top-365):anchor.bottom+5;
     const width=Math.min(bounds.width,Math.max(anchor.width,deskSection==='characters'||deskSection==='date'?278:deskSection==='tags'?260:233));
     const left=Math.max(bounds.left,Math.min(anchor.left,bounds.right-width));
     const bottom=(viewport?.offsetTop||0)+(viewport?.height||window.innerHeight);
     deskFilter.style.setProperty('--desk-pop-top',top+'px');
     deskFilter.style.setProperty('--desk-pop-left',left+'px');
     deskFilter.style.setProperty('--desk-pop-width',width+'px');
-    deskFilter.style.setProperty('--desk-pop-height',Math.max(76,Math.min(385,bottom-top-58))+'px');
+    deskFilter.style.setProperty('--desk-pop-height',Math.max(76,Math.min(385,deskTaskbarAnchor?anchor.top-top-6:bottom-top-58))+'px');
   }
   function toggleDeskSection(section,keyboard=false){
+    deskTaskbarAnchor=null;
     deskFilter.hidden=!deskFilter.hidden&&deskSection===section;
     deskSection=section;
     if(!deskFilter.hidden){
@@ -29452,7 +29479,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   document.addEventListener('pointerdown',event=>{
     if(deskFilter.hidden||!deskActive())return;
     const path=event.composedPath();
-    if(path.includes(deskFilter)||[...deskSectionButtons.values()].some(button=>path.includes(button)))return;
+    if(path.includes(deskFilter)||path.includes(deskTaskbarAnchor)||path.includes(document.getElementById('pbSharedHubNav'))||[...deskSectionButtons.values()].some(button=>path.includes(button)))return;
     deskFilter.hidden=true;syncDeskSectionButtons();
   },true);
   document.addEventListener('keydown',event=>{
@@ -29480,6 +29507,12 @@ function pbBulkEventDraft(events,cid,date,tag){
     deskSectionButtons.set(section,b);
     if(section==='date')eventToolbar.insertBefore(b,deskSortPicker);else eventToolbar.append(b);
   }
+  window.pbDeskToolbarSelection={
+    available:()=>deskActive()&&eventsState.unlocked,
+    isOpen:()=>!deskFilter.hidden&&deskSection==='characters',
+    open(anchor){deskTaskbarAnchor=anchor;deskSection='characters';deskFilter.hidden=false;renderDeskFilters();syncDeskTools();},
+    close(){if(deskTaskbarAnchor){deskFilter.hidden=true;deskTaskbarAnchor=null;syncDeskSectionButtons();}}
+  };
   syncDeskSectionButtons();
   const deskOptions=el('div','pb-desk-options');
   const deskCharControls=el('div','pb-desk-character-tools');
@@ -30248,6 +30281,11 @@ function pbBulkEventDraft(events,cid,date,tag){
     heatDraft=new Set(heatPicked);heatPickSearch.value='';drawHeatPicks();
     heatPick.showModal();heatPickList.scrollTop=0;
   }
+  window.pbHeatToolbarSelection={
+    available:()=>dashboardCurrentView==='freeze'&&!heatRoot.hidden,
+    isOpen:()=>heatPick.open,open:openHeatPick,close:()=>{if(heatPick.open)heatPick.close();}
+  };
+  heatPick.addEventListener('close',()=>window.pbChartBotToolbarSync?.());
   let heatView=null,heatWindow=-1,heatFrame=0,heatFocus=null,heatLastRefs=null;
   const heatDateFormat=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
   const heatDate=day=>heatDateFormat.format(day*PB_HEAT_DAY);
@@ -30506,7 +30544,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   window.pbRefreshGrowthHeatmap=heatRefresh;
   freezeRoot.append(freezeCard,researchPanel,heatRoot);
   const freezeTabs=addTabs(freezeRoot,freezeCard,[['monitoring','monitoring'],['research','research'],['heatmap','heatmap']],key=>{
-    freezeCard.hidden=key!=='monitoring';researchPanel.hidden=key!=='research';heatRoot.hidden=key!=='heatmap';
+    freezeCard.hidden=key!=='monitoring';researchPanel.hidden=key!=='research';heatRoot.hidden=key!=='heatmap';queueMicrotask(()=>window.pbChartBotToolbarSync?.());
     window.pbSyncFreezeFieldLabels();
     if(key==='research')freezeCenterRender();else if(key==='heatmap')heatRender();else pbRefreshSharedFreezes?.();
   },'pb-freeze-primary-tabs');
@@ -31212,10 +31250,16 @@ function pbBulkEventDraft(events,cid,date,tag){
     ).join('')||'<span class="pb-bot-picker-empty">no matching characters</span>';
   }
   function showPicker(open,focus=false){
-    picker.hidden=!open;chooser.setAttribute('aria-expanded',String(open));
+    picker.hidden=!open;chooser.setAttribute('aria-expanded',String(open));if(!open)delete picker.dataset.taskbar;
     if(open){search.value='';repaintChoices();}
     if(focus)(open?search:chooser).focus({preventScroll:true});
   }
+  window.pbPortfolioToolbarSelection={
+    available:()=>all.getBoundingClientRect().width>0&&all.getBoundingClientRect().height>0&&(dashboardCurrentView==='bots'||dashboardCurrentView==='home'),
+    isOpen:()=>!picker.hidden,
+    open(){picker.dataset.taskbar='true';showPicker(true);},
+    close(){if(picker.dataset.taskbar){showPicker(false);delete picker.dataset.taskbar;}}
+  };
   pbSyncCompactBotToolbar=(allRows,filtered)=>{
     const order=x=>Number.isFinite(Number(x))&&Number(x)<9999?Number(x):0;
     choices=[...allRows].sort((a,b)=>order(b.order)-order(a.order)||a.name.localeCompare(b.name));
@@ -31242,7 +31286,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   clear.addEventListener('click',()=>{pbSelectedBots.clear();pbPortfolioUi.filter='select';pbRenderBots();repaintChoices();search.focus();});
   done.addEventListener('click',()=>{if(pbSelectedBots.size){pbPortfolioUi.filter='select';pbRenderBots();}showPicker(false,true);});
   for(const filter of [active,inactive])filter.addEventListener('click',()=>showPicker(false));
-  document.addEventListener('click',e=>{if(!picker.hidden&&!e.composedPath().includes(toolbar))showPicker(false);});
+  document.addEventListener('click',e=>{if(!picker.hidden&&!e.composedPath().includes(toolbar)&&!e.composedPath().includes(document.getElementById('pbSharedHubNav')))showPicker(false);});
   toolbar.addEventListener('keydown',e=>{if(e.key==='Escape'&&!picker.hidden){e.stopPropagation();showPicker(false,true);}});
   compare.addEventListener('click',()=>{
     if(!graphIds.size)return;
@@ -31307,6 +31351,7 @@ body.dashboard-shell #pbBotsView:not([data-buzzing-list]) > #pbAllBots:not(.pb-b
 body.dashboard-shell #pbAllBots .table-controls-row[hidden],
 body.dashboard-shell #pbAllBots .pb-bots-filters[hidden],
 body.dashboard-shell #pbAllBots .pb-bot-picker[hidden]{display:none!important}
+body.dashboard-shell #pbAllBots .pb-bot-picker[data-taskbar]:not([hidden]){position:fixed!important;z-index:1199!important;right:max(10px,env(safe-area-inset-right,0px))!important;left:auto!important;bottom:calc(68px + env(safe-area-inset-bottom,0px))!important;top:auto!important;width:min(342px,calc(100vw - 24px))!important;max-height:calc(100dvh - 100px - env(safe-area-inset-bottom,0px))!important;overflow:auto!important;box-sizing:border-box;background:#000!important;border:1px solid #44384b!important;border-radius:16px!important}
 body.dashboard-shell #pbBotsView #pbAllBots .pb-bot-toolbar-v2{display:grid;gap:6px;margin:0 0 9px;padding-block-start:8px;width:100%;min-width:0}
 body.dashboard-shell #pbAllBots .pb-bot-toolbar-top,body.dashboard-shell #pbAllBots .pb-bot-toolbar-actions{display:grid;gap:5px;min-width:0;align-items:stretch}
 body.dashboard-shell #pbAllBots :is(.pb-bot-toolbar-top,.pb-bot-toolbar-actions){grid-template-columns:repeat(5,minmax(0,1fr))}
