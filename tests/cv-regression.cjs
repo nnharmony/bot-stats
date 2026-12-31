@@ -63,3 +63,33 @@ assert.deepEqual(Array.from(repaired.periods,p=>p.organic),[0,0,0]);
 assert.equal(repaired.periods[0].events[0].cid,'');assert.equal(repaired.periods[1].events[0].cid,'');
 assert.equal(repaired.periods[2].events[0].cid,'active');
 console.log('Anonymous removed adjustments and compliant unban passed.');
+
+// A two-day CV shortfall can be fully represented financially, but cannot
+// silently turn one growing character into a permanently capped character.
+const earlySignal=run(n,[period(d0,d2,5),period(d2,d3,40)],
+ {a:[point(d0,1000),point(d2,5000),point(d3,12000)]},[base('a',1000)]);
+close(earlySignal.history[0].message,5,'two-day early signal counted');
+assert.equal(earlySignal.accounts.a.cap,null,'no cap solely from a multi-day deficit');
+close(earlySignal.accounts.a.valueMessageCv,30,'uncapped CV uses full observed stand');
+// Prior shortfalls cannot change the units in a later cap. The profile's
+// book remains the measured sum; the clean cap follows the actual cutoff.
+const clean=run(n,[period(d0,d1,2),period(d1,d2,5),period(d2,d3,4)],
+ {a:[point(d0,1000),point(d1,3000),point(d2,7000),point(d3,10000)]},[base('a',1000)],{capRules:{a:{date:d2}}});
+assert.equal(clean.accounts.a.cap,d2);
+assert.equal(clean.accounts.a.capMessages,5000);
+close(clean.accounts.a.valueMessageCv,12.5,'messages at cap / 400');
+close(clean.accounts.a.valueTotal,42.5,'clean cap includes creation');
+close(clean.accounts.a.rows.at(-1).valueTotal,42.5,'cap frozen through later growth');
+close(clean.history[0].message,2,'actual older profile allocation unchanged');
+close(clean.history[2].message,0,'post cap excluded from actual profile');
+// No calculated cap can ever exceed 500 CV, even if a late measured
+// snapshot is much larger than the maximum number of eligible messages.
+const ceiling=run(n,[period(d0,d1,500),period(d1,d2,25)],
+ {a:[point(d0,0),point(d1,251750),point(d2,300000)]},[base('a',0)]);
+assert.equal(ceiling.accounts.a.cap,d1);
+assert.equal(ceiling.accounts.a.capMessages,188000);
+close(ceiling.accounts.a.valueTotal,500,'physical maximum');
+close(ceiling.history[0].message,470,'clip only eligible messages');
+close(ceiling.history[1].message,0,'all post cap messages excluded');
+assert.equal(ceiling.accounts.a.rows.at(-1).observed,300000,'raw growth preserved');
+console.log('Cap date corroboration and clean-cap unit calculations passed.');
