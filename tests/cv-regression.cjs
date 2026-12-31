@@ -125,3 +125,40 @@ assert.equal(chosenOnly.accounts.off.cap,null);
 assert.equal(chosenOnly.accounts.other.cap,null);
 assert.equal(chosenOnly.accounts.ledger.cap,d3);
 console.log('Manual cap protection passed.');
+
+ // Cap coverage is display-only, chronological, and bounded by the UCU
+ // present at the relevant update. Historical unfilled CV stays unfilled.
+ const researchFrom=now.indexOf('function cvOpeningUcuValue');
+ const researchTo=now.indexOf('function cvCapResearchCell',researchFrom);
+ const research=vm.runInNewContext(now.slice(researchFrom,researchTo)+';cvCapResearchData',{CV_PER_MESSAGE:1/400});
+ const reserveModel={
+   overviewOpening:{date:'2026-03-17',total:100,characters:90,messages:0},
+   ucuPool:{deposited:115},
+   history:[
+     {to:'2026-03-18',ucuPoolDeposit:20},{to:'2026-03-19',ucuPoolDeposit:10},
+     {to:'2026-03-20',ucuPoolDeposit:25},{to:'2026-03-21',ucuPoolDeposit:60}
+   ],
+   accounts:{
+     first:{cid:'first',cap:'2026-03-18',capMessages:168000,valueTotal:450},
+     second:{cid:'second',cap:'2026-03-19',capMessages:180000,valueTotal:480},
+     sameA:{cid:'sameA',cap:'2026-03-20',capMessages:176000,valueTotal:470},
+     sameB:{cid:'sameB',cap:'2026-03-20',capMessages:184000,valueTotal:490},
+     unknown:{cid:'unknown',cap:'2026-03-20',capMessages:null,valueTotal:null},
+     uncapped:{cid:'uncapped',cap:null,capMessages:null,valueTotal:100}
+   }
+ };
+ const reserveBefore=JSON.stringify(reserveModel), reserve=research(reserveModel);
+ const allocations=Object.fromEntries(reserve.rows.map(r=>[r.cid,r]));
+ assert.equal(allocations.first.covered,30);
+ assert.equal(allocations.first.unfilled,20);
+ assert.equal(allocations.second.covered,10);
+ assert.equal(allocations.second.unfilled,10);
+ close(allocations.sameA.covered,18.75,'proportional same-day coverage A');
+ close(allocations.sameB.covered,6.25,'proportional same-day coverage B');
+ assert.equal(allocations.unknown.covered,null);
+ assert(!allocations.uncapped);
+ close(reserve.latest.allocated,65,'total used reserve');
+ close(reserve.latest.unfilled,45,'later UCU never fills past caps');
+ assert.equal(reserve.profileUcu,125);
+ assert.equal(JSON.stringify(reserveModel),reserveBefore,'presentation never changes the financial model');
+ console.log('Chronological UCU cap coverage passed.');

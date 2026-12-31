@@ -7075,6 +7075,25 @@ body.dashboard-shell #analyticsPanel #pbAnalyticsView0:not([hidden]){display:blo
 #pbAnalyticsAllCard .pb-all-growth #pbAnalyticsView1{min-width:0;width:100%;margin:0!important;border:0!important;background:transparent!important;box-shadow:none!important}
 @media(max-width:350px){#pbAnalyticsAllCard > details > summary{font-size:15px}#pbAnalyticsAllCard .pb-all-metric strong{font-size:17px}#pbAnalyticsAllCard small{font-size:11px}}
 </style>
+<style id="pb-cap-split-overview">
+body.dashboard-shell #cvBotEstimatorRows .cv-bot-estimator-row[data-character-cv-row="capped"]{padding:15px 13px!important}
+body.dashboard-shell #cvBotEstimatorRows [data-character-cv-row="capped"] .cv-bot-estimator-top{gap:12px;align-items:flex-start}
+body.dashboard-shell #cvBotEstimatorRows [data-character-cv-row="capped"] .cv-bot-estimator-name{font-size:16px;line-height:1.35}
+body.dashboard-shell #cvBotEstimatorRows [data-character-cv-row="capped"] .cv-bot-estimator-value{font-size:16px}
+body.dashboard-shell #cvBotEstimatorRows .cv-cap-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0 12px;font-variant-numeric:tabular-nums}
+body.dashboard-shell #cvBotEstimatorRows .cv-cap-split>div{display:grid;gap:4px;min-width:0}
+body.dashboard-shell #cvBotEstimatorRows .cv-cap-split span{font-size:12px;color:var(--pb-soft-text,#cbb8ce);font-weight:500;line-height:1.25}
+body.dashboard-shell #cvBotEstimatorRows .cv-cap-split strong{font-size:21px;color:var(--pb-soft-text,#cbb8ce);font-weight:700;line-height:1.1;overflow-wrap:anywhere}
+body.dashboard-shell #cvBotEstimatorRows .cv-cap-split small{font-size:13px;color:var(--pb-soft-text,#cbb8ce);opacity:.86;line-height:1.35}
+body.dashboard-shell #cvBotEstimatorRows [data-character-cv-row="capped"] .cv-cap-track{display:flex;height:7px;background:rgba(203,184,206,.22);margin:0 0 9px}
+body.dashboard-shell #cvBotEstimatorRows .cv-cap-bar.cv-ucu-attached{border-radius:999px 0 0 999px}
+body.dashboard-shell #cvBotEstimatorRows .cv-cap-ucu-bar{height:100%;border-radius:0 999px 999px 0;background:var(--pb-cap-color-5,#9959ef);opacity:.78;flex-shrink:0}
+body.dashboard-shell #cvBotEstimatorRows [data-character-cv-row="capped"] details>summary{font-size:13px;color:var(--pb-soft-text,#cbb8ce);padding:2px 0}
+body.dashboard-shell #cvBotEstimatorRows .cv-cap-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:12px 0 14px;padding:0;line-height:1.3}
+body.dashboard-shell #cvBotEstimatorRows .cv-cap-details>div{min-width:0}
+body.dashboard-shell #cvBotEstimatorRows .cv-cap-details dt{font-size:12px;color:var(--pb-soft-text,#cbb8ce);opacity:.86}
+body.dashboard-shell #cvBotEstimatorRows .cv-cap-details dd{margin:4px 0 0;font-size:15px;font-weight:600;color:var(--pb-soft-text,#cbb8ce);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+</style>
 </head>
 
 <body>
@@ -13678,6 +13697,7 @@ function renderCvEstimator(){
   if(!box) return;
   const number=v=>new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2}).format(v);
   const eligible=new Map();
+  const capResearch=new Map((cvCapResearchData(cvTimelineModel)?.rows||[]).map(r=>[String(r.cid),r]));
   for(const [cid,meta] of state.meta) if(cvEligibleCharacter(cid)){
     const effective=cvCapResolution(cid);
     eligible.set(String(cid),{name:meta.name||cid,cap:effective.date,capSource:effective.source});
@@ -13704,11 +13724,16 @@ function renderCvEstimator(){
     const capMismatch=Boolean(meta.cap && estimate!==null && estimate>500.005);
     const unresolvedCap=!meta.cap&&estimate!==null&&estimate>500.005;
     const displayEstimate=capMismatch||unresolvedCap||meta.cap&&!exactCap?null:estimate;
-    const value=(displayEstimate===null?'—':number(displayEstimate))+' / 500';
+    const research=capResearch.get(cid);
+    const ucuNeeded=meta.cap&&displayEstimate!==null?Math.max(0,500-displayEstimate):null;
+    const coverage=meta.cap&&research&&research.date===meta.cap&&displayEstimate!==null&&Number.isFinite(research.value)&&Math.abs(research.value-displayEstimate)<.005&&Number.isFinite(research.covered)?Math.min(ucuNeeded,research.covered):null;
+    const shownTotal=displayEstimate===null?null:meta.cap?Math.min(500,displayEstimate+(coverage??0)):displayEstimate;
+    const value=(shownTotal===null?'—':number(shownTotal))+' / 500';
     const width=Math.min(100,Math.max(0,(displayEstimate??0)/5));
+    const ucuWidth=Math.max(0,Math.min(100-width,(coverage??0)/5));
     const colorClass=meta.cap?'cv-critical':estimate>=480?'cv-critical':estimate>=450?'cv-hot':estimate>=400?'cv-near':'';
     const barLabel=meta.cap
-      ? (limitOnly?'Capped; CV split not reconciled':displayEstimate===null?'CV at cap not determined':'Calculated CV at cap: '+value)
+      ? (displayEstimate===null?'CV at cap not determined':'Calculated CV at cap: '+value+(Number.isFinite(coverage)?'; UCU from reserve: '+number(coverage)+' CV':''))
       : 'Character and message CV toward 500 CV';
     const capCvNote=unresolvedCap?' · cap not reconciled':capMismatch?' · CV split exceeds 500':'';
     // The card shows the net ban effect; individual events stay in the ledger.
@@ -13722,18 +13747,31 @@ function renderCvEstimator(){
     const messageLabel=messageCv===null
       ? (meta.cap?'message CV at cap not determined':'message CV not determined')
       : number(messageCv)+(account?.capDetail?' message CV':!account?.first&&previous?' message CV before cap day':meta.cap?' message CV at cap':unresolvedCap?' message CV before cap check':' message CV');
-    const ucuLabel=meta.cap&&displayEstimate!==null
-      ? 'UCU est. '+number(Math.max(0,500-displayEstimate))+' CV':'';
     // Historical rounded stands can produce half-message midpoints. Round for display only.
     const capPoint=beforeCap?.messages;
     const cutoff=Number.isFinite(capPoint)&&capPoint>=0?Math.round(capPoint):null;
     const capAge=meta.cap?cvAgeAtCap(cid,meta.cap):'';
     const intervalCap=account?.capDetail?.intervalCap;
     const capDateLabel=intervalCap?shortGraphDate(account.capDetail.from)+' → '+shortGraphDate(meta.cap):shortGraphDate(meta.cap);
-    const ageLabel=!intervalCap&&capAge?' · '+cvCapReconEsc(capAge):'';
-    const atGlance=!meta.cap?'':Number.isSafeInteger(cutoff)
-      ? '<div class="cv-cap-at-glance"><b>'+fmt.format(cutoff)+'</b> messages at cap <small>· '+cvCapReconEsc(capDateLabel)+ageLabel+'</small></div>'
-      : '<div class="cv-cap-at-glance"><b>—</b> messages at cap <small>· '+cvCapReconEsc(capDateLabel)+ageLabel+'</small></div>';
+    const amount=v=>Number.isFinite(v)?number(v):'—';
+    const cvAmount=v=>Number.isFinite(v)?number(v)+' CV':'—';
+    const msgAmount=v=>Number.isFinite(v)?fmt.format(Math.round(v)):'—';
+    const metric=(label,quantity,cv)=>'<div><span>'+label+'</span><strong>'+quantity+'</strong><small>'+cv+'</small></div>';
+    const atGlance=meta.cap?'<div class="cv-cap-split">'+
+      metric('Messages at cap',msgAmount(cutoff),cvAmount(Number.isFinite(cutoff)?messageCv:null))+
+      metric('UCU at cap (est.)',msgAmount(ucuNeeded===null?null:ucuNeeded/CV_PER_UCU),cvAmount(ucuNeeded))+'</div>':'';
+    const info=(label,v)=>'<div><dt>'+label+'</dt><dd>'+cvCapReconEsc(v)+'</dd></div>';
+    const capRow=account?.rows.find(r=>r.cap);
+    const afterCap=Number.isFinite(cutoff)&&Number.isFinite(capRow?.point??account?.capDetail?.end)?Math.max(0,(capRow?.point??account.capDetail.end)-cutoff):null;
+    const capSummary=meta.cap?'<dl class="cv-cap-details">'+
+      info('Cap date',capDateLabel)+info('Calculated CV',amount(shownTotal))+
+      info('Creation CV',amount(character.creationCv))+info('Message CV',amount(messageCv))+
+      info('UCU from reserve',amount(coverage))+info('Unfilled CV',coverage===null?'—':amount(Math.max(0,ucuNeeded-coverage)))+
+      info('Total messages',msgAmount(latestBot?.messages))+info('Age at cap',capAge||'—')+
+      (nonzeroCorrections.length&&Math.abs(netCorrection)>1e-8?info(correctionLabel,cvCapSigned(netCorrection)):'')+
+      (Number.isFinite(capRow?.valueEligible)?info('Counted on cap day',msgAmount(capRow.valueEligible)):'')+
+      (Number.isFinite(afterCap)?info('After cap that day',msgAmount(afterCap)):'')+
+      '</dl>':'';
     return `
       <div class="cv-bot-estimator-row ${colorClass}" data-character-cv-row="${meta.cap?'capped':'uncapped'}" data-cv-cap-cid="${cvCapReconEsc(cid)}">
         <div class="cv-bot-estimator-top">
@@ -13741,12 +13779,14 @@ function renderCvEstimator(){
           <span class="cv-bot-estimator-value">${value}</span>
         </div>
         ${atGlance}
-        <div class="cv-bot-estimator-detail"><b>${totalLine}</b><br>${number(character.creationCv)} creation CV${corrections} · ${limitOnly&& !account?.first?'CV at cap not reconciled':messageLabel+(ucuLabel?' · <span>'+ucuLabel+'</span>':'')+capCvNote}</div>
+        ${meta.cap?'':`<div class="cv-bot-estimator-detail"><b>${totalLine}</b><br>${number(character.creationCv)} creation CV${corrections} · ${messageLabel+capCvNote}</div>`}
         <div class="cv-cap-track" role="img" aria-label="${barLabel}" title="${barLabel}">
-          <div class="cv-cap-bar" style="width:${width}%;--cv-gradient-size:${width>0?10000/width:100}%"></div>
+          <div class="cv-cap-bar${ucuWidth>0?' cv-ucu-attached':''}" style="width:${width}%;--cv-gradient-size:${width>0?10000/width:100}%"></div>
+          ${ucuWidth>0?`<div class="cv-cap-ucu-bar" style="width:${ucuWidth}%" title="UCU from reserve: ${cvCapReconEsc(cvAmount(coverage))}"></div>`:''}
         </div>
         <details class="cv-bot-estimator-detail" data-cv-timeline="${cvCapReconEsc(cid)}">
           <summary>CV timeline</summary>
+          ${capSummary}
           <div class="cv-char-timeline-scroll"><table>
             <caption class="cv-cap-timeline-caption">
               <div class="cv-manual-cap-controls">
@@ -13805,7 +13845,7 @@ function cvInstallTimelineView(){
     const details=cap&&account.capMessages!==null?'<p class="cv-cap-timeline-note">Cap day: '+number(account.rows.find(r=>r.cap)?.valueEligible)+' messages counted · '+number(Math.max(0,(account.rows.find(r=>r.cap)?.point??cap.end??account.capMessages)-account.capMessages))+' after cap'+
       ' · UCU est. '+number(Math.max(0,500-account.valueTotal))+' CV</p>':'';
     const field=(label,value)=>'<td data-label="'+label+'">'+value+'</td>';
-    el.querySelector('[data-cv-timeline-note]').innerHTML=details;
+    el.querySelector('[data-cv-timeline-note]').innerHTML=el.closest('[data-character-cv-row="capped"]')?'':details;
     root.innerHTML=account.rows.map(r=>'<tr'+(r.cap?' class="is-cap"':'')+'><th scope="row">'+cvCapReconEsc(r.date)+(r.cap?' · cap':r.baseline?' · baseline':r.creation?' · new':'')+'</th>'+
         field('Total messages',number(r.observed))+field('Eligible messages',number(r.valueEligible))+field('Message CV',number(r.valueMessageCv))+
         field('Cap CV',number(r.valueTotal))+field('Profile CV',number(cvTimelineModel?.byDate.get(r.date)?.profileEnd))+
@@ -15033,9 +15073,9 @@ function cvRenderUcuTimeline(){
     cvUcuAmountRow(box,group.label,group.cv);
   if(!buckets.size)cvUpgradeRow(box,'no matching UCU history','—');
 }
-// The cap gap is an estimate of UCU CV needed to reach 500, not an
-// award to that character. Compare cumulative demand with UCU earned before
-// each cap date, without assigning, transferring or deducting any UCU.
+// The cap gap estimates the UCU CV needed to reach 500. Estimate coverage
+// from the available reserve at each cap update for display only. Do not
+// assign, transfer, deduct or change the measured profile's UCU or CV.
 function cvOpeningUcuValue(model){
   const o=model?.overviewOpening;
   return o?Math.max(0,o.total-o.characters-o.messages*CV_PER_MESSAGE):0;
@@ -15045,21 +15085,34 @@ function cvCapResearchData(model){
   const opening=cvOpeningUcuValue(model),openingDate=model.overviewOpening?.date;
   const rows=Object.values(model.accounts).filter(a=>a.cap).map(a=>{
     const v=a.valueTotal;
-    const value=a.capMessages!==null&&Number.isFinite(v)&&v<=500+1e-7?v:null;
-    return {cid:a.cid,date:a.cap,value,needed:value===null?null:Math.max(0,500-value)};
+    const value=Number.isFinite(a.capMessages)&&Number.isFinite(v)&&v>=0&&v<=500+1e-7?v:null;
+    return {cid:a.cid,date:a.cap,value,needed:value===null?null:Math.max(0,500-value),covered:null,unfilled:null};
   }).sort((a,b)=>a.date.localeCompare(b.date)||a.cid.localeCompare(b.cid));
   const history=[];
-  let cumulative=0,known=0,total=0;
+  let cumulative=0,allocated=0,unfilled=0,known=0,total=0;
   for(const date of [...new Set(rows.map(r=>r.date))]){
-    for(const r of rows.filter(r=>r.date===date)){
-      total++;if(r.needed!==null){known++;cumulative+=r.needed;}
+    const group=rows.filter(r=>r.date===date);
+    // Only the opening reserve and measured UCU through this cap update can
+    // cover the estimate. Later deposits can't fill a past cap retroactively.
+    const available=(openingDate&&openingDate<=date?opening:0)+model.history
+      .filter(p=>p.to<=date).reduce((sum,p)=>sum+(p.ucuPoolDeposit||0),0);
+    const demand=group.reduce((sum,r)=>sum+(r.needed??0),0);
+    const budget=Math.min(demand,Math.max(0,available-allocated));
+    // Same-day caps have no observed ordering; share their available coverage
+    // proportionally instead of prioritising a character arbitrarily.
+    for(const r of group){
+      total++;
+      if(r.needed===null)continue;
+      known++;cumulative+=r.needed;
+      r.covered=demand>0?Math.min(r.needed,r.needed*budget/demand):0;
+      r.unfilled=Math.max(0,r.needed-r.covered);
+      unfilled+=r.unfilled;
     }
-    const available=(openingDate&&openingDate<date?opening:0)+model.history
-      .filter(p=>p.to<date).reduce((sum,p)=>sum+(p.ucuPoolDeposit||0),0);
-    history.push({date,needed:cumulative,available,unfilled:Math.max(0,cumulative-available),known,total});
+    allocated+=budget;
+    history.push({date,needed:cumulative,available,allocated,unfilled,known,total});
   }
   return {rows,history,profileUcu:opening+model.ucuPool.deposited,
-    latest:history.at(-1)||{needed:0,available:0,unfilled:0,known:0,total:0}};
+    latest:history.at(-1)||{needed:0,available:0,allocated:0,unfilled:0,known:0,total:0}};
 }
 function cvCapResearchCell(value,lower=false){
   return Number.isFinite(value)?(lower?'≥ ':'')+cvCapNumber(value):'—';
@@ -15081,7 +15134,7 @@ function cvRenderSharedUcu(){
   const card=(label,value)=>'<div><span>'+label+'</span><strong>'+value+'</strong></div>';
   summary.innerHTML='<div class="cv-ucu-cap-summary">'+
     card('ucu estimate',cvCapResearchCell(last.needed,partial))+
-    card('ucu before cap',last.total?cvCapResearchCell(last.available):'—')+
+    card('ucu at cap',last.total?cvCapResearchCell(last.available):'—')+
     card('unfilled CV',cvCapResearchCell(last.unfilled,partial))+'</div>'+
     (partial?'<small class="cv-ucu-coverage">'+last.known+'/'+last.total+' caps</small>':'');
   if(data.rows.length){
@@ -15103,7 +15156,7 @@ function cvRenderReached(){
   node.replaceChildren();
   if(!data?.history.length){cvUpgradeRow(node,'unfilled CV','—');return;}
   const e=cvCapReconEsc,n=cvCapResearchCell;
-  node.innerHTML='<table class="cv-ucu-cap-table cv-ucu-cap-history" aria-label="Cumulative cap shortfall in CV"><thead><tr><th>cap date</th><th>ucu estimate</th><th>ucu before cap</th><th>unfilled CV</th></tr></thead><tbody>'+
+  node.innerHTML='<table class="cv-ucu-cap-table cv-ucu-cap-history" aria-label="Cumulative cap shortfall in CV"><thead><tr><th>cap date</th><th>ucu estimate</th><th>ucu at cap</th><th>unfilled CV</th></tr></thead><tbody>'+
     data.history.slice().reverse().map(r=>'<tr><th scope="row">'+e(shortGraphDate(r.date))+'</th><td>'+n(r.needed,r.known<r.total)+'</td><td>'+n(r.available)+'</td><td>'+n(r.unfilled,r.known<r.total)+'</td></tr>').join('')+'</tbody></table>';
 }
 function cvRenderMonthBreakdown(data){
