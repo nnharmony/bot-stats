@@ -7116,6 +7116,47 @@ body.dashboard-shell #cvBotEstimatorRows .cv-cap-details>div{min-width:0}
 body.dashboard-shell #cvBotEstimatorRows .cv-cap-details dt{font-size:12px;color:var(--pb-soft-text,#cbb8ce);opacity:.86}
 body.dashboard-shell #cvBotEstimatorRows .cv-cap-details dd{margin:4px 0 0;font-size:15px;font-weight:600;color:var(--pb-soft-text,#cbb8ce);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 </style>
+<style id="pb-cv-audit-readable">
+#cvCaps-character .cv-audit-scan{margin:8px 0 16px;padding:12px 0;border:1px solid rgba(198,166,200,.25);border-radius:16px;background:rgba(36,24,44,.3)}
+#cvCaps-character .cv-audit-scan>summary{padding:5px 13px;font-size:16px;font-weight:700;color:var(--pb-soft-text,#cbb8ce)}
+#cvAuditScanCount{float:right;font-size:12px;font-weight:500;line-height:1.6}
+#cvAuditScanBody{padding:12px 12px 0}
+#cvBotEstimatorRows .cv-audit-timeline{font-size:14px;line-height:1.55;color:var(--pb-soft-text,#cbb8ce);overflow:visible}
+#cvBotEstimatorRows .cv-audit-timeline .cv-cap-timeline-caption{display:block;padding:8px 0 14px}
+#cvBotEstimatorRows details[data-cv-timeline]>summary{font-size:15px!important;padding-block:9px;color:var(--pb-soft-text,#cbb8ce)!important}
+.cv-audit-summary,.cv-audit-hero{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:6px 0 10px}
+.cv-audit-metric{padding:10px 11px;background:rgba(167,124,186,.09);border:1px solid rgba(198,166,200,.21);border-radius:11px;min-width:0;display:grid;gap:5px}
+.cv-audit-metric>span{font-size:12px;line-height:1.35;color:var(--pb-soft-text,#cbb8ce)}
+.cv-audit-metric>strong{font-size:19px;line-height:1.3;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:var(--pb-soft-text,#cbb8ce)}
+.cv-audit-metric.own>strong{color:#d9addd}
+.cv-audit-hint,.cv-audit-section>small{font-size:12px;line-height:1.5;color:var(--pb-soft-text,#cbb8ce);margin:7px 0 12px}
+.cv-audit-controls{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 14px}
+.cv-audit-controls>label{display:grid;gap:4px;flex:1 1 98px;min-width:0;font-size:12px;color:var(--pb-soft-text,#cbb8ce)}
+.cv-audit-controls select{width:100%;min-width:0;min-height:40px;padding:8px!important;font-size:13px!important;border-radius:10px!important}
+.cv-audit-day,.cv-audit-scan-day{margin:13px 0;padding:13px 10px;background:rgba(137,101,145,.055);border-top:1px solid rgba(198,166,200,.3);border-bottom:1px solid rgba(198,166,200,.15);border-radius:0;font-size:14px;color:var(--pb-soft-text,#cbb8ce);font-variant-numeric:tabular-nums}
+.cv-audit-day.has-gap,.cv-audit-scan-day{border-top-color:#bd89af}
+.cv-audit-day-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.cv-audit-day-head>strong{font-size:15px;line-height:1.35}
+.cv-audit-status{font-size:12px;color:#e3acd0;line-height:1.4;border-radius:8px;padding:3px 7px;background:rgba(191,101,162,.15)}
+.cv-audit-section{padding:10px 0;border-top:1px solid rgba(198,166,200,.2)}
+.cv-audit-section-title{font-size:14px;font-weight:700;color:var(--pb-soft-text,#cbb8ce);margin-bottom:5px}
+.cv-audit-line{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:5px 0;line-height:1.4;font-size:14px}
+.cv-audit-line>span{min-width:0;overflow-wrap:anywhere}
+.cv-audit-line>strong{flex:0 0 auto;max-width:48%;text-align:right;font-size:15px;white-space:normal;overflow-wrap:anywhere}
+.cv-audit-result{margin:8px 0;padding:10px 11px;background:rgba(191,101,162,.13);border-radius:10px;display:grid;gap:4px}
+.cv-audit-result>span{font-size:12px}.cv-audit-result>strong{font-size:18px;color:#e3acd0}
+.cv-audit-opening{display:flex;flex-wrap:wrap;gap:6px 12px;justify-content:space-between;font-size:12px;padding:8px 0}
+.cv-audit-candidates{display:grid;gap:7px;margin-top:8px}
+.cv-audit-candidates button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:11px!important;border-radius:11px!important;white-space:normal;color:var(--pb-soft-text,#cbb8ce)!important;background:rgba(119,82,133,.18)!important}
+.cv-audit-candidates button>span{min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+.cv-audit-candidates strong{font-size:15px;line-height:1.3}
+.cv-audit-candidates small{font-size:11px;line-height:1.4;font-weight:400}
+.cv-audit-cutoff{text-align:right;flex:0 0 auto}
+.cv-audit-more,.cv-audit-use{width:100%;min-height:42px;font-size:14px!important;margin:6px 0 12px}
+.cv-audit-use{background:rgba(143,102,163,.25)!important;border-color:rgba(191,145,204,.45)!important}
+.cv-audit-more[hidden]{display:none!important}
+@media(max-width:400px){.cv-audit-day,.cv-audit-scan-day{padding-inline:6px}.cv-audit-metric{padding:8px}.cv-audit-line{font-size:13px}.cv-audit-line>strong{font-size:14px}.cv-audit-day-head>strong{font-size:14px}}
+</style>
 </head>
 
 <body>
@@ -8754,6 +8795,10 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
     <button type="button" id="cvCapsTab-capped" role="tab" data-cv-caps-tab="capped" aria-controls="cvCaps-capped" aria-selected="false" tabindex="-1">ucu</button>
   </div>
   <div id="cvCaps-character" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-character">
+    <details class="cv-audit-scan" id="cvAuditScan" open>
+      <summary>cap detection <span id="cvAuditScanCount"></span></summary>
+      <div id="cvAuditScanBody"></div>
+    </details>
     <div class="cv-upgrade-tabs cv-half-tabs" role="tablist" aria-label="Character value views">
       <button type="button" id="cvCharacterUncapped" role="tab" data-character-cv="uncapped" aria-controls="cvCharacterListPanel" aria-selected="true">uncapped</button>
       <button type="button" id="cvCharacterCapped" role="tab" data-character-cv="capped" aria-controls="cvCharacterListPanel" aria-selected="false" tabindex="-1">capped</button>
@@ -13809,8 +13854,8 @@ function renderCvEstimator(){
         <details class="cv-bot-estimator-detail" data-cv-timeline="${cvCapReconEsc(cid)}">
           <summary>CV timeline</summary>
           ${capSummary}
-          <div class="cv-char-timeline-scroll"><table>
-            <caption class="cv-cap-timeline-caption">
+          <div class="cv-audit-timeline">
+            <div class="cv-cap-timeline-caption">
               <div class="cv-manual-cap-controls">
                 <div class="cv-cap-actions">
                   <label><input type="checkbox" data-cv-cap-toggle ${meta.cap?'checked':''}> capped</label>
@@ -13824,14 +13869,14 @@ function renderCvEstimator(){
                 <span data-cv-cap-status aria-live="polite"></span>
               </div>
               <div data-cv-timeline-note></div>
-            </caption>
-            <thead><tr><th>date</th><th>total messages</th><th>eligible messages</th><th>message CV</th><th>cap CV</th><th>profile CV</th></tr></thead>
-            <tbody data-cv-timeline-content></tbody>
-          </table></div>
+            </div>
+            <div data-cv-timeline-content></div>
+          </div>
         </details>
       </div>`;
   }).join('');
   cvApplyCharacterValueTab();
+  cvRenderCapAuditScan();
 }
 
 function cvApplyCharacterValueTab(){
@@ -13849,29 +13894,189 @@ function cvApplyCharacterValueTab(){
   empty.hidden=visible>0||total===0;
   empty.textContent='no '+state+' characters';
 }
+// Read-only evidence from the existing canonical replay. Never set a cap in
+// order to reconcile the profile ledger; the user's saved overrides remain authoritative.
+function cvAuditInterval(model,book,cid){
+  const row=book?.alloc.get(cid),account=model.accounts[cid];
+  if(!row||!account)return null;
+  const finite=Number.isFinite,eps=1e-7;
+  const own=finite(row.message)?row.message:null,eligible=finite(row.eligible)?row.eligible:null;
+  const organic=finite(book.organic)?book.organic:null,all=finite(book.message)?book.message:null;
+  const other=own!==null&&all!==null?all-own:null;
+  const remaining=organic!==null&&other!==null?organic-other:null;
+  const partial=!!(book.unsupported||book.unresolvedCap||!book.matchingSnapshot||
+    [...book.alloc.values()].some(r=>r.cutoffUnknown||r.bridged&&r.eligible>0));
+  const comparable=!partial&&organic!==null&&organic>=0&&own!==null&&eligible!==null;
+  const shortfall=all!==null&&organic!==null?Math.max(0,all-organic):null;
+  const exceeds=comparable&&remaining!==null&&eligible>0?Math.max(0,eligible-Math.max(0,Math.floor(remaining*400+eps))):null;
+  const previous=account.rows[account.rows.indexOf(row)-1];
+  const startObserved=finite(previous?.observed)?previous.observed:row.creation>0?0:null;
+  const rawGrowth=finite(row.observed)&&startObserved!==null?row.observed-startObserved:null;
+  const priorMessages=eligible!==null&&finite(row.valueTotal)?Math.round((row.valueTotal-account.creation)*400)-eligible:null;
+  const boundary=comparable&&exceeds>0&&remaining>=-eps&&priorMessages!==null&&priorMessages>=0?
+    priorMessages+Math.min(eligible,Math.max(0,Math.floor(remaining*400+eps))):null;
+  return {cid,date:book.to,from:book.from,own,eligible,organic,all,other,remaining,shortfall,exceeds,boundary,priorMessages,
+    share:own!==null&&own>=0&&all>eps?100*own/all:null,profileStart:book.profileStart,profileEnd:book.profileEnd,
+    adjustments:book.adjustments,creation:book.inferredCreation||0,observed:row.observed,startObserved,rawGrowth,cumulative:row.valueTotal,
+    cap:!!row.cap,postCap:!!row.postCap,partial,comparable,exact:!!book.dayExact,
+    candidate:comparable&&boundary!==null&&shortfall>eps&&(!account.cap||book.to<=account.cap)};
+}
+function cvAuditScan(model){
+  if(!model)return [];
+  const gaps=[];
+  for(const book of model.history){
+    if(!(book.message-book.organic>1e-7))continue;
+    const rows=[...book.alloc.keys()].map(cid=>cvAuditInterval(model,book,cid)).filter(Boolean);
+    const candidates=rows.filter(r=>r.candidate).sort((a,b)=>b.own-a.own||a.cid.localeCompare(b.cid));
+    gaps.push({date:book.to,from:book.from,gap:book.message-book.organic,organic:book.organic,expected:book.message,
+      partial:rows.some(r=>r.partial)||book.organic<0,candidates});
+  }
+  // Repeated evidence is more useful than ranking by bot size. Require the
+  // same unique candidate on a later shortage within 14 days; one CV is the
+  // rounding band, not an automatic cap threshold.
+  for(const g of gaps)for(const c of g.candidates){
+    const future=gaps.filter(x=>x.date>g.date&&Date.parse(x.date)-Date.parse(g.date)<=14*86400000&&x.gap>1+1e-7&&!x.partial);
+    c.support=future.filter(x=>x.candidates.some(y=>y.cid===c.cid)).length;
+    c.uniqueSupport=future.filter(x=>x.candidates.length===1&&x.candidates[0].cid===c.cid).length;
+    c.repeated=g.gap>1+1e-7&&g.candidates.length===1&&c.uniqueSupport>0&&!g.partial;
+  }
+  return gaps;
+}
+function cvAuditFormat(value,digits=4,signed=false){
+  return Number.isFinite(value)?(signed&&value>0?'+':'')+new Intl.NumberFormat('nl-NL',{maximumFractionDigits:digits}).format(Math.abs(value)<1e-7?0:value):'—';
+}
+function cvAuditDate(value){
+  return /^\d{4}-\d{2}-\d{2}$/.test(value||'')?value.split('-').reverse().join('/'):'—';
+}
+function cvAuditMetric(label,value,cls=''){
+  return '<div class="cv-audit-metric '+cls+'"><span>'+label+'</span><strong>'+value+'</strong></div>';
+}
+function cvAuditCard(r,name){
+  const f=cvAuditFormat,d=cvAuditDate,e=cvCapReconEsc,n=v=>f(v,0),cv=v=>f(v,4,true);
+  const title=d(r.from)+' → '+d(r.date);
+  const status=r.cap?'cap day':r.postCap?'capped':r.partial?'incomplete comparison':r.exceeds>0?'CV gap':'';
+  const excess=r.exceeds!==null&&r.exceeds>0;
+  const remaining=r.remaining===null?'—':cv(r.remaining)+' CV';
+  return '<article class="cv-audit-day'+(excess?' has-gap':'')+'" data-cv-audit-day="'+e(r.date)+'">'+
+    '<div class="cv-audit-day-head"><strong>'+title+'</strong>'+(status?'<span class="cv-audit-status">'+status+'</span>':'')+'</div>'+
+    '<div class="cv-audit-hero">'+cvAuditMetric('Message growth',Number.isFinite(r.rawGrowth)?f(r.rawGrowth,0,true):'—')+
+      cvAuditMetric('Calculated message CV',cv(r.own),'own')+'</div>'+
+    '<div class="cv-audit-line"><span>Eligible messages</span><strong>'+n(r.eligible)+'</strong></div>'+
+    '<div class="cv-audit-section"><div class="cv-audit-section-title">Profile CV update</div>'+
+      '<div class="cv-audit-line"><span>Measured total</span><strong>'+n(r.profileStart)+' → '+n(r.profileEnd)+'</strong></div>'+
+      '<div class="cv-audit-line"><span>Adjustments incl. creation</span><strong>'+cv(Number.isFinite(r.adjustments)?r.adjustments+r.creation:null)+'</strong></div>'+
+      '<div class="cv-audit-line"><span>Organic CV available</span><strong>'+cv(r.organic)+'</strong></div></div>'+
+    '<div class="cv-audit-section"><div class="cv-audit-line"><span>Other characters · message CV</span><strong>'+cv(r.other)+'</strong></div>'+
+      '<div class="cv-audit-line"><span>Remaining for '+e(name)+'</span><strong>'+remaining+'</strong></div>'+
+      '<div class="cv-audit-line"><span>'+e(name)+' · calculated message CV</span><strong>'+cv(r.own)+'</strong></div>'+
+      (r.comparable&&excess?'<div class="cv-audit-result"><span>Above remaining CV budget</span><strong>'+n(r.exceeds)+' messages · '+f(r.exceeds/400)+' CV</strong></div>':'')+
+      (r.comparable&&r.boundary!==null?'<div class="cv-audit-line"><span>Possible messages at cap</span><strong>'+n(r.boundary)+'</strong></div>':'')+
+      (r.candidate&&!r.cap?'<button type="button" class="cv-audit-use" data-audit-use-date="'+e(r.date)+'">Use this cap date</button>':'')+
+      (r.comparable&&r.remaining<0?'<small>Other characters alone exceed the measured CV. This character cannot explain the entire gap.</small>':'')+
+      (r.partial?'<small>Incomplete or non-matching message interval; no cap boundary inferred.</small>':'')+'</div>'+
+    '<div class="cv-audit-section"><div class="cv-audit-line"><span>Share of all eligible message CV</span><strong>'+(r.share===null?'—':f(r.share,1)+'%')+'</strong></div>'+
+      '<div class="cv-audit-line"><span>Total messages</span><strong>'+n(r.startObserved)+' → '+n(r.observed)+'</strong></div>'+
+      '<div class="cv-audit-line"><span>Accumulated creation + message CV</span><strong>'+f(r.cumulative)+'</strong></div></div></article>';
+}
+function cvRenderCharacterAudit(el,focusDate=''){
+  const root=el.querySelector('[data-cv-timeline-content]'),cid=el.dataset.cvTimeline,model=cvTimelineModel,account=model?.accounts[cid];
+  if(!root)return;
+  if(!account?.rows.length){root.textContent='No CV timeline available.';return;}
+  if(root.dataset.ready&&!focusDate)return;
+  root.dataset.ready='1';
+  const e=cvCapReconEsc,f=cvAuditFormat,d=cvAuditDate,name=cvBotName(cid);
+  const rows=model.history.map(book=>cvAuditInterval(model,book,cid)).filter(Boolean);
+  const gaps=rows.filter(r=>r.exceeds>0);
+  const growth=rows.filter(r=>r.eligible!==0&&r.eligible!==null||r.cap);
+  const months=[...new Set(rows.map(r=>r.date.slice(0,7)))].reverse();
+  const first=gaps[0];
+  const opening=account.rows.find(r=>r.baseline);
+  const defaultFilter=focusDate?'all':gaps.length?'gaps':'growth';
+  root.innerHTML='<div class="cv-audit-summary">'+
+    cvAuditMetric('Growing intervals with a CV gap',f(gaps.length,0))+
+    cvAuditMetric('First gap',first?d(first.date):'—')+'</div>'+
+    '<p class="cv-audit-hint">Remaining CV assumes all other eligible character messages are covered first. This is a cap check, not an allocation of actual UCU or CV.</p>'+
+    '<div class="cv-audit-controls"><label>Show<select data-audit-filter><option value="gaps">CV gaps ('+gaps.length+')</option><option value="growth">Growth ('+growth.length+')</option><option value="all">All intervals ('+rows.length+')</option></select></label>'+
+    '<label>Month<select data-audit-month><option value="">All months</option>'+months.map(m=>'<option value="'+m+'">'+new Intl.DateTimeFormat('en',{month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-01T00:00:00Z'))+'</option>').join('')+'</select></label>'+
+    '<label>Order<select data-audit-sort><option value="oldest">Oldest first</option><option value="latest">Latest first</option></select></label></div>'+
+    (opening?'<div class="cv-audit-opening"><span>Opening '+d(opening.date)+'</span><strong>'+f(opening.observed,0)+' messages · '+f(opening.valueTotal)+' CV</strong></div>':'')+
+    '<div data-audit-list></div><button type="button" class="cv-audit-more" data-audit-more hidden>Show more</button>';
+  const filter=root.querySelector('[data-audit-filter]'),month=root.querySelector('[data-audit-month]'),sort=root.querySelector('[data-audit-sort]'),list=root.querySelector('[data-audit-list]'),more=root.querySelector('[data-audit-more]');
+  filter.value=defaultFilter;month.value=focusDate?focusDate.slice(0,7):'';let count=6,focus=focusDate;
+  function show(){
+    let result=(filter.value==='gaps'?gaps:filter.value==='growth'?growth:rows).filter(r=>!month.value||r.date.startsWith(month.value));
+    if(sort.value==='latest')result=result.slice().reverse();
+    if(focus){const selected=result.find(r=>r.date===focus);if(selected)result=[selected,...result.filter(r=>r!==selected)];}
+    list.innerHTML=result.slice(0,count).map(r=>cvAuditCard(r,name)).join('')||'<p class="cv-audit-hint">No matching intervals.</p>';
+    more.hidden=result.length<=count;more.textContent='Show more ('+Math.max(0,result.length-count)+')';
+  }
+  for(const control of [filter,month,sort])control.addEventListener('change',()=>{focus='';count=6;show();});
+  more.addEventListener('click',()=>{count+=6;show();});
+  list.addEventListener('click',event=>{
+    const button=event.target.closest('[data-audit-use-date]');if(!button)return;
+    const toggle=el.querySelector('[data-cv-cap-toggle]'),date=el.querySelector('[data-cv-cap-date]');
+    if(!toggle||!date)return;
+    toggle.checked=true;date.value=button.dataset.auditUseDate;
+    toggle.dispatchEvent(new Event('change',{bubbles:true}));
+    el.querySelector('.cv-cap-timeline-caption')?.scrollIntoView({block:'start',behavior:'smooth'});
+    date.focus({preventScroll:true});
+  });show();
+}
+function cvJumpToAudit(cid,date){
+  const row=[...document.querySelectorAll('#cvBotEstimatorRows [data-cv-cap-cid]')].find(x=>x.dataset.cvCapCid===cid);
+  if(!row)return;
+  document.getElementById(row.dataset.characterCvRow==='capped'?'cvCharacterCapped':'cvCharacterUncapped')?.click();
+  const details=row.querySelector('[data-cv-timeline]');details.open=true;
+  cvRenderCharacterAudit(details,date);row.scrollIntoView({block:'start',behavior:'smooth'});
+}
+function cvRenderCapAuditScan(){
+  const root=document.getElementById('cvAuditScanBody'),heading=document.getElementById('cvAuditScanCount');
+  if(!root||!heading)return;
+  if(!cvTimelineModel){heading.textContent='';root.textContent='Loading CV history…';return;}
+  const e=cvCapReconEsc,f=cvAuditFormat,d=cvAuditDate,gaps=cvAuditScan(cvTimelineModel);
+  const strong=gaps.filter(g=>g.gap>1+1e-7),repeat=strong.filter(g=>g.candidates.some(c=>c.repeated));
+  const candidateIndex=new Map();
+  for(const g of strong)for(const c of g.candidates){
+    const summary=candidateIndex.get(c.cid)||{cid:c.cid,count:0,first:c,unique:0,repeated:0};
+    summary.count++;if(g.candidates.length===1)summary.unique++;
+    if(c.repeated){if(!summary.repeated)summary.first=c;summary.repeated++;}
+    candidateIndex.set(c.cid,summary);
+  }
+  const indexed=[...candidateIndex.values()].sort((a,b)=>b.repeated-a.repeated||b.unique-a.unique||b.count-a.count||a.first.date.localeCompare(b.first.date));
+  heading.textContent=strong.length+' gaps > 1 CV';
+  const months=[...new Set(gaps.map(g=>g.date.slice(0,7)))].reverse();
+  const oldMode=root.querySelector('[data-scan-filter]')?.value;
+  const oldMonth=root.querySelector('[data-scan-month]')?.value;
+  const oldBot=root.querySelector('[data-scan-bot]')?.value;
+  root.innerHTML='<div class="cv-audit-summary">'+
+    cvAuditMetric('CV gap intervals',f(gaps.length,0))+
+    cvAuditMetric('Repeated unique candidates',f(repeat.length,0))+'</div>'+
+    '<p class="cv-audit-hint">Scanned all recorded CV intervals. Candidates can explain the entire gap on their own; gaps of 1 CV or less may be rounding. Saved caps are not changed automatically.</p>'+
+    '<div class="cv-audit-controls"><label>Show<select data-scan-filter><option value="strong">Gaps &gt; 1 CV</option><option value="repeat">Repeated unique candidates</option><option value="all">Every CV gap</option></select></label>'+
+    '<label>Character<select data-scan-bot><option value="">All candidates</option>'+indexed.map(x=>'<option value="'+e(x.cid)+'">'+e(cvBotName(x.cid))+' ('+x.count+')</option>').join('')+'</select></label>'+
+    '<label>Month<select data-scan-month><option value="">All months</option>'+months.map(m=>'<option value="'+m+'">'+new Intl.DateTimeFormat('en',{month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-01T00:00:00Z'))+'</option>').join('')+'</select></label></div>'+
+    '<div data-scan-list></div><button type="button" data-scan-more class="cv-audit-more" hidden>Show more</button>';
+  const mode=root.querySelector('[data-scan-filter]'),month=root.querySelector('[data-scan-month]'),bot=root.querySelector('[data-scan-bot]'),list=root.querySelector('[data-scan-list]'),more=root.querySelector('[data-scan-more]');
+  mode.value=oldMode||'strong';if(oldMonth&&months.includes(oldMonth))month.value=oldMonth;if(oldBot&&candidateIndex.has(oldBot))bot.value=oldBot;let count=6;
+  function show(){
+    const items=(mode.value==='all'?gaps:mode.value==='repeat'?repeat:strong).filter(g=>(!month.value||g.date.startsWith(month.value))&&(!bot.value||g.candidates.some(c=>c.cid===bot.value))).slice().sort((a,b)=>a.date.localeCompare(b.date));
+    list.innerHTML=items.slice(0,count).map(g=>'<article class="cv-audit-scan-day">'+
+      '<div class="cv-audit-day-head"><strong>'+d(g.from)+' → '+d(g.date)+'</strong><span class="cv-audit-status">'+f(g.gap)+' CV gap</span></div>'+
+      '<div class="cv-audit-line"><span>Calculated / recorded organic CV</span><strong>'+f(g.expected)+' / '+f(g.organic)+'</strong></div>'+
+      (g.candidates.length?'<div class="cv-audit-candidates">'+g.candidates.map(c=>'<button type="button" data-scan-cid="'+e(c.cid)+'" data-scan-date="'+e(g.date)+'"><span><strong>'+e(cvBotName(c.cid))+'</strong><small>'+f(c.eligible,0)+' eligible · '+f(c.own)+' CV'+(c.repeated?' · repeated unique signal':'')+'</small></span><span class="cv-audit-cutoff"><small>Possible cap</small><strong>'+f(c.boundary,0)+'</strong></span></button>').join('')+'</div>':'<p class="cv-audit-hint">'+(g.partial?'Incomplete comparison; no reliable candidate.':'No single character can explain the entire gap.')+'</p>')+'</article>').join('')||'<p class="cv-audit-hint">No matching CV gaps.</p>';
+    more.hidden=items.length<=count;more.textContent='Show more ('+Math.max(0,items.length-count)+')';
+  }
+  for(const control of [mode,month,bot])control.addEventListener('change',()=>{count=6;show();});
+  more.addEventListener('click',()=>{count+=6;show();});
+  list.addEventListener('click',event=>{const b=event.target.closest('[data-scan-cid]');if(b)cvJumpToAudit(b.dataset.scanCid,b.dataset.scanDate);});show();
+}
 function cvInstallTimelineView(){
   const target=document.getElementById('cvBotEstimatorRows');
   if(!target||target.dataset.timelineBound)return;
   target.dataset.timelineBound='1';
   target.addEventListener('toggle',event=>{
-    const el=event.target,cid=el.dataset?.cvTimeline;
-    if(!cid||!el.open)return;
-    const root=el.querySelector('[data-cv-timeline-content]');
-    const account=cvTimelineModel?.accounts[cid];
-    if(!root||root.dataset.ready)return;
-    if(!account?.rows.length){root.innerHTML='<tr><th colspan="6">—</th></tr>';return;}
-    root.dataset.ready='1';
-    const fmt4=new Intl.NumberFormat('nl-NL',{maximumFractionDigits:4});
-    const number=x=>Number.isFinite(x)?fmt4.format(x):'—';
-    const cap=account.capDetail;
-    const details=cap&&account.capMessages!==null?'<p class="cv-cap-timeline-note">Cap day: '+number(account.rows.find(r=>r.cap)?.valueEligible)+' messages counted · '+number(Math.max(0,(account.rows.find(r=>r.cap)?.point??cap.end??account.capMessages)-account.capMessages))+' after cap'+
-      ' · UCU est. '+number(Math.max(0,500-account.valueTotal))+' CV</p>':'';
-    const field=(label,value)=>'<td data-label="'+label+'">'+value+'</td>';
-    el.querySelector('[data-cv-timeline-note]').innerHTML=el.closest('[data-character-cv-row="capped"]')?'':details;
-    root.innerHTML=account.rows.map(r=>'<tr'+(r.cap?' class="is-cap"':'')+'><th scope="row">'+cvCapReconEsc(r.date)+(r.cap?' · cap':r.baseline?' · baseline':r.creation?' · new':'')+'</th>'+
-        field('Total messages',number(r.observed))+field('Eligible messages',number(r.valueEligible))+field('Message CV',number(r.valueMessageCv))+
-        field('Cap CV',number(r.valueTotal))+field('Profile CV',number(cvTimelineModel?.byDate.get(r.date)?.profileEnd))+
-        '</tr>').join('');
+    const el=event.target;
+    if(el.dataset?.cvTimeline&&el.open)cvRenderCharacterAudit(el);
   },true);
 }
 function cvManualCapDefaultDate(){
