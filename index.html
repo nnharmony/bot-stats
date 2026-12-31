@@ -26658,6 +26658,29 @@ document.addEventListener('pointerdown',event=>{
 });
 const rangePicker=sharedDateRow.querySelector('select');
 const [rangeFrom,rangeTo]=sharedDateRow.querySelectorAll('input');
+const sharedDateStepper=document.createElement('div');sharedDateStepper.className='side-date-stepper';
+const sharedDateStepButton=(label,d,delta)=>{
+ const b=document.createElement('button');b.type='button';b.className='side-date-step';b.setAttribute('aria-label',label);b.title=label;
+ b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+ b.addEventListener('click',()=>stepSharedDate(delta));return b;
+};
+const sharedDatePrev=sharedDateStepButton('previous date','m14.5 5.5-6.5 6.5 6.5 6.5',-1);
+const sharedDateNext=sharedDateStepButton('next date','m9.5 5.5 6.5 6.5-6.5 6.5',1);
+const sharedDateLabel=rangeTo.parentElement;
+sharedDateLabel.before(sharedDateStepper);sharedDateStepper.append(sharedDatePrev,sharedDateLabel,sharedDateNext);
+function syncSharedDateStepper(){
+ const value=rangeTo.value;
+ sharedDateLabel.title=value?value.split('-').reverse().join('/'):'date';
+ sharedDatePrev.disabled=rangeTo.disabled||!value||!!rangeTo.min&&value<=rangeTo.min;
+ sharedDateNext.disabled=rangeTo.disabled||!value||!!rangeTo.max&&value>=rangeTo.max;
+}
+function stepSharedDate(delta){
+ if(rangeTo.disabled||!rangeTo.value)return;
+ const next=rankingsAddDays(rangeTo.value,delta);
+ if(!next||(rangeTo.min&&next<rangeTo.min)||(rangeTo.max&&next>rangeTo.max))return;
+ closeSideWheel();sideSelectedDay=next;sharedDates.to=next;
+ rangeTo.value=next;rangeTo.dispatchEvent(new Event('change',{bubbles:true}));
+}
 const deskTodayShortcut=document.createElement('button');
 deskTodayShortcut.type='button';deskTodayShortcut.hidden=true;deskTodayShortcut.textContent='today';
 sharedDateRow.append(deskTodayShortcut);
@@ -26675,7 +26698,8 @@ function syncSharedDateInputs(){
  rangeTo.setAttribute('aria-label',desk?'Creator Desk date':'Tracker to date');
  if(desk){
   rangeTo.value=desk.value;rangeTo.min='';rangeTo.max=desk.max;
-  rangeTo.previousElementSibling.textContent=desk.value.split('-').reverse().join('/');
+  rangeTo.previousElementSibling.textContent=desk.value.slice(8)+'/'+desk.value.slice(5,7);
+  syncSharedDateStepper();
   return;
  }
  const heat=window.pbHeatmapToolbarDates?.read();
@@ -26686,8 +26710,9 @@ function syncSharedDateInputs(){
  for(const [field,value,empty] of [[rangeFrom,range.from,'from'],[rangeTo,range.to,'to']]){
   field.value=value;
   field.min=range.earliest;field.max=range.latest;
-  field.previousElementSibling.textContent=value?value.slice(8)+'/'+value.slice(5,7)+'/'+value.slice(2,4):empty;
+  field.previousElementSibling.textContent=value?value.slice(8)+'/'+value.slice(5,7)+(field===rangeTo?'':'/'+value.slice(2,4)):empty;
  }
+ syncSharedDateStepper();
  rangePicker.value=heat?.period||sharedDates.period;
 }
 window.pbSharedHeaderLedgerRange=()=>{
@@ -26801,8 +26826,14 @@ navStyle.textContent+=`
  .side-date-panel{position:fixed;right:max(10px,env(safe-area-inset-right,0px));bottom:calc(68px + env(safe-area-inset-bottom,0px));z-index:1199;width:min(342px,calc(100vw - 24px));max-height:calc(100dvh - 90px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px;color:#b8a7be;background:#000;border:1px solid #44384b;border-radius:16px}
  .side-date-panel :is(select,label,button){position:relative;display:grid;place-items:center;min-height:38px;min-width:0;width:100%;box-sizing:border-box;border:1px solid #44384b;border-radius:12px;background:#0d0b11;color:inherit;font:500 12px "avenir medium local","preview open sans",Arial,sans-serif;text-align:center;padding:4px;cursor:pointer}
  .side-date-panel input{position:absolute;inset:0;opacity:0;width:100%;height:100%;font-size:16px;pointer-events:none}
- .side-date-panel[data-event-date]{grid-template-columns:1fr 1fr}
- .side-date-panel[data-event-date] :is(select,label:first-of-type){display:none}
+ .side-date-panel{grid-template-columns:minmax(0,.85fr) minmax(0,.95fr) minmax(0,1.4fr)}
+ .side-date-panel[data-event-date]{grid-template-columns:minmax(0,1.4fr) minmax(0,.6fr)}
+ .side-date-panel[data-event-date]>select,.side-date-panel[data-event-date]>label:first-of-type{display:none}
+ .side-date-stepper{display:grid;grid-template-columns:30px minmax(0,1fr) 30px;align-items:center;min-width:0;min-height:38px;box-sizing:border-box;border:1px solid #44384b;border-radius:12px;background:#0d0b11;color:inherit}
+ .side-date-stepper>label,.side-date-stepper>button{border:0;background:transparent;border-radius:10px;padding:0;min-height:36px}
+ .side-date-stepper>button svg{width:17px;height:17px;display:block}
+ .side-date-stepper>button:disabled{opacity:.55;cursor:default}
+ .side-date-stepper>:focus-visible{outline:2px solid #987ab1;outline-offset:-2px}
  .side-wheel{grid-column:1/-1;min-width:0;background:#08060d;border:1px solid #44384b;border-radius:14px;padding:5px;position:relative}
  .side-wheel-columns{display:grid;grid-template-columns:1fr 1.4fr 1.25fr;gap:3px;position:relative}
  .side-wheel-columns::after{content:'';position:absolute;inset:42px 0 42px;border-block:1px solid #51445a;pointer-events:none}
@@ -29421,7 +29452,16 @@ function pbBulkEventDraft(events,cid,date,tag){
   function deskDateCaption(){
     const day=eventDate.value;
     const button=deskSectionButtons.get('date');
-    if(button)button.textContent=!day||day===deskToday()?'date':day.split('-').reverse().slice(0,2).join('/');
+    if(button){
+      const value=day||deskToday();
+      button.textContent=value.slice(8)+'/'+value.slice(5,7);
+      button.title=value.split('-').reverse().join('/');
+      const stepper=button.closest('.pb-desk-date-stepper');
+      if(stepper){
+        stepper.querySelector('[data-date-step="-1"]').disabled=eventDate.disabled;
+        stepper.querySelector('[data-date-step="1"]').disabled=eventDate.disabled||value>=deskToday();
+      }
+    }
   }
   window.pbMountDeskRoster=()=>{
     if(!deskStarted){
@@ -29506,7 +29546,23 @@ function pbBulkEventDraft(events,cid,date,tag){
     const b=deskPill(label,event=>toggleDeskSection(section,event.detail===0));
     b.setAttribute('aria-controls',deskFilter.id);
     deskSectionButtons.set(section,b);
-    if(section==='date')eventToolbar.insertBefore(b,deskSortPicker);else eventToolbar.append(b);
+    if(section==='date'){
+      const stepper=el('div','pb-desk-date-stepper');
+      const arrow=(delta,label,path)=>{
+        const a=el('button','pb-desk-date-arrow');a.type='button';a.dataset.dateStep=String(delta);a.title=label;a.setAttribute('aria-label',label);
+        a.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        a.onclick=()=>{
+          const desk=window.pbDeskDateSelection.read();
+          if(!desk||desk.disabled)return;
+          const day=rankingsAddDays(desk.value,delta);
+          if(!day||day>desk.max)return;
+          window.pbDeskDateSelection.set(day);deskDateCaption();window.pbSyncSharedDates?.();
+        };
+        return a;
+      };
+      stepper.append(arrow(-1,'previous date','m14.5 5.5-6.5 6.5 6.5 6.5'),b,arrow(1,'next date','m9.5 5.5 6.5 6.5-6.5 6.5'));
+      eventToolbar.insertBefore(stepper,deskSortPicker);
+    }else eventToolbar.append(b);
   }
   window.pbDeskToolbarSelection={
     available:()=>deskActive()&&eventsState.unlocked,
@@ -31897,7 +31953,16 @@ body.dashboard-shell #pbBotsView #pbAllBots #rows .pb-grouped-detail-labels{disp
 }
 </style>
 <style id="pb-creator-desk-preset-layout">
-#eventsPanel#eventsPanel[slot="home-desk-events"] .pb-events-toolbar{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-bottom:14px}
+#eventsPanel#eventsPanel[slot="home-desk-events"] .pb-events-toolbar{grid-template-columns:minmax(0,1.35fr) repeat(3,minmax(0,1fr));gap:4px;margin-bottom:14px}
+#eventsPanel .pb-desk-date-stepper{display:none}
+#eventsPanel#eventsPanel[slot="home-desk-events"] .pb-desk-date-stepper{display:grid;grid-template-columns:26px minmax(0,1fr) 26px;align-items:center;min-width:0;min-height:32px;box-sizing:border-box;border:1px solid #63324c;border-radius:999px;background:#000;color:var(--pb-soft-text,#cbb8ce)}
+#eventsPanel#eventsPanel[slot="home-desk-events"] .pb-desk-date-stepper:has(.pb-desk-pill.has-filter,.pb-desk-pill[aria-expanded=true]){background:#52233b}
+#eventsPanel#eventsPanel[slot="home-desk-events"] .pb-desk-date-stepper>.pb-desk-pill{border:0!important;background:transparent!important;padding:0!important;min-height:30px!important;font-size:.76rem;white-space:nowrap;letter-spacing:-.02em;color:inherit}
+#eventsPanel#eventsPanel[slot="home-desk-events"] .pb-desk-date-arrow{display:grid;place-items:center;min-height:30px;width:100%;padding:0;border:0;border-radius:999px;background:transparent;color:inherit;cursor:pointer}
+#eventsPanel#eventsPanel[slot="home-desk-events"] .pb-desk-date-arrow svg{width:16px;height:16px;display:block}
+#eventsPanel#eventsPanel[slot="home-desk-events"] .pb-desk-date-arrow:disabled{opacity:.55;cursor:default}
+#eventsPanel#eventsPanel[slot="home-desk-events"] .pb-desk-date-stepper>:focus-visible{outline:2px solid #987ab1;outline-offset:-2px}
+@media(max-width:350px){#eventsPanel#eventsPanel[slot="home-desk-events"] .pb-desk-date-stepper{grid-template-columns:20px minmax(0,1fr) 20px}}
 #eventsPanel#eventsPanel[slot="home-desk-events"] .pb-events-toolbar .event-date-inline{display:none!important}
 #eventsPanel#eventsPanel[slot="home-desk-events"] .pb-events-toolbar :is(.pb-desk-sort,.pb-desk-pill){min-height:32px;border-radius:999px;padding:5px 2px;text-align:center;text-align-last:center;background-image:none}
 #eventsPanel#eventsPanel[slot="home-desk-events"] .pb-desk-options[data-section="tags"]{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
