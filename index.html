@@ -156,9 +156,12 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
     }
     const organic=day.organic-inferredCreation, budget=Math.max(0,organic);
     const rawCv=candidates.reduce((n,p)=>n+p.raw*per,0);
-    const dayCertain=Date.parse(day.to)-Date.parse(day.from)===86400000&&
-      !day.unresolvedAdjustments&&!inferredCreation;
-    const dayExact=dayCertain&&candidates.every(p=>p.exact);
+    // A CV update covers the complete interval between measured endpoints.
+    // Missing intermediate dates do not invalidate comparable message growth.
+    const intervalDays=(Date.parse(day.to)-Date.parse(day.from))/86400000;
+    const dayCertain=intervalDays>=1&&!day.unresolvedAdjustments&&!inferredCreation&&
+      (intervalDays===1||candidates.every(p=>p.sameWindow));
+    const dayExact=dayCertain&&intervalDays===1&&candidates.every(p=>p.exact);
     const lower=candidates.reduce((n,p)=>n+p.lo*per,0);
     const upper=candidates.reduce((n,p)=>n+p.hi*per,0);
     const needed=rawCv-budget;
@@ -170,7 +173,7 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
     const ranked=possible.slice().sort((a,b)=>b.c.message-a.c.message);
     const comparison=ranked.map(p=>({cid:p.cid,message:p.c.message}));
     const rankedCandidate=ranked.length===1||
-      (day.to>='2026-12-01'&&ranked.length>1&&ranked[0].c.message>ranked[1].c.message+eps)
+      (intervalDays===1&&day.to>='2026-12-01'&&ranked.length>1&&ranked[0].c.message>ranked[1].c.message+eps)
       ? ranked[0] : null;
     const chosen=anchors.length===1&&needed>eps&&anchors[0].raw*per+eps>=needed
       ? anchors[0] : !anchors.length ? rankedCandidate : null;
@@ -195,7 +198,7 @@ function pbReplayCvLedger({ledger, series, baseline=[], capAnchors={}, capRules=
       for(const p of candidates.filter(x=>x.close)){
         p.c.cap=p.explicitDate||day.to;
         p.c.capSource=p.manual?'manual':p.detected&&p.anchor?'repeated-gap':p.anchor?'checkpoint':'reconciled';
-        p.c.capDetail={date:p.c.cap,from:day.from,start:p.start,end:p.end,included:p.at,cut:p.raw-p.at,at:p.start+p.at,msg:p.row.message,ucu:0,evidence:p.detected?.confirm||null,total:value(p.c),gap:Math.max(0,max-value(p.c))};
+        p.c.capDetail={date:p.c.cap,from:day.from,intervalCap:intervalDays>1&&!p.manual&&(!p.anchor||!!p.detected),start:p.start,end:p.end,included:p.at,cut:p.raw-p.at,at:p.start+p.at,msg:p.row.message,ucu:0,evidence:p.detected?.confirm||null,total:value(p.c),gap:Math.max(0,max-value(p.c))};
         p.row.cap=true;
       }
     }else{
@@ -13613,10 +13616,12 @@ function renderCvEstimator(){
     const capPoint=account?.capDetail?.at??beforeCap?.messages;
     const cutoff=Number.isFinite(capPoint)&&capPoint>=0?Math.round(capPoint):null;
     const capAge=meta.cap?cvAgeAtCap(cid,meta.cap):'';
-    const ageLabel=capAge?' · '+cvCapReconEsc(capAge):'';
+    const intervalCap=account?.capDetail?.intervalCap;
+    const capDateLabel=intervalCap?shortGraphDate(account.capDetail.from)+' → '+shortGraphDate(meta.cap):shortGraphDate(meta.cap);
+    const ageLabel=!intervalCap&&capAge?' · '+cvCapReconEsc(capAge):'';
     const atGlance=!meta.cap?'':Number.isSafeInteger(cutoff)
-      ? '<div class="cv-cap-at-glance"><b>'+fmt.format(cutoff)+'</b> messages at cap <small>· '+cvCapReconEsc(shortGraphDate(meta.cap))+ageLabel+'</small></div>'
-      : '<div class="cv-cap-at-glance"><b>—</b> messages at cap <small>· '+cvCapReconEsc(shortGraphDate(meta.cap))+ageLabel+'</small></div>';
+      ? '<div class="cv-cap-at-glance"><b>'+fmt.format(cutoff)+'</b> messages at cap <small>· '+cvCapReconEsc(capDateLabel)+ageLabel+'</small></div>'
+      : '<div class="cv-cap-at-glance"><b>—</b> messages at cap <small>· '+cvCapReconEsc(capDateLabel)+ageLabel+'</small></div>';
     return `
       <div class="cv-bot-estimator-row ${colorClass}" data-character-cv-row="${meta.cap?'capped':'uncapped'}" data-cv-cap-cid="${cvCapReconEsc(cid)}">
         <div class="cv-bot-estimator-top">
