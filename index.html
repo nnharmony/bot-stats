@@ -8795,14 +8795,14 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
     <button type="button" id="cvCapsTab-capped" role="tab" data-cv-caps-tab="capped" aria-controls="cvCaps-capped" aria-selected="false" tabindex="-1">ucu</button>
   </div>
   <div id="cvCaps-character" class="cv-caps-view" role="tabpanel" aria-labelledby="cvCapsTab-character">
-    <details class="cv-audit-scan" id="cvAuditScan" open>
-      <summary>cap detection <span id="cvAuditScanCount"></span></summary>
-      <div id="cvAuditScanBody"></div>
-    </details>
     <div class="cv-upgrade-tabs cv-half-tabs" role="tablist" aria-label="Character value views">
       <button type="button" id="cvCharacterUncapped" role="tab" data-character-cv="uncapped" aria-controls="cvCharacterListPanel" aria-selected="true">uncapped</button>
       <button type="button" id="cvCharacterCapped" role="tab" data-character-cv="capped" aria-controls="cvCharacterListPanel" aria-selected="false" tabindex="-1">capped</button>
     </div>
+    <details class="cv-audit-scan" id="cvAuditScan">
+      <summary>cap detection <span id="cvAuditScanCount"></span></summary>
+      <div id="cvAuditScanBody"></div>
+    </details>
     <div id="cvCharacterListPanel" role="tabpanel" aria-labelledby="cvCharacterUncapped">
       <div class="cv-bot-estimator"><div id="cvBotEstimatorRows" class="cv-bot-estimator-rows"></div></div>
       <p class="cv-caps-explainer" id="cvCharacterEmpty" hidden></p>
