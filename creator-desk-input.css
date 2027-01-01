@@ -1,0 +1,71 @@
+/* Creator Desk only. Reuses the existing burgundy and soft text palette. */
+#eventsPanel[slot="home-desk-events"] #pbDeskInputTabs{
+ display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;
+ position:sticky;top:0;z-index:91;background:#000;padding:7px 0;
+ width:100%;margin:0;box-sizing:border-box;touch-action:pan-x pan-y;
+}
+#pbDeskInputTabs::-webkit-scrollbar{display:none}
+#eventsPanel #pbDeskInputTabs .pb-desk-input-tab,#eventsPanel .pb-desk-cv-tabs .pb-desk-cv-tab{
+ flex:0 0 auto;min-height:33px;padding:5px 9px;border:1px solid #63374c;border-radius:999px;
+ background:transparent;color:var(--pb-soft-text,#cbb8ce);font:inherit;font-size:12px;font-weight:500;white-space:nowrap;line-height:1.2;
+}
+#eventsPanel #pbDeskInputTabs [aria-selected=true],#eventsPanel .pb-desk-cv-tabs [aria-pressed=true]{background:#321626;color:#d4b8cb}
+#eventsPanel #pbDeskInputTabs [data-desk-tab=check]{min-width:34px;font-size:16px;padding:4px 8px;color:#c58c9b}
+#eventsPanel #pbDeskInputTabs [data-complete=true]{color:#a6cba8}
+#eventsPanel #pbDeskInputTabs :focus-visible,#eventsPanel .pb-desk-cv-tabs :focus-visible{outline:2px solid #987ab1;outline-offset:-2px}
+#eventsPanel .pb-desk-input-head{display:flex;justify-content:center;align-items:center;min-height:23px;margin:0 0 5px}
+#eventsPanel .pb-desk-input-day{font-size:12px;font-variant-numeric:tabular-nums;color:#ad91a6}
+#eventsPanel .pb-desk-cv-tabs:not([hidden]){display:flex;gap:7px;margin:0 0 10px}
+#eventsPanel .pb-desk-cv-tabs button{flex:1}
+#eventsPanel[slot="home-desk-events"] [data-desk-local-date],#eventsPanel[slot="home-desk-events"] [data-desk-local-select]{display:none!important}
+#eventsPanel[slot="home-desk-events"] .pb-events-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+#eventsPanel[slot="home-desk-events"][data-desk-tab]:not([data-desk-tab=events]) #eventsPrivate>:not(#pbDeskFilters){display:none!important}
+#eventsPanel #pbDeskInputContent[hidden],#eventsPanel #pbDeskDayCheck[hidden],#eventsPanel .pb-desk-cv-tabs[hidden]{display:none!important}
+#eventsPanel #pbDeskInputContent{min-width:0;width:100%;box-sizing:border-box;overflow:visible}
+#eventsPanel #pbDeskInputContent>[data-desk-input]{display:block;box-sizing:border-box;max-width:100%;width:100%;min-width:0;margin:0!important;padding:0!important;background:transparent!important}
+#eventsPanel #pbDeskInputContent :is(#dashboardTopSlots .slots-screen-head,#dashboardTopSlots .slots-date-nav,#dashboardHistoricalBackfill .backfill-head,#backfillByCharacter>.backfill-character-fields,#subscriberPanel>summary,#subscriberPanel .subscriber-form>div:has(>#subscriberDate),#cvPanel .cv-main-tabs,#cvPanel .cv-hero,#cvPanel .cv-level-head,#cvPanel .cv-header,#cvPanel .cv-recorded-panel,#pbOfficialAnalytics>summary,#pbOfficialAnalytics .pboa-date-select label,#pbOfficialAnalytics .pboa-date-select select,#pbWebHub>h2,#cvAuditScan>summary,#cvAuditScan .cv-audit-controls label:has([data-scan-month]),#cvAuditScan .cv-audit-controls label:has([data-scan-bot])){display:none!important}
+#eventsPanel #pbDeskInputContent #cvPanel :is(.cv-upgrade-view,#cvAuditScan)[hidden]{display:none!important}
+#eventsPanel #pbDeskInputContent #pbWebHub .pb-rank-tabs{display:grid!important}
+#eventsPanel #pbDeskInputContent #cvAdminLedger{width:100%;border:0;background:transparent}
+#eventsPanel #pbDeskInputContent #pbOfficialAnalytics{padding:0;margin:0;background:transparent}
+#eventsPanel #pbDeskInputContent #pbOfficialAnalytics .pboa-dashboard{border-radius:0;border-left:0;border-right:0}
+#eventsPanel #pbDeskInputContent #subscriberRows{font-size:12px}
+#eventsPanel #pbDeskInputContent #backfillByCharacter{padding:4px 0;margin:0;background:transparent;border:0}
+#eventsPanel #pbDeskInputContent #backfillByCharacter .backfill-character-remove{display:none!important}
+#eventsPanel #pbDeskInputContent #backfillByCharacter .backfill-character-row{margin-bottom:5px}
+#eventsPanel #pbDeskInputContent #backfillByCharacter .backfill-character-row-head{padding-block:12px}
+#eventsPanel .pb-desk-shared-cap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:4px 0}
+#eventsPanel .pb-desk-shared-tags{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:4px 0;max-height:160px;overflow-y:auto}
+#eventsPanel .pb-desk-shared-tags .pb-desk-pill{display:grid;place-items:center;min-height:34px;padding:1px}
+#eventsPanel .pb-desk-shared-tags .pb-owner-tag{--pb-owner-tag-size:26px}
+#eventsPanel .pb-desk-shared-cap [aria-pressed=true],#eventsPanel .pb-desk-shared-tags [aria-pressed=true]{background:#321626}
+#eventsPanel .pb-desk-check-row{padding:10px 0;border-bottom:1px solid #382b3a}
+#eventsPanel .pb-desk-check-link{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:8px;align-items:center;width:100%;text-align:left;background:transparent;border:0;color:var(--pb-soft-text,#cbb8ce);padding:4px 0;min-height:38px;font:inherit}
+#eventsPanel .pb-desk-check-mark{color:#c58c9b;font-size:17px}
+#eventsPanel .pb-desk-check-link[data-ok=true] .pb-desk-check-mark{color:#a6cba8}
+#eventsPanel .pb-desk-check-label{color:#cbb8ce}
+#eventsPanel .pb-desk-check-value{font-size:13px;font-weight:600;white-space:nowrap}
+#eventsPanel .pb-desk-check-detail{display:block;color:#a892a4;margin:0 0 0 32px;font-size:12px}
+#eventsPanel .pb-desk-check-review{margin:5px 0 0 32px;min-height:30px;background:transparent;border:1px solid #63374c;border-radius:999px;color:#cbb8ce;padding:3px 9px;font-size:12px}
+#eventsPanel #pbDeskInputTabs{gap:3px}
+#eventsPanel #pbDeskInputTabs .pb-desk-input-tab{padding-inline:6px;min-width:0;font-size:12px}
+#eventsPanel #pbDeskInputTabs [data-desk-tab=check]{padding-inline:6px;min-width:29px;font-size:16px}
+#eventsPanel #pbDeskInputContent #dashboardHistoricalBackfill>[data-open-dashboard-view=archive]{display:none!important}
+#eventsPanel #pbDeskInputTabs{gap:2px}
+#eventsPanel #pbDeskInputTabs .pb-desk-input-tab{padding-inline:5px}
+#eventsPanel #pbDeskInputTabs [data-desk-tab=check]{min-width:28px;padding-inline:5px}
+#eventsPanel .pb-desk-shared-cap{grid-template-columns:repeat(4,minmax(0,1fr))}
+#eventsPanel .pb-desk-shared-tags{max-height:none;overflow:visible}
+#eventsPanel :is(.pb-desk-shared-tags,.pb-desk-character-list,.pb-desk-character-tools input)[hidden]{display:none!important}
+#eventsPanel #pbDeskInputContent #dashboardTopSlots :is(.slots-tool-row,.slots-save-row,.slots-add-row) button{font-size:13px;min-height:38px;border-radius:999px;background:transparent;border-color:#63374c;color:#cbb8ce}
+#eventsPanel #pbDeskInputContent #dashboardTopSlots .slots-save-row .primary{background:#321626}
+#eventsPanel #pbDeskInputContent #dashboardTopSlots .slots-editor-card{border:0;background:transparent;padding:0}
+#eventsPanel #pbDeskInputContent #dashboardTopSlots .slots-editor-row{border:0;border-bottom:1px solid #382b3a;padding:12px 0}
+#eventsPanel #pbDeskInputContent #dashboardTopSlots #topSlotsAddBot{background:transparent;border:1px solid #63374c;border-radius:999px;min-height:38px;color:#cbb8ce;font-size:13px}
+#eventsPanel #pbDeskInputContent #dashboardTopSlots .slots-date-status{text-align:right;font-size:12px;color:#b49daf}
+#eventsPanel #pbDeskInputContent #pbWebHub{border:0}
+#eventsPanel #pbDeskInputContent #pbWebHub :is(.pb-web-tools,.pb-web-order,.pb-rank-tabs) button{background:transparent;color:#cbb8ce;border:1px solid #63374c;border-radius:999px;font-size:12px;min-height:34px}
+#eventsPanel #pbDeskInputContent #pbWebHub :is(.pb-web-tools,.pb-web-order,.pb-rank-tabs) button:is([aria-selected=true],[aria-pressed=true],.active){background:#321626}
+#eventsPanel #pbDeskInputContent #pbWebHub .pb-web-row{padding:10px 0;min-height:48px}
+#eventsPanel#eventsPanel[slot="home-desk-events"] .pb-desk-character-pane .pb-desk-character-list{max-height:207px}
+#eventsPanel#eventsPanel[slot="home-desk-events"] .pb-desk-shared-cap .pb-desk-pill{font-size:11px;padding-inline:2px;white-space:nowrap;min-width:0}

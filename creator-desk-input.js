@@ -1,0 +1,263 @@
+/* Creator Desk: one dated working context, existing editors and storage.
+   No historical records or CV/cap calculations are created by navigation. */
+(() => {
+  'use strict';
+  const eventPanel=document.getElementById('eventsPanel');
+  const content=eventPanel?.querySelector('.events-content');
+  if(!content||document.getElementById('pbDeskInputTabs'))return;
+  const $=id=>document.getElementById(id);
+  const el=(name,cls='',value='')=>{const n=document.createElement(name);if(cls)n.className=cls;if(value)n.textContent=value;return n};
+  const items=[['subs','subs'],['stats','stats'],['analytics','analytics'],['cv','cv'],['slots','top slots'],['events','events'],['web','web'],['check','✓']];
+  const bar=el('nav','pb-desk-input-tabs');bar.id='pbDeskInputTabs';bar.setAttribute('role','tablist');bar.setAttribute('aria-label','Creator Desk');
+  const head=el('div','pb-desk-input-head'),caption=el('span','pb-desk-input-day');
+  caption.setAttribute('aria-live','polite');head.append(caption);
+  const mount=el('section','pb-desk-input-content');mount.id='pbDeskInputContent';mount.setAttribute('role','tabpanel');mount.hidden=true;
+  const cvTabs=el('nav','pb-desk-cv-tabs');cvTabs.setAttribute('aria-label','CV');cvTabs.hidden=true;
+  const check=el('section','pb-desk-check');check.id='pbDeskDayCheck';check.hidden=true;
+  content.prepend(bar,head);content.append(cvTabs,mount,check);
+  const buttons=new Map();let tab='events',cvMode='ledger',mounted=null,entered=false,lastDate='',refreshQueued=false;
+  const ctx=()=>window.pbDeskInputContext?.()||{active:false,ids:[],all:[],day:'',locked:true};
+  const active=key=>entered&&ctx().active&&(!key||tab===key);
+  window.pbDeskInputActive=active;
+  window.pbDeskInputCanLeave=()=>canLeaveEditor();
+  const targets={subs:'subscriberPanel',stats:'dashboardHistoricalBackfill',analytics:'pbAnalyticsOfficialPane',cv:'cvPanel',slots:'dashboardTopSlots',web:'pbWebHub'};
+  const dateOK=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'');
+  const dayLabel=d=>d?d.slice(8)+'/'+d.slice(5,7)+'/'+d.slice(0,4):'—';
+  const number=v=>Number.isFinite(v)?fmt.format(v):'—';
+  function button(label,fn,cls=''){const b=el('button',cls,label);b.type='button';b.addEventListener('click',fn);return b}
+  for(const [key,label] of items){
+    const b=button(label,()=>select(key),'pb-desk-input-tab');b.dataset.deskTab=key;b.id='pbDeskInput-'+key;
+    b.setAttribute('role','tab');b.setAttribute('aria-controls',key==='events'?'eventsPrivate':key==='check'?'pbDeskDayCheck':mount.id);
+    b.setAttribute('aria-label',key==='check'?'day check':label);
+    bar.append(b);buttons.set(key,b);
+  }
+  bar.addEventListener('keydown',e=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+    e.preventDefault();const ix=items.findIndex(([k])=>k===tab);
+    const next=e.key==='Home'?0:e.key==='End'?items.length-1:(ix+(e.key==='ArrowRight'?1:-1)+items.length)%items.length;
+    if(select(items[next][0]))buttons.get(items[next][0]).focus({preventScroll:true});
+  });
+  const cvButtons=['ledger','gaps'].map(k=>{const b=button(k,()=>{if(cvMode===k)return;if(!canLeaveEditor())return;cvMode=k;renderCv();},'pb-desk-cv-tab');cvTabs.append(b);return [k,b]});
+  function syncNav(){
+    const c=ctx();caption.textContent=dayLabel(c.day);
+    for(const [k,b] of buttons){const yes=k===tab;b.setAttribute('aria-selected',String(yes));b.tabIndex=yes?0:-1;b.disabled=c.locked&&k!=='events'&&k!=='analytics';}
+    mount.setAttribute('aria-labelledby','pbDeskInput-'+tab);
+    eventPanel.dataset.deskTab=tab;
+    if(c.locked&&tab!=='events'&&tab!=='analytics')mount.hidden=true;
+  }
+  function focusTab(){
+    const b=buttons.get(tab),box=bar.getBoundingClientRect(),r=b.getBoundingClientRect();
+    if(r.left<box.left)bar.scrollLeft+=r.left-box.left-5;
+    else if(r.right>box.right)bar.scrollLeft+=r.right-box.right+5;
+  }
+  function ledgerSignal(){
+    const f=$('cvAdminLedger');if(!active('cv')||cvMode!=='ledger'||!f)return;
+    f.contentWindow?.postMessage({cvLedger:'desk-day',day:ctx().day,ids:ctx().ids},location.origin);
+  }
+  $('cvAdminLedger')?.addEventListener('load',ledgerSignal);
+  function canLeaveEditor(){
+    const f=$('cvAdminLedger');
+    if(active('cv')&&cvMode==='ledger'&&f?.contentDocument?.querySelector('dialog[open]')){
+      if(!confirm('Discard unsaved CV entry?'))return false;
+      f.contentDocument.querySelector('dialog[open]').close();
+    }
+    return true;
+  }
+  function captureCv(panel){
+    return [...panel.querySelectorAll('.cv-upgrade-view,#cvAuditScan,[data-cv-tab]')].map(n=>({n,hidden:n.hidden,selected:n.getAttribute('aria-selected'),tabindex:n.getAttribute('tabindex')}));
+  }
+  function restore(){
+    if(!mounted)return;
+    const {node,marker,hidden,view,style,open,cvState:prior,saveLabel}=mounted;
+    // The CV iframe is the existing authorized editor. Only its display mode changes.
+    if(node.id==='cvPanel'){
+      $('cvAdminLedger')?.contentWindow?.postMessage({cvLedger:'desk-day',day:null},location.origin);
+      for(const {n,hidden,selected,tabindex} of prior||[]){n.hidden=hidden;if(selected===null)n.removeAttribute('aria-selected');else n.setAttribute('aria-selected',selected);if(tabindex===null)n.removeAttribute('tabindex');else n.setAttribute('tabindex',tabindex)}
+    }
+    if(node.id==='pbAnalyticsOfficialPane')window.pbOfficialDeskDay?.(null);
+    if(saveLabel!=null)$('backfillCharacterSave').textContent=saveLabel;
+    marker.after(node);marker.remove();node.removeAttribute('data-desk-input');
+    if(view===null)node.removeAttribute('data-dashboard-view');else node.setAttribute('data-dashboard-view',view);
+    // dashboardShowView may already have selected the original hub.
+    node.hidden=!(view&&dashboardCurrentView===view)&&hidden;
+    if(style===null)node.removeAttribute('style');else node.setAttribute('style',style);
+    if(open!==undefined&&node.tagName==='DETAILS')node.open=open;
+    mounted=null;
+  }
+  function move(key){
+    const node=$(targets[key]);if(!node)return false;
+    if(mounted?.node===node)return true;
+    restore();
+    const marker=document.createComment('Creator Desk editor origin');node.before(marker);
+    mounted={node,marker,hidden:node.hidden,view:node.getAttribute('data-dashboard-view'),style:node.getAttribute('style'),open:node.tagName==='DETAILS'?node.open:undefined,cvState:key==='cv'?captureCv(node):null,saveLabel:key==='stats'?$('backfillCharacterSave')?.textContent:null};
+    node.dataset.deskInput=key;node.removeAttribute('data-dashboard-view');mount.append(node);node.hidden=false;if(node.tagName==='DETAILS')node.open=true;
+    if(key==='stats')$('backfillCharacterSave').textContent='save';
+    return true;
+  }
+  function select(key){
+    if(!buttons.has(key)||!entered||(ctx().locked&&key!=='events'&&key!=='analytics'))return false;
+    if(tab!==key&&!canLeaveEditor())return false;
+    window.pbDeskToolbarSelection?.close();
+    if(tab!==key)restore();
+    tab=key;syncNav();cvTabs.hidden=key!=='cv';check.hidden=key!=='check';
+    mount.hidden=key==='events'||key==='check'||(ctx().locked&&key!=='analytics');
+    if(targets[key]&&!mount.hidden){if(!move(key))return false;apply(true)}
+    else if(key==='check')renderCheck();
+    else if(key==='events')window.pbRefreshSharedEvents?.();
+    focusTab();renderCheckStatus();window.pbSyncSharedDates?.();window.pbChartBotToolbarSync?.();return true;
+  }
+  window.pbDeskInputSelect=select;
+  window.pbDeskInputEnter=()=>{
+    if(!ctx().active)return;
+    if(!entered){entered=true;tab='events';lastDate=ctx().day;select('events')}
+    else if(mounted&&tab!=='events')mounted.node.hidden=false;
+  };
+  window.pbDeskInputAuthChanged=()=>{if(!entered)return;if(ctx().locked){restore();tab='events';mount.hidden=cvTabs.hidden=check.hidden=true;syncNav();renderCheckStatus()}else queue()};
+  window.pbDeskInputLeave=()=>{
+    if(!entered)return;
+    restore();entered=false;tab='events';mount.hidden=cvTabs.hidden=check.hidden=true;
+    delete eventPanel.dataset.deskTab;window.pbDeskToolbarSelection?.close();
+  };
+  // Do not discard prepared data when clicking another tab. Day changes require a
+  // deliberate choice if any dated editor still contains unsaved input.
+  window.pbDeskInputCanDate=day=>{
+    if(!active()||day===ctx().day)return true;
+    if(backfillCharacterBusy||subscriberQuickSaving)return false;
+    if(!canLeaveEditor())return false;
+    const dirtyStats=[...backfillCharacterRows.values()].some(backfillCharacterDirty);
+    const dirtySlots=topSlotsState.dirty&&topSlotsState.editDate===ctx().day;
+    const dirtySubs=!!$('subscriberTotal')?.value.trim()&&$('subscriberDate')?.value===ctx().day;
+    const dirtyEvents=window.pbDeskEventPending?.();
+    if((dirtyStats||dirtySlots||dirtySubs||dirtyEvents)&&!confirm('Change date and discard unsaved input?'))return false;
+    if(dirtyStats){for(const row of backfillCharacterRows.values()){row.messages.value=row.initialMessages;row.collectors.value=row.initialCollectors}}
+    if(dirtySlots)topSlotsPrepareEditor(day);
+    if(dirtySubs)clearSubscriberForm();
+    return true;
+  };
+  function renderStats(){
+    if(!active('stats')||backfillCharacterBusy)return;
+    const {ids,day}=ctx();const wanted=new Set(ids);
+    const date=$('backfillCharacterDate');
+    const changed=date.value!==day;
+    date.value=day;
+    // Keep an unsaved visible draft even if a filter hides that character.
+    for(const [cid,row] of backfillCharacterRows){
+      if(!wanted.has(cid)&&!backfillCharacterDirty(row)){row.node.remove();backfillCharacterRows.delete(cid)}
+    }
+    for(const cid of [...ids].reverse())if(!backfillCharacterRows.has(cid))backfillCharacterAdd(cid,{refresh:false});
+    backfillCharacterRefresh({reset:changed});
+    for(const cid of ids){const row=backfillCharacterRows.get(cid);if(row)$('backfillCharacterRows').append(row.node)}
+    const auto=state.daily.find(r=>r.date===day)?.snapshot;
+    for(const [cid,row] of backfillCharacterRows){
+      const recorded=auto&&snapshotBot(auto,cid);const fresh=recorded&&!recorded.stale&&Number.isFinite(recorded.messages);
+      if(fresh){row.summaryMessages.textContent=number(recorded.messages)+' messages';row.summaryCollectors.textContent=number(recorded.collectors)+' ♡';row.messages.placeholder=number(recorded.messages);row.collectors.placeholder=number(recorded.collectors);row.messages.disabled=row.collectors.disabled=true;}
+    }
+    backfillCharacterButtons();
+  }
+  function renderSubs(reset=false){
+    const day=ctx().day,date=$('subscriberDate');
+    if(date.value!==day){clearSubscriberForm();date.value=day;}
+    renderSubscriberLedger();
+  }
+  function renderCv(){
+    if(!active('cv'))return;
+    for(const [k,b] of cvButtons)b.setAttribute('aria-pressed',String(cvMode===k));
+    if(cvMode==='ledger'){
+      $('cvAuditScan').hidden=true;cvSelectHubTab('ledger');ledgerSignal();
+    }else{
+      $('cvView-ledger').hidden=true;
+      for(const n of $('cvPanel').querySelectorAll('.cv-upgrade-view'))n.hidden=true;
+      $('cvAuditScan').hidden=false;$('cvAuditScan').open=true;cvRenderCapAuditScan();
+    }
+  }
+  function apply(force=false){
+    if(!active())return;
+    syncNav();const day=ctx().day;
+    if(tab==='stats')renderStats();
+    if(tab==='subs')renderSubs();
+    if(tab==='analytics')window.pbOfficialDeskDay?.(day);
+    if(tab==='slots'){
+      if(topSlotsState.editDate!==day||force&&!topSlotsState.dirty)topSlotsPrepareEditor(day,{preserveDirty:true});
+      else topSlotsFillAddOptions();
+    }
+    if(tab==='cv'){if(force||cvMode==='gaps')renderCv();else ledgerSignal();}
+    if(tab==='web')window.pbRenderWebHub?.();
+    if(tab==='check')renderCheck();
+    lastDate=day;renderCheckStatus();
+  }
+  function queue(){
+    if(refreshQueued||!active())return;
+    refreshQueued=true;queueMicrotask(()=>{refreshQueued=false;if(active())apply(false)});
+  }
+  window.pbDeskInputDateChanged=()=>{if(active()){apply(true);window.pbSyncSharedDates?.()}};
+  window.pbDeskInputSelectionChanged=queue;
+  window.pbDeskInputSaved=queue;
+  window.addEventListener('pbOfficialAnalyticsChanged',()=>{if(active())renderCheckStatus()});
+  // Record only the owner's explicit review of empty Events/Web categories.
+  // This is a separate checklist, never a substitute for a missing reading.
+  const reviewKey='pbCreatorDeskReviewed:v1:'+EVENTS_PROFILE;
+  function reviews(){try{return JSON.parse(localStorage.getItem(reviewKey)||'{}')||{}}catch(_){return {}}}
+  function review(day,key,done){
+    const data=reviews(),items={...(data[day]||{})};if(done)items[key]=true;else delete items[key];
+    if(Object.keys(items).length)data[day]=items;else delete data[day];
+    try{localStorage.setItem(reviewKey,JSON.stringify(data));renderCheck();renderCheckStatus()}catch(_){}
+  }
+  let gapModel=null,cachedGaps=new Map();
+  function gapMap(model){if(gapModel===model)return cachedGaps;gapModel=model;cachedGaps=new Map();for(const g of cvAuditScan(model)){if(g.gap<=1+1e-7)continue;if(!cachedGaps.has(g.date))cachedGaps.set(g.date,[]);cachedGaps.get(g.date).push(g)}return cachedGaps}
+  function dayInfo(){
+    const c=ctx(),day=c.day;
+    if(!dateOK(day)||c.locked)return [];
+    const ro=reviews()[day]||{};
+    const readings=analyticsSourceDays().find(r=>r.date===day)?.snapshot;
+    const activeCids=c.all.filter(cid=>cvEligibleCharacter(cid));
+    const data=activeCids.map(cid=>snapshotBot(readings,cid));
+    const valid=data.filter(b=>b&&!b.stale&&Number.isFinite(b.messages)&&Number.isFinite(b.collectors));
+    const allValid=activeCids.length>0&&valid.length===activeCids.length;
+    const subs=analyticsSubscriberEntriesAsc().filter(e=>e.date===day).at(-1);
+    const cvRows=(cvState.adminSnapshot?.rows||[]).filter(r=>r.date===day);
+    const cvMeasured=cvRows.filter(r=>Number.isFinite(r.measured)).at(-1);
+    const gaps=cvTimelineModel?gapMap(cvTimelineModel).get(day)||[]:null;
+    const compared=cvTimelineModel?.byDate?.has(day)||cvEffectiveReplay?.anchor?.date===day;
+    const gap=gaps?.reduce((max,g)=>Math.max(max,g.gap),0)||0;
+    const cvOk=!!cvMeasured&&!!compared&&gaps!==null&&gap<=1;
+    topSlotsLoadLocal();
+    const slots=Object.hasOwn(topSlotsState.snapshots,day)?topSlotsSnapshot(day):null;
+    const real=(eventsState.events||[]).filter(e=>e.date===day&&(c.all.includes(String(e.cid))||e.cid==='__profile__'));
+    const webEvents=real.filter(e=>typeof e.status?.tagged==='boolean'||e.tags?.some(t=>['tagged','web','__tagged_off__'].includes(t)));
+    let webRecords=[];try{webRecords=(JSON.parse(localStorage.getItem('pb-web-observations-v1:'+EVENTS_PROFILE)||'{}').changes||[]).filter(e=>e.date===day&&c.all.includes(String(e.cid)))}catch(_){}
+    const official=window.pbOfficialDeskEntry?.(day);
+    const has=(v)=>v!==undefined&&v!==null&&v!=='';
+    const analyticsOk=!!official&&['week','all'].every(p=>['messages','collectors','subscribers','comments','characters'].every(k=>has(official[p]?.[k])));
+    return [
+      {key:'subs',label:'subscribers',ok:!!subs,value:subs?number(Number(subs.total)):'—'},
+      {key:'stats',label:'stats',ok:allValid,value:valid.length+' / '+activeCids.length+' characters',detail:valid.length?number(valid.reduce((s,b)=>s+b.messages,0))+' messages · '+number(valid.reduce((s,b)=>s+b.collectors,0))+' collectors':''},
+      {key:'analytics',label:'analytics',ok:analyticsOk,value:official?.week?.messages?official.week.messages+' / 7D':'—',detail:official?.all?.messages?official.all.messages+' all':''},
+      {key:'cv',label:'cv',ok:cvOk,value:cvMeasured?number(cvMeasured.measured)+' CV':'—',detail:gap>1?cvAuditFormat(gap)+' CV gap':'',gaps:gap>1},
+      {key:'slots',label:'top slots',ok:slots!==null,value:slots===null?'—':slots.length+' slots'},
+      {key:'events',label:'events',ok:!!real.length||!!ro.events,value:real.length?real.length+' events':ro.events?'checked':'—',reviewable:!real.length,reviewed:!!ro.events},
+      {key:'web',label:'web',ok:!!(webEvents.length+webRecords.length)||!!ro.web,value:webEvents.length+webRecords.length?webEvents.length+webRecords.length+' observations':ro.web?'checked':'—',reviewable:!webEvents.length&&!webRecords.length,reviewed:!!ro.web}
+    ];
+  }
+  function renderCheckStatus(){
+    if(!active())return;
+    const rows=dayInfo(),b=buttons.get('check'),complete=rows.length&&rows.every(r=>r.ok);
+    b.textContent=complete?'✓':'✕';b.dataset.complete=String(!!complete);
+    b.setAttribute('aria-label',complete?'day check: complete':'day check: incomplete');
+  }
+  function renderCheck(){
+    const rows=dayInfo(),day=ctx().day;
+    check.replaceChildren();
+    for(const r of rows){
+      const row=el('div','pb-desk-check-row');const open=button('',()=>{}, 'pb-desk-check-link');
+      open.onclick=()=>{if(r.key==='cv'&&r.gaps)cvMode='gaps';else if(r.key==='cv')cvMode='ledger';select(r.key)};
+      open.append(el('span','pb-desk-check-mark',r.ok?'✓':'✕'),el('span','pb-desk-check-label',r.label),el('strong','pb-desk-check-value',r.value));
+      open.dataset.ok=String(r.ok);row.append(open);
+      if(r.detail)row.append(el('small','pb-desk-check-detail',r.detail));
+      if(r.reviewable)row.append(button(r.reviewed?'undo check':'mark checked',()=>review(day,r.key,!r.reviewed),'pb-desk-check-review'));
+      check.append(row);
+    }
+    if(!rows.length)check.append(el('span','','—'));
+  }
+  // Existing editors can remain open in other hubs. Do not mount on their pages.
+  if(ctx().active)window.pbDeskInputEnter();
+})();

@@ -22,7 +22,7 @@ function normalize(raw){
   if(!Object.keys(out.week).length&&!Object.keys(out.all).length)throw Error('Enter at least one analytics value.');
   return out;
 }
-let rows=[], storageIssue=false;
+let rows=[], storageIssue=false,deskDay=null,priorDeskDate='';
 function reload(){try{const saved=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(saved))throw Error();rows=saved.map(normalize);storageIssue=false;}catch{storageIssue=true;}}
 reload();
 const summary=h('summary','PolyBuzz Analytics');root.append(summary);
@@ -255,7 +255,14 @@ function stat(label,value,pct){
 function group(klass,...cells){const pane=h('div',null,{class:klass});pane.append(...cells);return pane;}
 function rankingsDate(d,n){const dt=new Date(d+'T12:00:00Z');dt.setUTCDate(dt.getUTCDate()+n);return dt.toISOString().slice(0,10);}
 function render(want=select.value){
+  if(deskDay)want=deskDay;
   const list=sorted();
+  if(deskDay&&!list.some(r=>r.date===deskDay)){
+    select.replaceChildren(h('option','—',{value:deskDay}));select.value=deskDay;
+    screenshotButton.hidden=true;editButton.hidden=true;historyButton.hidden=true;view.hidden=true;history.hidden=true;
+    result.replaceChildren(h('p','—',{class:'pboa-dash-info'}));trend.replaceChildren();return;
+  }
+  screenshotButton.hidden=false;
   if(select.options.length!==list.length||select.options[0]?.value!==list[0]?.date||!list.some(x=>x.date===want)||select.options[0]?.dataset.version!==list.map(x=>x.date).join(',')){
     select.replaceChildren(...list.map(r=>h('option',r.date.split('-').reverse().join('/'),{value:r.date})));
     if(select.options[0])select.options[0].dataset.version=list.map(x=>x.date).join(',');
@@ -319,7 +326,7 @@ function render(want=select.value){
     const other=m==='characters'&&met?.messages?{n:met.messages.positive}:met?.[m];
     return [byMonth?x.date.slice(8):x.date.slice(8)+'/'+x.date.slice(5,7)+'/'+x.date.slice(2,4),v,
       ...(showTracker?[compact(other?.n),...(m==='characters'?[]:[compared(v,other,true)])]:[]),
-      button('›',()=>{openPanels.set(p,true);render(x.date);view.scrollIntoView({block:'nearest'});},{class:'pboa-view-entry','aria-label':'View '+x.date})];
+      button('›',()=>{openPanels.set(p,true);if(deskDay)window.pbDeskDateSelection?.set(x.date);else render(x.date);view.scrollIntoView({block:'nearest'});},{class:'pboa-view-entry','aria-label':'View '+x.date})];
   });
   if(!historyLines.length){trend.replaceChildren(h('p','No entries for this selection.'));return;}
   const grid=table(heading,historyLines),dateHeading=grid.querySelector('thead th');
@@ -331,7 +338,16 @@ function render(want=select.value){
 }
 function dashEmpty(empty){editButton.hidden=historyButton.hidden=empty;if(empty)history.hidden=true;return empty;}
 for(const x of [select,trendMetric,filterRange])x.addEventListener('change',()=>render());
-if(tracker)window.pbOfficialRefresh=()=>{if(root.closest('#pbAnalyticsOfficialPane')?.hidden===false)render();};
+if(tracker){
+ window.pbOfficialRefresh=()=>{if(root.closest('#pbAnalyticsOfficialPane')?.hidden===false)render();};
+ window.pbOfficialDeskDay=day=>{
+   if(day!==null&&!dateOK(day))return;
+   if(day===deskDay)return;
+   if(day&&!deskDay)priorDeskDate=select.value;
+   deskDay=day;reload();render(day||priorDeskDate||select.value);
+ };
+ window.pbOfficialDeskEntry=day=>{reload();return rows.find(r=>r.date===day)||null};
+}
 root.addEventListener('toggle',()=>{if(root.open){reload();render();if(tracker)window.dispatchEvent(new Event('pbOfficialAnalyticsChanged'));}});
 form.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;
   busy=true;storeBtn.disabled=true;skipButton.disabled=true;

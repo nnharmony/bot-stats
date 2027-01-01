@@ -8870,7 +8870,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 </section>
 <section class="cv-upgrade-view" id="cvView-ledger" role="region" aria-label="CV ledger" hidden>
 <style>#cvAdminLedger{display:block;width:100%;height:460px;border:0;background:transparent}#cvView-ledger .cv-recorded-panel{margin:8px 0}</style>
-<iframe id="cvAdminLedger" title="CV ledger" data-src="./cv-ledger.html?v=3&amp;embed=1" allow="clipboard-write"></iframe>
+<iframe id="cvAdminLedger" title="CV ledger" data-src="./cv-ledger.html?v=4&amp;embed=1" allow="clipboard-write"></iframe>
 <details class="cv-ledger cv-recorded-panel">
       <summary style="display:list-item!important">recorded CV · original entries &amp; update</summary>
 
@@ -12645,7 +12645,8 @@ function renderSubscriberLedger(){
     orderById.set(entry.id,order);
   });
 
-  rows.innerHTML=[...asc].reverse().map(entry=>{
+  const displayed=window.pbDeskInputActive?.('subs')?asc.filter(e=>e.date===window.pbDeskInputContext().day):asc;
+  rows.innerHTML=[...displayed].reverse().map(entry=>{
     const previous=previousById.get(entry.id);
 
     const delta=previous
@@ -12915,6 +12916,7 @@ async function loadAnalytics(){
     analyticsState.loaded=true;
     renderAnalyticsDashboard();
     window.pbGraphResearchRefreshIfOpen?.();
+    window.pbDeskInputSaved?.('subs');
   }catch(error){
     const status=document.querySelector('#subscriberStatus');
 
@@ -12929,7 +12931,7 @@ function clearSubscriberForm(){
   analyticsState.editingSubscriberId=null;
 
   document.querySelector('#subscriberDate').value=
-    new Date().toLocaleDateString('sv-SE');
+    window.pbDeskInputActive?.('subs')?window.pbDeskInputContext().day:new Date().toLocaleDateString('sv-SE');
 
   document.querySelector('#subscriberTotal').value='';
   document.querySelector('#subscriberNote').value='';
@@ -12954,6 +12956,13 @@ function subscriberLatestTotal(){
 }
 
 async function quickAdjustSubscriber(delta){
+  if(window.pbDeskInputActive?.('subs')){
+    const input=document.querySelector('#subscriberTotal'),day=window.pbDeskInputContext().day;
+    const previous=analyticsSubscriberEntriesAsc().filter(e=>e.date<=day).at(-1)?.total;
+    const current=input.value.trim()?Number(input.value):Number(previous);
+    if(Number.isFinite(current)){input.value=String(Math.max(0,current+delta));input.dispatchEvent(new Event('input',{bubbles:true}));}
+    return;
+  }
   const status=document.querySelector('#subscriberStatus');
   if(subscriberQuickSaving) return;
 
@@ -14032,7 +14041,9 @@ function cvRenderCapAuditScan(){
   if(!root||!heading)return;
   if(!cvTimelineModel){heading.textContent='';root.textContent='Loading CV history…';return;}
   const e=cvCapReconEsc,f=cvAuditFormat,d=cvAuditDate,gaps=cvAuditScan(cvTimelineModel);
-  const strong=gaps.filter(g=>g.gap>1+1e-7),repeat=strong.filter(g=>g.candidates.some(c=>c.repeated));
+  const day=window.pbDeskInputActive?.('cv')?window.pbDeskInputContext().day:'';
+  const visibleGaps=day?gaps.filter(g=>g.date===day):gaps;
+  const strong=visibleGaps.filter(g=>g.gap>1+1e-7),repeat=strong.filter(g=>g.candidates.some(c=>c.repeated));
   const candidateIndex=new Map();
   for(const g of strong)for(const c of g.candidates){
     const summary=candidateIndex.get(c.cid)||{cid:c.cid,count:0,first:c,unique:0,repeated:0};
@@ -14047,7 +14058,7 @@ function cvRenderCapAuditScan(){
   const oldMonth=root.querySelector('[data-scan-month]')?.value;
   const oldBot=root.querySelector('[data-scan-bot]')?.value;
   root.innerHTML='<div class="cv-audit-summary">'+
-    cvAuditMetric('CV gap intervals',f(gaps.length,0))+
+    cvAuditMetric('CV gap intervals',f(visibleGaps.length,0))+
     cvAuditMetric('Repeated unique candidates',f(repeat.length,0))+'</div>'+
     '<p class="cv-audit-hint">Scanned all recorded CV intervals. Research only: a character can sometimes explain a CV gap, but this is not proof of a cap. Saved caps are not changed.</p>'+
     '<div class="cv-audit-controls"><label>Show<select data-scan-filter><option value="strong">Gaps &gt; 1 CV</option><option value="repeat">Repeated unique candidates</option><option value="all">Every CV gap</option></select></label>'+
@@ -14057,7 +14068,7 @@ function cvRenderCapAuditScan(){
   const mode=root.querySelector('[data-scan-filter]'),month=root.querySelector('[data-scan-month]'),bot=root.querySelector('[data-scan-bot]'),list=root.querySelector('[data-scan-list]'),more=root.querySelector('[data-scan-more]');
   mode.value=oldMode||'strong';if(oldMonth&&months.includes(oldMonth))month.value=oldMonth;if(oldBot&&candidateIndex.has(oldBot))bot.value=oldBot;let count=6;
   function show(){
-    const items=(mode.value==='all'?gaps:mode.value==='repeat'?repeat:strong).filter(g=>(!month.value||g.date.startsWith(month.value))&&(!bot.value||g.candidates.some(c=>c.cid===bot.value))).slice().sort((a,b)=>a.date.localeCompare(b.date));
+    const items=(mode.value==='all'?visibleGaps:mode.value==='repeat'?repeat:strong).filter(g=>(day||!month.value||g.date.startsWith(month.value))&&(day||!bot.value||g.candidates.some(c=>c.cid===bot.value))).slice().sort((a,b)=>a.date.localeCompare(b.date));
     list.innerHTML=items.slice(0,count).map(g=>'<article class="cv-audit-scan-day">'+
       '<div class="cv-audit-day-head"><strong>'+d(g.from)+' → '+d(g.date)+'</strong><span class="cv-audit-status">'+f(g.gap)+' CV gap</span></div>'+
       '<div class="cv-audit-line"><span>Calculated / recorded organic CV</span><strong>'+f(g.expected)+' / '+f(g.organic)+'</strong></div>'+
@@ -15427,7 +15438,7 @@ function cvAdminLedgerSignal(action){
 window.addEventListener('message',e=>{
   const frame=document.getElementById('cvAdminLedger');
   if(!frame||e.source!==frame.contentWindow||e.origin!==location.origin)return;
-  if(e.data?.cvLedger==='saved'&&eventsState.unlocked)cvReloadEffectiveLedger().catch(console.warn);
+  if(e.data?.cvLedger==='saved'&&eventsState.unlocked)cvReloadEffectiveLedger().then(()=>window.pbDeskInputSaved?.('cv')).catch(console.warn);
   if(e.data?.cvLedger==='height'&&Number.isFinite(e.data.height))frame.style.height=Math.max(210,Math.min(1500,e.data.height))+'px';
   if(e.data?.cvLedger==='dialog'){
     const top=frame.getBoundingClientRect().top;
@@ -15489,7 +15500,7 @@ function cvOpenLevelPreset(type){
   if(!picker.open)picker.showModal();
 }
 function cvSelectHubTab(tab,focus=false){
-  if(tab==='ledger'&&!window.pbMoreViewActive?.('ledger')&&window.pbOpenCvLedger){window.pbOpenCvLedger();return;}
+  if(tab==='ledger'&&!window.pbMoreViewActive?.('ledger')&&!window.pbDeskInputActive?.('cv')&&window.pbOpenCvLedger){window.pbOpenCvLedger();return;}
   document.getElementById('cvView-ledger').hidden=tab!=='ledger';
   const editor=document.getElementById('cvEntryEditor');
   const openUpdate=tab==='update',subview=tab==='reconstruction'?'all-time':null;
@@ -15844,6 +15855,7 @@ async function cvReloadEffectiveLedger(){
   window.pbGraphResearchRefreshIfOpen?.();
   window.pbRefreshGrowthHeatmap?.();
   if(document.getElementById('eventsPanel')?.slot==='home-desk-events')window.pbRefreshSharedEvents?.();
+  window.pbDeskInputSaved?.('cv');
 }
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible'&&eventsState.unlocked)cvReloadEffectiveLedger().catch(console.warn);
@@ -16261,6 +16273,7 @@ function setSelectedEventTags(tags){
 
 function setEventAuthUI(unlocked,message=''){
   eventsState.unlocked=unlocked;
+  window.pbDeskInputAuthChanged?.();
   if(!unlocked){cvLedgerReloadId++;cvState.loaded=false;cvState.adminRevisions=null;cvState.adminSnapshot=null;cvEffectiveReplay=null;cvTimelineModel=null;cvNativeCapRefs=null;cvNativeCapRows=new Map();}
   cvAdminLedgerSignal(unlocked?'refresh':'lock');
 
@@ -16917,6 +16930,7 @@ async function loadEvents({preserveForm=false}={}){
     renderCvDashboard();
     renderAnalyticsDashboard();
     window.pbGraphResearchRefreshIfOpen?.();
+    window.pbDeskInputSaved?.('events');
 
   }catch(error){
     rows.innerHTML=`
@@ -20135,7 +20149,7 @@ function topSlotsSyncFromEvents(){
     changed=true;
   });
   if(changed) topSlotsPersistLocal();
-  if(dashboardCurrentView==='slots') topSlotsPrepareEditor(topSlotsState.editDate || topSlotsDefaultDate(),{preserveDirty:true});
+  if(dashboardCurrentView==='slots'||window.pbDeskInputActive?.('slots')) topSlotsPrepareEditor(window.pbDeskInputActive?.('slots')?window.pbDeskInputContext().day:topSlotsState.editDate || topSlotsDefaultDate(),{preserveDirty:true});
   try{topSlotsRenderHome()}catch(_){ }
   if(dashboardCurrentView==='bots') try{pbRenderSlots()}catch(_){ }
   if(changed)window.pbRefreshGrowthHeatmap?.();
@@ -20270,11 +20284,11 @@ function topSlotsFillAddOptions(){
   if(!select) return;
   const current=new Set(topSlotsState.draft);
   const bots=[...state.meta.values()]
-    .filter(bot=>!current.has(String(bot.cid)))
+    .filter(bot=>!current.has(String(bot.cid))&&(!window.pbDeskInputActive?.('slots')||window.pbDeskInputContext().ids.includes(String(bot.cid))))
     .sort((a,b)=>String(a.name||a.cid).localeCompare(String(b.name||b.cid)));
   select.replaceChildren();
   const first=document.createElement('option');
-  first.value=''; first.textContent=bots.length?'select bot':'all bots added';
+  first.value=''; first.textContent=bots.length?'select bot':window.pbDeskInputActive?.('slots')?'—':'all bots added';
   select.append(first);
   bots.forEach(bot=>{
     const option=document.createElement('option');
@@ -20295,7 +20309,7 @@ function topSlotsRenderEditor(){
   const previousDate=topSlotsPreviousSavedDate(date);
   const dateStatus=document.querySelector('#topSlotsDateStatus');
   if(dateStatus){
-    dateStatus.textContent=exists
+    dateStatus.textContent=window.pbDeskInputActive?.('slots')?(exists?topSlotsState.snapshots[date].length+' slots':'—'):exists
       ? `${topSlotsState.snapshots[date].length} slots saved${previousDate?` · previous saved ${shortGraphDate(previousDate)}`:''}`
       : `no ranking saved for ${shortGraphDate(date)}${previousDate?` · previous saved ${shortGraphDate(previousDate)}`:''}`;
   }
@@ -20426,6 +20440,7 @@ async function topSlotsSaveEditor(){
   topSlotsState.dirty=false;
   topSlotsRenderEditor();
   topSlotsRenderHome();
+  window.pbDeskInputSaved?.('slots');
   if(dashboardCurrentView==='archive'||window.pbMoreViewActive?.('archive')) renderDashboardArchive();
 }
 
@@ -20449,6 +20464,7 @@ async function topSlotsDeleteEditor(){
   topSlotsState.dirty=false;
   topSlotsRenderEditor();
   topSlotsRenderHome();
+  window.pbDeskInputSaved?.('slots');
   if(status && !status.textContent){status.textContent='deleted ✓';status.className='slots-save-status ok'}
 }
 
@@ -22429,7 +22445,7 @@ function backfillCharacterDirty(row){
   return row.messages.value.trim()!==row.initialMessages.trim()||
     row.collectors.value.trim()!==row.initialCollectors.trim();
 }
-function backfillCharacterAdd(cid){
+function backfillCharacterAdd(cid,{refresh=true}={}){
   if(!state.meta.has(cid)||backfillCharacterRows.has(cid))return;
   const node=document.createElement('details');
   node.className='backfill-character-row';
@@ -22454,7 +22470,7 @@ function backfillCharacterAdd(cid){
     backfillCharacterRows.delete(cid);node.remove();backfillCharacterRefresh();backfillCharacterGet('Bot').focus();
   });
   node.addEventListener('input',backfillCharacterButtons);
-  backfillCharacterRefresh();
+  if(refresh)backfillCharacterRefresh();
 }
 function backfillCharacterButtons(){
   backfillCharacterGet('Save').disabled=backfillCharacterBusy||!backfillCharacterGet('Date').value||
@@ -22464,7 +22480,7 @@ function backfillCharacterStandLabel(value,raw,approximate){
   return approximate&&/[km]$/i.test(String(raw).trim())?String(raw).trim():(approximate?'≈':'')+fmt.format(value);
 }
 function backfillCharacterRefresh({reset=false}={}){
-  if(!ENABLE_HISTORICAL_BACKFILL||dashboardCurrentView!=='backfill')return;
+  if(!ENABLE_HISTORICAL_BACKFILL||(dashboardCurrentView!=='backfill'&&!window.pbMoreViewActive?.('backfill')&&!window.pbDeskInputActive?.('stats')))return;
   const bot=backfillCharacterGet('Bot'),date=backfillCharacterGet('Date');
   const choices=[...state.meta.keys()].filter(cid=>!backfillCharacterRows.has(cid))
     .sort((a,b)=>backfillCurrentName(a).localeCompare(backfillCurrentName(b)));
@@ -22553,9 +22569,10 @@ async function backfillSaveCharacter(){
     }
     const label=updates.length===1?backfillCurrentName(updates[0][0]):updates.length+' characters';
     say((eventsState.unlocked?'saved & synced: ':'saved on this device: ')+label+' · '+shortGraphDate(date));
-    get('Date').value=backfillAddDays(date,1);
+    if(!window.pbDeskInputActive?.('stats')) get('Date').value=backfillAddDays(date,1);
     for(const row of backfillCharacterRows.values())row.node.open=false;
     backfillCharacterRefresh({reset:true});
+    window.pbDeskInputSaved?.('stats');
   }catch(error){say('saved on this device · sync failed: '+error.message,true);}
   finally{
     backfillCharacterBusy=false;backfillCharacterRefresh();
@@ -26216,6 +26233,7 @@ function homeMountMore(){
  }else target.hidden=false;
 }
 function homeReturnEvents(){
+ window.pbDeskInputLeave?.();
  homeReturnMore();
  if(!homeEventsPanel||homeEventsPanel.slot!=='home-desk-events')return;
  homeEventsPanel.removeAttribute('slot');
@@ -26230,7 +26248,9 @@ function homeMountEvents(){
     homeEventsPanel.hidden=false;
     window.pbMountDeskRoster?.();
    }
+   window.pbDeskInputEnter?.();
   }else if(homeEventsPanel.slot==='home-desk-events'){
+   window.pbDeskInputLeave?.();
    homeEventsPanel.removeAttribute('slot');
    window.pbLeaveDeskRoster?.();
   }
@@ -26502,7 +26522,7 @@ function queueRender(){if(renderQueued)return;renderQueued=true;requestAnimation
 const priorRefresh=dashboardRefresh;
 dashboardRefresh=function(){const result=priorRefresh.apply(this,arguments);queueRender();return result};
 const priorShow=dashboardShowView;
-dashboardShowView=function(view,options){const moreMode={more:'settings',archive:'archive',backfill:'backfill'}[view];if(moreMode)return openMoreView(moreMode,options);const previousView=dashboardCurrentView,previousScroll=window.scrollY,previousHistory=pbDashboardHistory.at(-1);homeReturnLists();homeReturnEvents();returnHubLevelCard();const result=priorShow.apply(this,arguments);homeMountEvents();queueQuickRail();if(dashboardCurrentView==='cv'){if(hubLevelCard){document.getElementById('cvPrimaryLevelSlot')?.append(hubLevelCard);applyCompactCvCard();}if(previousView!=='cv')cvSelectHubTab('level');}const addedHistory=pbDashboardHistory.at(-1);if(addedHistory&&addedHistory!==previousHistory&&addedHistory.view===previousView)addedHistory.scrollY=previousScroll;document.body.classList.toggle('buzzing-home-active',dashboardCurrentView==='home');if(dashboardCurrentView==='home')queueRender();return result};
+dashboardShowView=function(view,options){if(window.pbDeskInputActive?.()&&window.pbDeskInputCanLeave?.()===false)return;const moreMode={more:'settings',archive:'archive',backfill:'backfill'}[view];if(moreMode)return openMoreView(moreMode,options);const previousView=dashboardCurrentView,previousScroll=window.scrollY,previousHistory=pbDashboardHistory.at(-1);homeReturnLists();homeReturnEvents();returnHubLevelCard();const result=priorShow.apply(this,arguments);homeMountEvents();queueQuickRail();if(dashboardCurrentView==='cv'){if(hubLevelCard){document.getElementById('cvPrimaryLevelSlot')?.append(hubLevelCard);applyCompactCvCard();}if(previousView!=='cv')cvSelectHubTab('level');}const addedHistory=pbDashboardHistory.at(-1);if(addedHistory&&addedHistory!==previousHistory&&addedHistory.view===previousView)addedHistory.scrollY=previousScroll;document.body.classList.toggle('buzzing-home-active',dashboardCurrentView==='home');if(dashboardCurrentView==='home')queueRender();return result};
 // Keep existing listeners on the four retained bottom buttons; events replaces the menu slot.
 const nav=document.getElementById('dashboardBottomNav');
 if(nav){
@@ -29412,7 +29432,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   eventPrivate.append(eventToolbar,bulkTools,boosterSummary,deskGrowthCaption,eventRows,eventParking,eventHistory);
   // Creator Desk uses a single dated roster. Its filters never edit event data.
   const deskActive=()=>dashboardCurrentView==='events'&&$('eventsPanel').slot==='home-desk-events';
-  let deskStarted=false,deskSort='newest',deskMin=null,deskIds=null,deskPreset='';
+  let deskStarted=false,deskSort='newest',deskMin=null,deskIds=null,deskPreset='',deskCapFilter='all',deskEffectiveIds=[],deskContextDay='';
   let deskLimitIds=new Set();
   const deskTags=new Set();
   const deskSortGroups=[
@@ -29477,7 +29497,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     read:()=>deskActive()&&eventsState.unlocked?{value:eventDate.value||deskToday(),max:deskToday(),disabled:eventDate.disabled}:null,
     set(day){
       if(!deskActive()||!eventsState.unlocked||eventDate.disabled||pbHeatDayNumber(day)===null||day>deskToday())return;
-      if(eventDate.value!==day){eventDate.value=day;eventDate.dispatchEvent(new Event('change',{bubbles:true}));}
+      if(eventDate.value!==day){if(window.pbDeskInputCanDate?.(day)===false)return;eventDate.value=day;eventDate.dispatchEvent(new Event('change',{bubbles:true}));}
     }
   };
   function stepDeskDate(delta){
@@ -29502,10 +29522,10 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(deskFilter.hidden||!deskActive())return;
     const trigger=deskTaskbarAnchor||deskSectionButtons.get(deskSection);
     if(!trigger)return;
-    const anchor=trigger.getBoundingClientRect(),bounds=eventToolbar.getBoundingClientRect();
+    const anchor=trigger.getBoundingClientRect(),bounds=(deskTaskbarAnchor&&document.getElementById('pbDeskInputTabs')||eventToolbar).getBoundingClientRect();
     const viewport=window.visualViewport;
     const top=deskTaskbarAnchor?Math.max((viewport?.offsetTop||0)+10,anchor.top-365):anchor.bottom+5;
-    const width=Math.min(bounds.width,Math.max(anchor.width,deskSection==='characters'||deskSection==='date'?278:deskSection==='tags'?260:233));
+    const width=Math.min(bounds.width||innerWidth-24,Math.max(anchor.width,deskSection==='characters'||deskSection==='date'?300:deskSection==='tags'?260:233));
     const left=Math.max(bounds.left,Math.min(anchor.left,bounds.right-width));
     const bottom=(viewport?.offsetTop||0)+(viewport?.height||window.innerHeight);
     deskFilter.style.setProperty('--desk-pop-top',top+'px');
@@ -29568,23 +29588,44 @@ function pbBulkEventDraft(events,cid,date,tag){
       eventToolbar.insertBefore(stepper,deskSortPicker);
     }else eventToolbar.append(b);
   }
+  eventToolbar.querySelector('.pb-desk-date-stepper')?.setAttribute('data-desk-local-date','');
+  deskSectionButtons.get('characters')?.setAttribute('data-desk-local-select','');
   window.pbDeskToolbarSelection={
     available:()=>deskActive()&&eventsState.unlocked,
     isOpen:()=>!deskFilter.hidden&&deskSection==='characters',
     open(anchor){deskTaskbarAnchor=anchor;deskSection='characters';deskFilter.hidden=false;renderDeskFilters();syncDeskTools();},
     close(){if(deskTaskbarAnchor){deskFilter.hidden=true;deskTaskbarAnchor=null;syncDeskSectionButtons();}}
   };
+  window.pbDeskInputContext=()=>{
+    const day=eventDate.value||deskToday(),all=deskCharacters(day).map(b=>String(b.cid));
+    const historicalInput=['stats','slots'].includes($('eventsPanel').dataset.deskTab);
+    // A user may deliberately select a known character to register evidence
+    // earlier than its first observed history date. Never assume that by default.
+    const extra=historicalInput&&deskIds!==null&&!deskTags.size&&deskMin===null&&deskCapFilter==='all'?[...deskIds].filter(cid=>!all.includes(cid)&&state.meta.has(cid)):[];
+    return {active:deskActive(),day,ids:[...new Set([...deskEffectiveIds,...extra])],all,locked:!eventsState.unlocked};
+  };
   syncDeskSectionButtons();
   const deskOptions=el('div','pb-desk-options');
   const deskCharControls=el('div','pb-desk-character-tools');
   const deskCharList=el('div','pb-desk-character-list');
   const deskCharPane=el('div','pb-desk-character-pane');
-  const deskAll=deskPill('select all',()=>{deskMin=null;deskPreset='';deskIds=null;renderDeskCharacterOptions();pbRefreshSharedEvents();});
-  const deskNone=deskPill('deselect all',()=>{deskMin=null;deskPreset='';deskIds=new Set();renderDeskCharacterOptions();pbRefreshSharedEvents();});
+  const deskAll=deskPill('select all',()=>{deskMin=null;deskPreset='';deskIds=null;deskTags.clear();deskCapFilter='all';renderDeskCharacterOptions();pbRefreshSharedEvents();window.pbDeskInputSelectionChanged?.();});
+  const deskNone=deskPill('deselect all',()=>{deskMin=null;deskPreset='';deskIds=new Set();deskTags.clear();deskCapFilter='all';renderDeskCharacterOptions();pbRefreshSharedEvents();window.pbDeskInputSelectionChanged?.();});
   deskCharControls.append(deskAll,deskNone);
   const deskSearch=el('input');deskSearch.type='search';deskSearch.placeholder='search…';deskSearch.setAttribute('aria-label','search characters');
   deskCharControls.prepend(deskSearch);
-  deskCharPane.append(deskCharControls,deskCharList);
+  const sharedCapButtons=el('div','pb-desk-shared-cap'),sharedTagButtons=el('div','pb-desk-shared-tags');
+  const sharedCapOptions=['all','capped','uncapped'].map(key=>{
+    const b=deskPill(key,()=>{deskCapFilter=key;deskPreset='';renderDeskCharacterOptions();pbRefreshSharedEvents();window.pbDeskInputSelectionChanged?.();});
+    sharedCapButtons.append(b);return [key,b];
+  });
+  let sharedTagsOpen=false;
+  const sharedTagsToggle=deskPill('tags',()=>{sharedTagsOpen=!sharedTagsOpen;renderDeskCharacterOptions();});sharedCapButtons.append(sharedTagsToggle);
+  const sharedTagOptions=deskTagGrid.map(([kind,label])=>{
+    const b=deskPill('',()=>{deskPreset='';if(deskTags.has(kind))deskTags.delete(kind);else deskTags.add(kind);renderDeskCharacterOptions();pbRefreshSharedEvents();window.pbDeskInputSelectionChanged?.();});
+    b.innerHTML=pbOwnerTagIcon(kind,true);b.setAttribute('aria-label',label);b.title=label;sharedTagButtons.append(b);return [kind,b];
+  });
+  deskCharPane.append(deskCharControls,sharedCapButtons,sharedTagButtons,deskCharList);
   function deskCharacters(day){
     return [...state.meta.values()].filter(bot=>{
       const created=cvKnownCreationDate(bot.cid)||effectiveNewCreationDate(bot.cid);
@@ -29593,17 +29634,23 @@ function pbBulkEventDraft(events,cid,date,tag){
   }
   function renderDeskCharacterOptions(){
     syncDeskSectionButtons();
-    const all=deskCharacters(eventDate.value);
+    const active=deskCharacters(eventDate.value),activeIds=new Set(active.map(b=>String(b.cid)));
+    const historicalInput=['stats','slots'].includes($('eventsPanel').dataset.deskTab);
+    const all=historicalInput?[...active,...[...state.meta.values()].filter(b=>!activeIds.has(String(b.cid)))]:active;
+    sharedTagButtons.hidden=!sharedTagsOpen;deskCharList.hidden=sharedTagsOpen;deskSearch.hidden=sharedTagsOpen;
+    deskPillState(sharedTagsToggle,sharedTagsOpen||deskTags.size>0);
+    for(const [key,b] of sharedCapOptions)deskPillState(b,deskCapFilter===key);
+    for(const [key,b] of sharedTagOptions)deskPillState(b,deskTags.has(key));
     const query=deskSearch.value.trim().toLowerCase();
     deskCharList.replaceChildren();
-    for(const bot of all.filter(b=>((b.name||'')+' '+b.cid).toLowerCase().includes(query))){
+    for(const bot of all.filter(b=>((b.name||'')+' '+b.cid).toLowerCase().includes(query)&&(deskCapFilter==='all'||cvIsCappedBy(String(b.cid),eventDate.value)===(deskCapFilter==='capped')))){
       const cid=String(bot.cid),entry=el('label'),checkbox=el('input');
-      checkbox.type='checkbox';checkbox.checked=deskMin!==null?deskLimitIds.has(cid):deskIds===null||deskIds.has(cid);
+      checkbox.type='checkbox';checkbox.checked=deskMin!==null?deskLimitIds.has(cid):deskIds===null?activeIds.has(cid):deskIds.has(cid);
       checkbox.onchange=()=>{
-        if(deskIds===null)deskIds=deskMin!==null?new Set(deskLimitIds):new Set(all.map(b=>String(b.cid)));
+        if(deskIds===null)deskIds=deskMin!==null?new Set(deskLimitIds):new Set(activeIds);
         deskMin=null;deskPreset='';
         if(checkbox.checked)deskIds.add(cid);else deskIds.delete(cid);
-        syncDeskSectionButtons();pbRefreshSharedEvents();
+        syncDeskSectionButtons();pbRefreshSharedEvents();window.pbDeskInputSelectionChanged?.();
       };
       entry.append(checkbox,el('span','',bot.name||cid));deskCharList.append(entry);
     }
@@ -29655,7 +29702,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   function activateDeskPreset(kind){
     const settings={new:'edited',alert:'growth',tagged:'edited',freeze:'freezes'};
     if(!Object.prototype.hasOwnProperty.call(settings,kind))return false;
-    deskPreset=kind;deskSort=settings[kind];deskMin=kind==='alert'?100000:null;deskIds=null;
+    deskPreset=kind;deskSort=settings[kind];deskMin=kind==='alert'?100000:null;deskIds=null;deskCapFilter='all';
     deskTags.clear();
     deskSortPicker.setAttribute('aria-label','sort characters: '+(kind==='alert'?'latest growth':kind==='tagged'?'last edit / no-edit':kind==='freeze'?'inactivity':'last edit / avatar'));
     deskFilter.hidden=true;syncDeskSectionButtons();pbRefreshSharedEvents();return true;
@@ -29997,7 +30044,7 @@ function pbBulkEventDraft(events,cid,date,tag){
       const eligible=[];
       for(const bot of rows){
         const id=String(bot.cid),created=cvKnownCreationDate(id)||effectiveNewCreationDate(id);
-        if((created&&created>day)||(deskIds!==null&&!deskIds.has(id)))continue;
+        if((created&&created>day)||(deskIds!==null&&!deskIds.has(id))||(deskCapFilter!=='all'&&cvIsCappedBy(id,day)!==(deskCapFilter==='capped')))continue;
         if(!Number.isFinite(bot.messages)){
           let last=-Infinity;
           for(const [d,reading] of view.index?.byCid?.get(id)||[]){
@@ -30012,7 +30059,7 @@ function pbBulkEventDraft(events,cid,date,tag){
         if(limit!==null)deskLimitIds.add(id);
         const noEditToday=noEdits.get(id)?.startsWith(day+'|');
         const recordToday=records.has(id);
-        const matches=kind=>kind==='no-edit'?noEditToday:kind==='ranking'?recordToday:kind==='banned'?status.events.has('banned')||status.tags.has('ban'):status.tags.has(kind)||status.events.has(kind);
+        const matches=kind=>kind==='no-edit'?noEditToday:kind==='ranking'?recordToday:kind==='banned'?status.events.has('banned')||status.tags.has('ban'):kind==='tagged'?status.tags.has('web'):kind==='alert'?status.tags.has('booster'):kind==='freeze'?status.events.has('freeze')||status.events.has('frozen'):status.tags.has(kind)||status.events.has(kind);
         if(deskTags.size&&![...deskTags].some(matches))continue;
         if(noEditToday)status.events.set('no-edit',null);
         if(recordToday)status.events.set('ranking',null);
@@ -30020,6 +30067,10 @@ function pbBulkEventDraft(events,cid,date,tag){
       }
       eligible.sort((a,b)=>deskCompareRows(a,b,deskSort,sortContext));
       rows.splice(0,rows.length,...eligible);
+      const effective=eligible.map(b=>String(b.cid));
+      const changed=effective.join('|')!==deskEffectiveIds.join('|')||deskContextDay!==day;
+      deskEffectiveIds=effective;deskContextDay=day;
+      if(changed)window.pbDeskInputSelectionChanged?.();
       if(showLast&&eligible.some(bot=>Number.isFinite(bot.growth)||(deskSort==='freezes'&&Number.isFinite(statusByCid.get(String(bot.cid))?.freezes)))){
         deskGrowthCaption.textContent=(deskSort==='freezes'?'freezes':'growth')+' · '+growthDay.slice(8)+'/'+growthDay.slice(5,7);
         deskGrowthCaption.hidden=false;
@@ -30065,9 +30116,10 @@ function pbBulkEventDraft(events,cid,date,tag){
     deskPinFrame=0;
     const rect=deskToolbarAnchor.getBoundingClientRect();
     const rail=document.getElementById('pbSharedQuickRail')?.shadowRoot?.querySelector('.quick-rail-inner')?.getBoundingClientRect();
-    const top=Math.max(0,rail?.bottom||0)+4;
+    const tabRect=document.getElementById('pbDeskInputTabs')?.getBoundingClientRect();
+    const top=Math.max(0,rail?.bottom||0,tabRect?.bottom||0)+4;
     const height=eventToolbar.getBoundingClientRect().height;
-    const pinned=deskActive()&&eventsState.unlocked&&rect.width>0&&rect.top<=top&&eventPrivate.getBoundingClientRect().bottom>=top+height;
+    const pinned=deskActive()&&(!window.pbDeskInputActive||window.pbDeskInputActive('events'))&&eventsState.unlocked&&rect.width>0&&rect.top<=top&&eventPrivate.getBoundingClientRect().bottom>=top+height;
     if(pinned){
       if(!eventToolbar.classList.contains('pb-desk-toolbar-pinned'))deskToolbarGap=parseFloat(getComputedStyle(eventToolbar).marginBottom)||0;
       deskToolbarAnchor.style.minHeight=(height+deskToolbarGap)+'px';
@@ -30087,6 +30139,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   // A swipe must be intentionally horizontal; do not capture normal vertical scrolling,
   // a gesture inside an editor, or one that would discard an unsaved tag or note.
   let deskTouch=null,deskSwipeClickUntil=0;
+  window.pbDeskEventPending=()=>deskEventEditPending();
   function deskEventEditPending(){
     if(photoBusy||saveStatus.textContent==='saving…')return true;
     if(!eventBot.value||!eventRows.contains(eventForm)||eventsState.filterAll)return false;
@@ -30173,7 +30226,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     [...eventRows.querySelectorAll('[data-pb-event-edit-row]')].find(x=>x.dataset.pbEventEditRow===cid)?.focus({preventScroll:true});
   });
   eventSearch.addEventListener('input',pbRefreshSharedEvents);
-  eventDate.addEventListener('change',()=>{if(!bulkBusy)resetBulkEvents();if(deskActive()&&!deskFilter.hidden&&deskSection==='characters')renderDeskCharacterOptions();pbRefreshSharedEvents();});
+  eventDate.addEventListener('change',()=>{if(!bulkBusy)resetBulkEvents();if(deskActive()&&!deskFilter.hidden&&deskSection==='characters')renderDeskCharacterOptions();pbRefreshSharedEvents();window.pbDeskInputDateChanged?.();});
 
   const freezeRoot=$('dashboardFreeze'),freezeSearch=el('input'),freezeDate=el('input'),freezeToolbar=el('div','pb-shared-toolbar pb-freeze-tools');
   const freezeList=el('ul','pb-shared-list');freezeList.id='pbSharedFreezeBots';
@@ -30836,11 +30889,11 @@ function pbBulkEventDraft(events,cid,date,tag){
   const web=el('section');web.id='pbWebHub';web.hidden=true;
   const webTitle=el('h2','','web & links'), webTools=el('div','pb-web-tools'), webBody=el('div');
   const profile=el('button','','open web profile ↗');profile.type='button';profile.onclick=()=>$('dashboardProfileShortcut')?.click();webTools.append(profile);
-  const eventLink=el('button','','edit pure event ↗');eventLink.type='button';eventLink.onclick=()=>{dashboardShowView('events');eventMode('edit');};webTools.append(eventLink);
+  const eventLink=el('button','','edit pure event ↗');eventLink.type='button';eventLink.onclick=()=>{if(window.pbDeskInputActive?.('web'))window.pbDeskInputSelect('events');else dashboardShowView('events');eventMode('edit');};webTools.append(eventLink);
   web.append(webTitle,webTools,webBody);$('dashboardMore').before(web);
   let webMode='characters';
   const readWeb=()=>{try{return JSON.parse(localStorage.getItem('pb-web-observations-v1:'+EVENTS_PROFILE))||{};}catch(_){return {};}};
-  const writeWeb=data=>{try{localStorage.setItem('pb-web-observations-v1:'+EVENTS_PROFILE,JSON.stringify(data));return true;}catch(_){return false;}};
+  const writeWeb=data=>{try{localStorage.setItem('pb-web-observations-v1:'+EVENTS_PROFILE,JSON.stringify(data));window.pbDeskInputSaved?.('web');return true;}catch(_){return false;}};
   const eventsForWeb=()=>[...(eventsState.events||[])].sort((a,b)=>String(b.date).localeCompare(String(a.date))||
     String(b.updatedAt||b.createdAt||'').localeCompare(String(a.updatedAt||a.createdAt||'')));
   const webStatus=event=>{
@@ -30855,7 +30908,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(name)b.setAttribute('aria-label',name);
     return b;
   };
-  const webDate=()=>new Date().toLocaleDateString('sv-SE');
+  const webDate=()=>window.pbDeskInputActive?.('web')?window.pbDeskInputContext().day:new Date().toLocaleDateString('sv-SE');
   const webGreeting=(obs,cid)=>Object.prototype.hasOwnProperty.call(obs.greetings||{},cid)?obs.greetings[cid]:null;
   const webDialog=el('dialog','pb-web-dialog');
   webDialog.setAttribute('aria-labelledby','pbWebDialogTitle');
@@ -30902,7 +30955,8 @@ function pbBulkEventDraft(events,cid,date,tag){
     },null,cid);
   }
   function webPreset(cid){
-    const obs=readWeb(),current=webGreeting(obs,cid);
+    const obs=readWeb(),desk=window.pbDeskInputActive?.('web')?window.pbDeskInputContext():null,historical=desk&&desk.day<new Date().toLocaleDateString('sv-SE');
+    const current=historical?(obs.changes||[]).filter(e=>e.kind==='greeting'&&e.cid===cid&&e.date===desk.day).at(-1):webGreeting(obs,cid);
     const check=el('select');
     for(const [value,name] of [['','not checked'],['present','preset greeting present'],['absent','no preset greeting']]){
       const option=el('option','',name);option.value=value;check.append(option);
@@ -30916,10 +30970,15 @@ function pbBulkEventDraft(events,cid,date,tag){
       const status=check.value,text=area.value.trim();
       if(text&&status==='absent')return 'clear the text or mark the greeting as present';
       const data=readWeb(),greetings={...(data.greetings||{})};
+      if(historical){
+        const label=status==='absent'?'preset greeting · not present':status||text?'preset greeting · present':'preset greeting check cleared';
+        if(!webChanges(data,{cid,kind:'greeting',status:status|| (text?'present':''),text,label}))return 'could not save on this device';
+        return;
+      }
       if(status||text)greetings[cid]={status:status||'present',text,date:webDate()};
       else delete greetings[cid];
       const label=status==='absent'?'preset greeting · not present':status||text?'preset greeting · present':'preset greeting check cleared';
-      if(!webChanges({...data,greetings},{cid,label}))return 'could not save on this device';
+      if(!webChanges({...data,greetings},{cid,kind:'greeting',status:status||(text?'present':''),text,label}))return 'could not save on this device';
     },null,cid);
   }
   function webNetwork(cid,ids,index){
@@ -31053,10 +31112,12 @@ function pbBulkEventDraft(events,cid,date,tag){
   window.pbRenderWebHub=webRender;
   function webRender(){
     if(web.hidden)return;
-    const obs=readWeb(),observations=eventsForWeb(),latestWeb=new Map();
-    const ids=[...state.meta.keys()].map(String);
+    const obs=readWeb(),desk=window.pbDeskInputActive?.('web')?window.pbDeskInputContext():null,observations=eventsForWeb().filter(e=>!desk||e.date<=desk.day),latestWeb=new Map();
+    const ids=[...state.meta.keys()].map(String).filter(cid=>!desk||desk.all.includes(cid));
+    const shownIds=desk?new Set(desk.ids):null;
+    const historical=desk&&desk.day<new Date().toLocaleDateString('sv-SE');
     // Only the web feed uses these observations. They never enter Events analytics.
-    const lastChange=webLastChanges(ids,observations,obs.changes);
+    const lastChange=webLastChanges(ids,observations,(obs.changes||[]).filter(e=>!desk||e.date<=desk.day));
     const manual=obs.manual??Array.isArray(obs.order);
     for(const event of observations){
       if(!event.cid)continue;
@@ -31072,8 +31133,9 @@ function pbBulkEventDraft(events,cid,date,tag){
       }));
       history.push(...[...(obs.changes||[])].reverse());
       history.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
-      for(const item of history)cvUpgradeRow(webBody,item.date+' · '+cvBotName(item.cid),item.label);
-      if(!history.length)cvUpgradeRow(webBody,'no pure events saved','—');
+      const shown=desk?history.filter(e=>e.date===desk.day&&shownIds.has(String(e.cid))):history;
+      for(const item of shown)cvUpgradeRow(webBody,item.date+' · '+cvBotName(item.cid),item.label);
+      if(!shown.length)cvUpgradeRow(webBody,'—','');
       return;
     }
     if(webMode==='subscribed'){
@@ -31098,11 +31160,11 @@ function pbBulkEventDraft(events,cid,date,tag){
         if(writeWeb({...readWeb(),manual:!manual}))webRender();
         else counter.textContent='could not save on this device';
       },'web order: '+(manual?'manual · no edit':'latest edit / avatar'));
-      webNotice=counter;toolbar.append(search,swap,counter);webBody.append(toolbar);
+      webNotice=counter;if(!desk)toolbar.append(search,swap,counter);else toolbar.append(counter);webBody.append(toolbar);
       rows=el('div','pb-web-complete-list');webBody.append(rows);
       search.oninput=()=>{webQuery=search.value;webFilterRows(search,rows,counter);};
     }
-    const selected=webMode==='links'?ids.filter(cid=>webTags.has(cid)):ids;
+    const selected=ids.filter(cid=>(!shownIds||shownIds.has(cid))&&(webMode!=='links'||webTags.has(cid)));
     for(const cid of selected){
       const row=el('div','pb-web-row'),meta=state.meta.get(cid);
       const label=el('span','',cvBotName(cid));
@@ -31118,14 +31180,20 @@ function pbBulkEventDraft(events,cid,date,tag){
     }
       }
       const action=el('span','pb-web-order');
-      if(webMode==='subscribed'){
+      if(webMode==='subscribed'&&historical){
+        const reading=(obs.changes||[]).filter(e=>e.kind==='subscribed'&&e.cid===cid&&e.date===desk.day).at(-1);
+        for(const [value,name] of [[true,'yes'],[false,'no']]){
+          const button=webAction(name,()=>{const current=readWeb();if(webChanges(current,{cid,kind:'subscribed',value,label:'web subscribed · '+name})){webRender();webRestoreRow(cid);}});
+          button.setAttribute('aria-pressed',String(reading?.value===value));action.append(button);
+        }
+      }else if(webMode==='subscribed'){
         const check=document.createElement('input');check.type='checkbox';check.checked=(obs.subscribed||[]).includes(cid);
         check.setAttribute('aria-label','observed in web subscribed: '+cvBotName(cid));check.onchange=()=>{
           const next=readWeb(),list=new Set(next.subscribed||[]);if(check.checked)list.add(cid);else list.delete(cid);next.subscribed=[...list];
-          if(!writeWeb(next))check.checked=!check.checked;
+          if(!(desk?webChanges(next,{cid,kind:'subscribed',value:check.checked,label:'web subscribed · '+(check.checked?'yes':'no')}):writeWeb(next)))check.checked=!check.checked;
         };action.append(check);
       }else if(webMode==='network'){
-        const links=(obs.network||[]).map((item,i)=>({item,i})).filter(({item})=>String(item.cid)===cid);
+        const links=(obs.network||[]).map((item,i)=>({item,i})).filter(({item})=>String(item.cid)===cid&&(!desk||item.date<=desk.day));
         for(const {item,i} of links){
           const caption=(item.targetCid?cvBotName(item.targetCid):'observation')+(item.text?' · '+item.text:'');
           const edit=webAction(caption,()=>webNetwork(cid,ids,i),'edit link or observation: '+caption);
@@ -31133,7 +31201,7 @@ function pbBulkEventDraft(events,cid,date,tag){
           label.append(line);
         }
         action.append(webAction('+ link',()=>webNetwork(cid,ids),'link character: '+cvBotName(cid)));
-        if(manual)action.append(webAction('#'+(ids.indexOf(cid)+1),()=>webPosition(cid,ids),'change web position for '+cvBotName(cid)));
+        if(manual&&!historical)action.append(webAction('#'+(ids.indexOf(cid)+1),()=>webPosition(cid,ids),'change web position for '+cvBotName(cid)));
       }else{
         const raw=meta?.url||'';
         try{const u=new URL(raw);if(u.protocol==='https:'&&(u.hostname==='www.polybuzz.ai'||u.hostname==='polybuzz.ai')){
@@ -31141,15 +31209,15 @@ function pbBulkEventDraft(events,cid,date,tag){
         }}catch(_){}
       }
       if(webMode==='characters'){
-        const saved=webGreeting(obs,cid);
+        const saved=historical?(obs.changes||[]).filter(e=>e.kind==='greeting'&&e.cid===cid&&e.date===desk.day).at(-1):webGreeting(obs,cid);
         const text=saved?.status==='present'?'preset ✓':saved?.status==='absent'?'no preset':'check greeting';
         action.append(webAction(text,()=>webPreset(cid),'preset greeting check: '+cvBotName(cid)));
-        if(!manual)action.append(webAction('no-edit',()=>webMarkNoEdit(cid),'mark no-edit for '+cvBotName(cid)));
-        if(manual)action.append(webAction('#'+(ids.indexOf(cid)+1),()=>webPosition(cid,ids),'change web position for '+cvBotName(cid)));
+        if(!manual||historical)action.append(webAction('no-edit',()=>webMarkNoEdit(cid),'mark no-edit for '+cvBotName(cid)));
+        if(manual&&!historical)action.append(webAction('#'+(ids.indexOf(cid)+1),()=>webPosition(cid,ids),'change web position for '+cvBotName(cid)));
       }
       row.append(label,action);rows.append(row);
     }
-    if(isFullList)webFilterRows(search,rows,counter);
+    if(isFullList){if(desk){counter.textContent=rows.childElementCount+' characters';}else webFilterRows(search,rows,counter);}
     if(!selected.length)cvUpgradeRow(webBody,'no matching saved characters','—');
   }
   addTabs(web,webBody,[['characters','characters'],['subscribed','subscribed'],['links','share links'],['network','network'],['history','history']],key=>{webMode=key;webRender();},'pb-rank-tabs')('characters');
@@ -31987,7 +32055,7 @@ body.dashboard-shell.pb-charts-preview #pbGraphControlPanel .pb-preview-filter-r
  window.pbChartsPreviewEvents=renderEventsTab;window.pbChartsPreviewGraph=()=>tabs('graph');
  mountMenus();tabs('graph');
 })();</script>
-<script src="official-analytics.js?v=16"></script>
+<script src="official-analytics.js?v=17"></script>
 <style id="pb-approved-grouped-tags">
 body.dashboard-shell .pb-grouped-tags{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:0}
 body.dashboard-shell .pb-grouped-tags .pb-owner-tag{--pb-owner-tag-size:15px}
@@ -33025,5 +33093,7 @@ body.dashboard-shell.pb-charts-preview .pb-research-event-grid>button[data-event
   syncUI();
 })();
 </script>
+<link rel="stylesheet" href="creator-desk-input.css?v=1">
+<script src="creator-desk-input.js?v=1"></script>
 </body>
 </html>
