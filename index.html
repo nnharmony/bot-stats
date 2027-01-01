@@ -25989,13 +25989,14 @@ const chromeStyle=document.createElement('style');chromeStyle.textContent=HOME_S
 .shared-profile-stat .profile-level-badge img{width:77px;max-width:100%;height:auto;max-height:27px;object-fit:contain}
 .shared-profile-stat .level-fallback{font-family:var(--font-heavy);font-size:17px;color:#c0acc8}
 .level-stat{grid-column:3;grid-row:1;justify-content:center;justify-self:stretch}
-.subscriber-meter{grid-column:3;grid-row:2;position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));height:100%;min-width:0;align-self:stretch;z-index:1}
-.subscriber-dots{position:absolute;inset:0;display:grid;grid-template-columns:repeat(40,minmax(0,1fr));place-items:center;pointer-events:none}
-.subscriber-dots span{width:clamp(1.7px,.60vw,2.7px);height:clamp(1.7px,.60vw,2.7px);border-radius:50%;background:#c0acc8;opacity:.82}
-.subscriber-dots .filled{background:#ad587a;opacity:1}
-.subscriber-meter .subscriber-step{position:relative;min-width:0;border:0;padding:0;border-radius:4px;background:transparent;touch-action:manipulation}
+.header-cv-meter{grid-column:3;grid-row:2;position:relative;display:grid;align-items:center;height:100%;min-width:0;align-self:stretch}
+.header-cv-track{height:9px;border-radius:999px;overflow:hidden;background:#443a4b}
+.header-cv-fill{height:100%;border-radius:0;background:linear-gradient(90deg,#ee9ed4 0%,#c38add 55%,#9365d0 100%);min-width:0}
+.subscriber-stat{grid-column:3;grid-row:3;justify-self:stretch;justify-content:center;gap:clamp(2px,.65vw,3px)}
+.subscriber-count-control{display:inline-flex;align-items:center;min-width:0;flex:none}
+.subscriber-stat>a,.subscriber-count-control>a{display:flex;align-items:center;min-height:25px;line-height:1.15}
+.subscriber-stat .subscriber-step{display:grid;place-items:center;flex:none;width:clamp(13px,4.1vw,18px);height:25px;min-width:0;border:0;padding:0;border-radius:4px;background:transparent;color:inherit;font:inherit;font-size:clamp(14px,4.5vw,17px);line-height:1;touch-action:manipulation}
 .subscriber-step:focus-visible{outline:2px solid #c9accd;outline-offset:-2px}
-.subscriber-stat{grid-column:3;grid-row:3;justify-self:center;justify-content:center;gap:clamp(6px,3vw,13px)}
 @media(max-width:355px){.profile-main{grid-template-columns:clamp(53px,18.5vw,65px) minmax(0,1fr) minmax(0,1.12fr);column-gap:9px;padding-inline:12px 5px}.identity-top h1{font-size:clamp(20px,6.6vw,23px)}.identity-top .edit-profile{gap:2px}}
 .bottom-nav{box-sizing:border-box;min-height:0;padding:5px 8px calc(5px + env(safe-area-inset-bottom,0px));gap:4px}
 .bottom-nav :is(a,button){box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:44px;margin:0;padding:2px 3px;border-radius:10px;font:inherit;font-size:10px;line-height:1.15}
@@ -26389,13 +26390,15 @@ function links(){
 function profile(value){
  const meta=dashboardGetProfileMeta(),name=meta.username||'Naila';
  const count=dashboardCurrentSubscribers(),subscribers=num(count),characters=state.bots.length?num(state.bots.length):'—';
- const goal=Number(analyticsState?.settings?.subscriberGoal);
- const hasGoal=Number.isFinite(count)&&Number.isFinite(goal)&&goal>0;
- const start=hasGoal?pbSubscriberGoalRangeStart(goal):0;
- const progress=hasGoal?Math.max(0,Math.min(1,(count-start)/Math.max(1,goal-start))):0;
- const dotCount=Math.round(progress*40);
- const dots=Array.from({length:40},(_,i)=>i<dotCount?'<span class="filled"></span>':'<span></span>').join('');
- const meter=hasGoal?' role="progressbar" aria-label="subscriber goal progress" aria-valuenow="'+Math.round(progress*100)+'" aria-valuetext="'+count+' subscribers; goal '+goal+'"':' aria-hidden="true"';
+ const range=dashboardLevelRange(value);
+ const hasCv=Number.isFinite(value);
+ const progress=!hasCv?0:Number.isFinite(range.max)&&range.max>range.min
+   ?Math.max(0,Math.min(100,(value-range.min)/(range.max-range.min)*100)):100;
+ const cvProgressText=!hasCv?'creator value unavailable':Number.isFinite(range.max)&&range.max>value
+   ?fmt.format(value)+' / '+fmt.format(range.max)+' cv · '+fmt.format(range.max-value)+' to Lv'+(range.level?range.level+1:1)
+   :fmt.format(value)+' cv';
+ const meter=' role="progressbar" aria-label="creator level progress" aria-valuemin="0" aria-valuemax="100"'+
+   (hasCv?' aria-valuenow="'+Math.round(progress)+'"':'')+' aria-valuetext="'+esc(cvProgressText)+'" title="'+esc(cvProgressText)+'"';
  const crownSrc=document.querySelector('.dashboard-identity-characters .dashboard-identity-crown')?.getAttribute('src');
  const characterCrown=crownSrc?'<img class="shared-characters-crown" src="'+esc(crownSrc)+'" alt="">':'';
  const initials='<span class="avatar-initial">'+esc(name.slice(0,1))+'</span>';
@@ -26407,10 +26410,11 @@ function profile(value){
   '<a class="shared-profile-stat character-stat" href="#bots" data-action="bots"><small>characters</small><strong>'+esc(characters)+'</strong></a></div>'+
   '<div class="shared-profile-stats" aria-label="creator totals">'+
   '<button class="shared-profile-stat level-stat" type="button" data-action="cv" aria-label="open creator level hub"><span class="profile-level-badge">'+badge(value)+'</span></button>'+
-  '<div class="subscriber-meter"><div class="subscriber-dots"'+meter+'>'+dots+'</div>'+
-  '<button type="button" class="subscriber-step" data-proxy="pbPillMinus" aria-label="subtract 1 subscriber" title="−1 subscriber"></button>'+
-  '<button type="button" class="subscriber-step" data-proxy="pbPillPlus" aria-label="add 1 subscriber" title="+1 subscriber"></button></div>'+
-  '<a class="shared-profile-stat subscriber-stat" href="#subscribers" data-action="subscribers"><small>subscribers</small><strong>'+esc(subscribers)+'</strong></a></div></div>';
+  '<div class="header-cv-meter"><div class="header-cv-track"'+meter+'><div class="header-cv-fill" style="width:'+progress+'%"></div></div></div>'+
+  '<div class="shared-profile-stat subscriber-stat"><a href="#subscribers" data-action="subscribers"><small>subscribers</small></a>'+
+  '<div class="subscriber-count-control"><button type="button" class="subscriber-step" data-proxy="pbPillMinus" aria-label="subtract 1 subscriber" title="−1 subscriber">‹</button>'+
+  '<a href="#subscribers" data-action="subscribers" aria-label="open subscribers"><strong>'+esc(subscribers)+'</strong></a>'+
+  '<button type="button" class="subscriber-step" data-proxy="pbPillPlus" aria-label="add 1 subscriber" title="+1 subscriber">›</button></div></div></div></div>';
  const date=getLatestEntry()?.date;
  const displayedDate=date?new Date(date+'T12:00:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'';
  const stamp=(document.getElementById('updated')?.textContent||'').match(/^update:\s*(\d{2})\/(\d{2})\/(\d{4})\s*~\s*(\d{1,2}:\d{2}:\d{2})$/);
