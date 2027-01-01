@@ -8,6 +8,17 @@
   const $=id=>document.getElementById(id);
   const el=(name,cls='',value='')=>{const n=document.createElement(name);if(cls)n.className=cls;if(value)n.textContent=value;return n};
   const items=[['subs','subs'],['stats','stats'],['analytics','analytics'],['cv','cv'],['slots','top slots'],['events','events'],['web','web'],['check','✓']];
+  // The same line glyphs used in the existing tracker menu and taskbar.
+  const svg=(mark)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+mark+'</svg>';
+  const icons={
+    subs:svg('<path d="M5 19v-8a7 7 0 1 1 14 0v8l-3.5-2-3.5 2-3.5-2L5 19Z"/><circle cx="9.5" cy="11" r=".8" fill="currentColor" stroke="none"/><circle cx="14.5" cy="11" r=".8" fill="currentColor" stroke="none"/>'),
+    stats:svg('<path d="M12 3.5a8.5 8.5 0 0 0-8.5 8.5c0 1.65.46 3.19 1.26 4.5l-.5 3.3 3.4-1.1A8.5 8.5 0 1 0 12 3.5Z"/><path d="M9.3 9.8H11l-.35 3.3h-1.7Zm4.8 0h1.7l-.35 3.3h-1.7Z" fill="currentColor" stroke="none"/>'),
+    analytics:svg('<path d="M4 20V12h3v8m4 0V4h3v16m4 0V8h3v12"/>'),
+    cv:svg('<path d="m3 7 5 4 4-7 4 7 5-4-2 13H5Z" stroke-width="1.6"/>'),
+    slots:svg('<path d="M12 20 4.5 12.6C-1 7 6.8 0 12 6c5.2-6 13 1 7.5 6.6Z"/>'),
+    events:svg('<path d="m12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2Z" stroke-width="1.5"/>'),
+    web:PB_PURE_MARK
+  };
   const bar=el('nav','pb-desk-input-tabs');bar.id='pbDeskInputTabs';bar.setAttribute('role','tablist');bar.setAttribute('aria-label','Creator Desk');
   const head=el('div','pb-desk-input-head'),caption=el('span','pb-desk-input-day');
   caption.setAttribute('aria-live','polite');head.append(caption);
@@ -41,6 +52,10 @@
     const b=button(label,()=>select(key),'pb-desk-input-tab');b.dataset.deskTab=key;b.id='pbDeskInput-'+key;
     b.setAttribute('role','tab');b.setAttribute('aria-controls',key==='events'?'eventsPrivate':key==='check'?'pbDeskDayCheck':mount.id);
     b.setAttribute('aria-label',key==='check'?'day check':label);
+    if(icons[key]){
+      b.innerHTML=icons[key];
+      b.title=label;
+    }
     bar.append(b);buttons.set(key,b);
   }
   bar.addEventListener('keydown',e=>{
