@@ -29942,7 +29942,8 @@ function pbBulkEventDraft(events,cid,date,tag){
     const metric=deskSort==='messages'?bot.messages:deskSort==='freezes'?deskStatus?.freezes:null;
     const metricLabel=deskSort==='messages'?'messages':metric===1?'day':'days';
     const extra=deskStatus&&character&&deskSort!=='newest'&&Number.isFinite(metric)&&(deskSort!=='freezes'||metric>0)&&!(deskActive()&&deskSort==='messages')?`<small class="pb-desk-metric">${fmt.format(metric)} ${metricLabel}</small>`:'';
-    const standing=deskActive()&&character?`<span class="pb-desk-message-stand" aria-label="messages: ${Number.isFinite(bot.messages)?fmt.format(bot.messages):'—'}">${Number.isFinite(bot.messages)?fmt.format(bot.messages):'—'}</span>`:'';
+    const standingValue=Number.isFinite(bot.messages)?fmt.format(Math.round(bot.messages)):'—';
+    const standing=deskActive()&&character?`<span class="pb-desk-message-stand" aria-label="messages: ${standingValue}">${standingValue}</span>`:'';
     return `<li class="pb-shared-bot-row pb-event-edit-row${rowToggle?' pb-desk-click-row':''}${expanded?' pb-desk-expanded':''}" data-pb-shared-cid="${archiveEscape(cid)}" data-pb-desk-url="${archiveEscape(bot.url||'')}">
       <div class="pb-shared-bot-main"><span class="pb-event-row-photo" aria-hidden="true">${photo}</span>
         <div class="pb-event-row-name">${deskActive()?`<span class="pb-desk-bot-heading">${rowToggle?`<span class="pb-bot-identity" title="${nameLabel}">${nameLabel}</span>`:pbSharedBotIdentity(bot,null,label)}${extraCid}</span>`:pbSharedBotIdentity(bot,null,label)}${details?`<div class="pb-event-row-details${deskActive()?' pb-grouped-tags pb-desk-tag-row':''}">${details}</div>`:''}</div>
