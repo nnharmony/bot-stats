@@ -26126,27 +26126,35 @@ const icon=id=>'<svg aria-hidden="true"><use href="#i-'+id+'"/></svg>';
 const num=n=>Number.isFinite(n)?fmt.format(n):'—';
 const signed=n=>Number.isFinite(n)?(n>0?'+':'')+fmt.format(n):'—';
 const dateText=date=>/^\d{4}-\d{2}-\d{2}$/.test(date||'')?new Date(date+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}).toLowerCase():'';
-const sharedDates={period:'1',from:'',to:''};
-function sharedDateRange(){
- const ledger=Boolean(window.pbMoreViewActive?.('ledger'));
+const sharedDates={period:'1',from:'',mode:'date',chosen:false};
+let sideSelectedDay='';
+const sharedSelectedDay=()=>sideSelectedDay||trackerToday();
+function sharedDateBounds(){
  const baseDates=pbPortfolioDates();
- const ledgerDates=ledger?cvSortedEntriesAsc().map(entry=>entry.date).filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date)):[];
- const dates=ledgerDates.length?[...new Set([...baseDates,...ledgerDates])].sort():baseDates;
- const latest=ledger?dates.at(-1)||'':getLatestEntry()?.date||dates.at(-1)||'';
- const earliest=dates[0]||latest;
- const picked=sharedDates.to||latest;
- const to=ledger?picked:(picked&&picked<earliest?earliest:picked);
- const previous=dates.filter(day=>day<to).at(-1)||to;
+ const ledgerDates=cvSortedEntriesAsc().map(entry=>entry.date).filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date));
+ const dates=[...new Set([...baseDates,...ledgerDates])].sort();
+ const to=sharedSelectedDay(),earliest=dates[0]&&dates[0]<to?dates[0]:to,latest=trackerToday();
+ return {dates,to,earliest,latest};
+}
+function sharedPeriodRange(){
+ const {dates,to,earliest,latest}=sharedDateBounds();
+ const previous=rankingsAddDays(to,-1);
  const planned=sharedDates.period==='1'?previous:sharedDates.period==='all'?earliest:
   sharedDates.period==='custom'?sharedDates.from||previous:rankingsAddDays(to,-Number(sharedDates.period));
  const from=planned&&planned<earliest?earliest:planned;
  return {from:from&&from<=to?from:to,to,earliest,latest};
 }
+function sharedDateRange(){
+ const range=sharedPeriodRange();
+ return sharedDates.mode==='date'?{...range,from:range.to}:range;
+}
 function sharedBotRange(range){
  const dates=pbPortfolioDates().filter(day=>day>=range.from&&day<=range.to);
- return {baseline:dates[0]||'',to:dates.at(-1)||''};
+ const baseline=range.from===range.to?pbPortfolioDates().filter(day=>day<range.to).at(-1):dates[0];
+ return {baseline:baseline||dates[0]||'',to:dates.at(-1)||''};
 }
 window.pbSharedHeaderBotRange=()=>sharedBotRange(sharedDateRange());
+window.pbSharedDateSelection=()=>({...sharedDateRange(),mode:sharedDates.mode,chosen:sharedDates.chosen,period:sharedDates.period});
 let activePage=0,rankingTab='top slots',renderQueued=false,saving=false,lastNews=[],cvDraft=null;
 const pages=$('#magazinePages');
 const pageNames=['today','rankings','buzz','status','more •••'];
@@ -26696,7 +26704,7 @@ navStyle.textContent=`
 `;
 const sharedDateRow=document.createElement('div');
 sharedDateRow.className='shared-date-row';sharedDateRow.setAttribute('role','group');sharedDateRow.setAttribute('aria-label','shared viewing period');
-sharedDateRow.innerHTML='<select aria-label="Tracker range"><option value="latest">latest</option><option value="1">24H</option><option value="7">7D</option><option value="30">30D</option><option value="all">all</option><option value="custom">custom</option></select><label><span aria-hidden="true">from</span><input type="date" aria-label="Tracker from date"></label><label><span aria-hidden="true">to</span><input type="date" aria-label="Tracker to date"></label>';
+sharedDateRow.innerHTML='<div class="side-date-line" data-date-line="date"><button type="button" class="side-mode-button" data-date-mode="date">date</button><div class="side-date-stepper"><button type="button" class="side-date-step" aria-label="previous date">‹</button><button type="button" class="side-date-value" aria-label="Tracker date" aria-expanded="false">—</button><button type="button" class="side-date-step" aria-label="next date">›</button></div></div><div class="side-date-line" data-date-line="period"><select aria-label="Tracker range"><option value="1">24H</option><option value="7">7D</option><option value="30">30D</option><option value="all">all</option><option value="custom">custom</option></select><label class="side-date-native"><span aria-hidden="true">from</span><input type="date" aria-label="Tracker from date"></label><label class="side-date-native"><span aria-hidden="true">to</span><input type="date" aria-label="Tracker to date"></label></div>';
 navRoot.append(navStyle,$('.hub-grid'));
 sharedDateRow.id='pbToolbarDates';sharedDateRow.hidden=true;
 const dateButton=document.createElement('button');dateButton.type='button';
@@ -26719,83 +26727,40 @@ document.addEventListener('pointerdown',event=>{
 });
 const rangePicker=sharedDateRow.querySelector('select');
 const [rangeFrom,rangeTo]=sharedDateRow.querySelectorAll('input');
-const sharedDateStepper=document.createElement('div');sharedDateStepper.className='side-date-stepper';
-const sharedDateStepButton=(label,d,delta)=>{
- const b=document.createElement('button');b.type='button';b.className='side-date-step';b.setAttribute('aria-label',label);b.title=label;
- b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
- b.addEventListener('click',()=>stepSharedDate(delta));return b;
-};
-const sharedDatePrev=sharedDateStepButton('previous date','m14.5 5.5-6.5 6.5 6.5 6.5',-1);
-const sharedDateNext=sharedDateStepButton('next date','m9.5 5.5 6.5 6.5-6.5 6.5',1);
-const sharedDateLabel=rangeTo.parentElement;
-sharedDateLabel.before(sharedDateStepper);sharedDateStepper.append(sharedDatePrev,sharedDateLabel,sharedDateNext);
-function syncSharedDateStepper(){
- const value=rangeTo.value;
- sharedDateLabel.title=value?value.split('-').reverse().join('/'):'date';
- sharedDatePrev.disabled=rangeTo.disabled||!value||!!rangeTo.min&&value<=rangeTo.min;
- sharedDateNext.disabled=rangeTo.disabled||!value||!!rangeTo.max&&value>=rangeTo.max;
-}
-function stepSharedDate(delta){
- if(rangeTo.disabled||!rangeTo.value)return;
- const next=rankingsAddDays(rangeTo.value,delta);
- if(!next||(rangeTo.min&&next<rangeTo.min)||(rangeTo.max&&next>rangeTo.max))return;
- closeSideWheel();
- if(!window.pbDeskDateSelection?.read()){sideSelectedDay=next;sharedDates.to=next;}
- rangeTo.value=next;rangeTo.dispatchEvent(new Event('change',{bubbles:true}));
-}
-const deskTodayShortcut=document.createElement('button');
-deskTodayShortcut.type='button';deskTodayShortcut.hidden=true;deskTodayShortcut.textContent='today';
-sharedDateRow.append(deskTodayShortcut);
-deskTodayShortcut.addEventListener('click',()=>{
- const desk=window.pbDeskDateSelection?.read();if(!desk)return;
- window.pbDeskDateSelection.set(desk.max);syncSharedDateInputs();
-});
+const dateModeButton=sharedDateRow.querySelector('[data-date-mode="date"]');
+const sharedDateValue=sharedDateRow.querySelector('.side-date-value');
+const [sharedDatePrev,sharedDateNext]=sharedDateRow.querySelectorAll('.side-date-step');
 const heatPeriodOptions=[14,60,90].map(days=>new Option(days+'D',String(days)));
+const fullSharedDate=value=>value?value.split('-').reverse().join('/'):'—';
 function syncSharedDateInputs(){
  const desk=window.pbDeskDateSelection?.read();
- sharedDateRow.toggleAttribute('data-event-date',Boolean(desk));
- sharedDateRow.setAttribute('aria-label',desk?'event date':'shared viewing period');
- deskTodayShortcut.hidden=!desk;deskTodayShortcut.disabled=!!desk?.disabled;
- rangeTo.disabled=!!desk?.disabled;
- rangeTo.setAttribute('aria-label',desk?'Creator Desk date':'Tracker to date');
- if(desk){
-  rangeTo.value=desk.value;rangeTo.min='';rangeTo.max=desk.max;
-  rangeTo.previousElementSibling.textContent=desk.value.slice(8)+'/'+desk.value.slice(5,7);
-  syncSharedDateStepper();
-  return;
- }
  const heat=window.pbHeatmapToolbarDates?.read();
- if(heat){
-  for(const option of heatPeriodOptions)if(option.parentNode!==rangePicker)rangePicker.insertBefore(option,[...rangePicker.options].find(next=>Number(next.value)>Number(option.value)||next.value==='all'));
- }else for(const option of heatPeriodOptions)option.remove();
- const range=heat||sharedDateRange();
- for(const [field,value,empty] of [[rangeFrom,range.from,'from'],[rangeTo,range.to,'to']]){
-  field.value=value;
-  field.min=range.earliest;field.max=range.latest;
-  field.previousElementSibling.textContent=value?value.slice(8)+'/'+value.slice(5,7)+(field===rangeTo?'':'/'+value.slice(2,4)):empty;
+ const initialHeat=Boolean(heat)&&!sharedDates.chosen;
+ const baseRange=sharedPeriodRange(),range=initialHeat?{...baseRange,from:baseRange.earliest}:baseRange;
+ const day=sharedSelectedDay(),disabled=!!desk?.disabled;
+ const heatOptions=Boolean(heat)||heatPeriodOptions.some(o=>o.value===sharedDates.period);
+ for(const option of heatPeriodOptions){
+  if(heatOptions&&option.parentNode!==rangePicker)rangePicker.insertBefore(option,[...rangePicker.options].find(next=>Number(next.value)>Number(option.value)||next.value==='all'));
+  else if(!heatOptions)option.remove();
  }
- syncSharedDateStepper();
- rangePicker.value=heat?.period||sharedDates.period;
+ const visibleMode=initialHeat?'period':sharedDates.mode;
+ sharedDateRow.dataset.dateMode=visibleMode;
+ dateModeButton.setAttribute('aria-pressed',String(visibleMode==='date'));
+ rangePicker.parentElement.toggleAttribute('data-selected',visibleMode==='period');
+ dateModeButton.disabled=disabled;
+ sharedDateValue.disabled=disabled;
+ sharedDateValue.textContent=fullSharedDate(day);
+ sharedDatePrev.disabled=disabled;
+ sharedDateNext.disabled=disabled||day>=trackerToday();
+ for(const [field,value] of [[rangeFrom,range.from],[rangeTo,day]]){
+  field.value=value;field.min='';field.max=trackerToday();field.disabled=disabled;
+  field.previousElementSibling.textContent=fullSharedDate(value);
+ }
+ rangePicker.value=initialHeat?'all':sharedDates.period;
+ rangePicker.disabled=disabled;
 }
-window.pbSharedHeaderLedgerRange=()=>{
- if(window.pbMoreViewActive?.('ledger'))syncSharedDateInputs();
- return sharedDateRange();
-};
+window.pbSharedHeaderLedgerRange=()=>sharedDateRange();
 window.pbSyncSharedDates=syncSharedDateInputs;
-{
- window.pbChartsHeader={
-  read:sharedDateRange,
-  take(from,to){
-   if(!from||!to||from>to)return;
-   sharedDates.period='custom';sharedDates.from=from;sharedDates.to=to;
-   syncSharedDateInputs();
-  },
-  focus(){
-   setSharedDateOpen(true);
-   rangePicker.focus({preventScroll:true});
-  }
- };
-}
 function applySharedDates(){
  const range=sharedDateRange();
  if(!range.from||!range.to)return;
@@ -26816,32 +26781,48 @@ function applySharedDates(){
   document.getElementById('fromDate').value=range.from;
   document.getElementById('toDate').value=range.to;
   drawCompareChart();
+ }else if(dashboardCurrentView==='freeze'){
+  window.pbHeatmapToolbarDates?.setRange?.(range);
+  window.pbSetFreezeToolbarDay?.(range.to);
  }
 }
-sharedDateRow.addEventListener('change',event=>{
- if(window.pbDeskDateSelection?.read()){
-  if(event.target===rangeTo)window.pbDeskDateSelection.set(rangeTo.value);
-  syncSharedDateInputs();return;
- }
- const heat=window.pbHeatmapToolbarDates?.read();
- if(heat){
-  const field=event.target===rangePicker?'period':event.target===rangeFrom?'from':event.target===rangeTo?'to':'';
-  if(field){window.pbHeatmapToolbarDates.change(field,event.target.value,heat);syncSharedDateInputs();}
-  return;
- }
- const range=sharedDateRange();
- if(event.target===rangePicker){
-  const value=rangePicker.value;
-  if(value==='latest'){sharedDates.period='1';sharedDates.from='';sharedDates.to='';}
-  else {sharedDates.period=value;if(value==='custom')sharedDates.from=range.from;}
- }else if(event.target===rangeFrom){
-  sharedDates.period='custom';sharedDates.from=rangeFrom.value||range.from;
-  if(sharedDates.from>range.to)sharedDates.to=sharedDates.from;
- }else if(event.target===rangeTo){
-  sharedDates.to=rangeTo.value;
-  if(sharedDates.period==='custom'&&sharedDates.to&&sharedDates.from>sharedDates.to)sharedDates.from=sharedDates.to;
- }else return;
+function selectSharedDate({day=sharedSelectedDay(),mode=sharedDates.mode,period=sharedDates.period,from=sharedDates.from}={}){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||pbHeatDayNumber(day)===null||day>trackerToday())return false;
+ const desk=window.pbDeskDateSelection?.read();
+ if(desk&&(desk.disabled||!window.pbDeskDateSelection.set(day))){syncSharedDateInputs();return false;}
+ if(dashboardCurrentView==='freeze'&&window.pbCanSetFreezeToolbarDay?.(day)===false){syncSharedDateInputs();return false;}
+ sideSelectedDay=day===trackerToday()?'':day;
+ sharedDates.mode=mode;sharedDates.period=period;sharedDates.from=period==='custom'&&from>day?day:from;
+ sharedDates.chosen=true;
  syncSharedDateInputs();applySharedDates();
+ return true;
+}
+window.pbChartsHeader={
+ read:sharedDateRange,
+ take(from,to){
+  if(!from||!to||from>to||to>trackerToday())return;
+  sideSelectedDay=to===trackerToday()?'':to;
+  sharedDates.mode=from===to?'date':'period';
+  if(from!==to){sharedDates.period='custom';sharedDates.from=from;}
+  sharedDates.chosen=true;syncSharedDateInputs();
+ },
+ focus(){setSharedDateOpen(true);rangePicker.focus({preventScroll:true});}
+};
+dateModeButton.addEventListener('click',()=>selectSharedDate({mode:'date'}));
+sharedDatePrev.addEventListener('click',()=>{closeSideWheel();selectSharedDate({day:rankingsAddDays(sharedSelectedDay(),-1),mode:'date'});});
+sharedDateNext.addEventListener('click',()=>{closeSideWheel();selectSharedDate({day:rankingsAddDays(sharedSelectedDay(),1),mode:'date'});});
+rangePicker.addEventListener('click',()=>{const period=rangePicker.value;closeSideWheel();if(sharedDates.mode!=='period'||period!==sharedDates.period)selectSharedDate({mode:'period',period});});
+sharedDateRow.addEventListener('change',event=>{
+ const range=sharedPeriodRange(),value=event.target.value;
+ if(event.target===rangePicker){
+  closeSideWheel();selectSharedDate({mode:'period',period:value,from:value==='custom'?range.from:''});
+ }else if(event.target===rangeFrom){
+  closeSideWheel();const from=value||range.from;
+  selectSharedDate({day:from>range.to?from:range.to,mode:'period',period:'custom',from});
+ }else if(event.target===rangeTo){
+  closeSideWheel();selectSharedDate({day:value||range.to,mode:'period'});
+ }
+ syncSharedDateInputs();
 });
 navRoot.addEventListener('click',handleHomeNavigation);
 /* Shared navigation drawer: original view handlers and date state remain the source of truth. */
@@ -26886,24 +26867,26 @@ navStyle.textContent+=`
  @media(max-width:350px){.side-taskbar{gap:4px}.side-taskbar>.side-task-button svg{width:18px;height:18px}}
  .side-task-button:disabled{opacity:1;cursor:default}
  .side-task-button:focus-visible{outline:2px solid #987ab1;outline-offset:1px}
- .side-date-panel{position:fixed;right:max(10px,env(safe-area-inset-right,0px));bottom:calc(68px + env(safe-area-inset-bottom,0px));z-index:1199;width:min(342px,calc(100vw - 24px));max-height:calc(100dvh - 90px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px;color:#b8a7be;background:#000;border:1px solid #44384b;border-radius:16px}
- .side-date-panel :is(select,label,button){position:relative;display:grid;place-items:center;min-height:38px;min-width:0;width:100%;box-sizing:border-box;border:1px solid #44384b;border-radius:12px;background:#0d0b11;color:inherit;font:500 12px "avenir medium local","preview open sans",Arial,sans-serif;text-align:center;padding:4px;cursor:pointer}
- .side-date-panel input{position:absolute;inset:0;opacity:0;width:100%;height:100%;font-size:16px;pointer-events:none}
- .side-date-panel{grid-template-columns:minmax(0,.85fr) minmax(0,.95fr) minmax(0,1.4fr)}
- .side-date-panel[data-event-date]{grid-template-columns:minmax(0,1.4fr) minmax(0,.6fr)}
- .side-date-panel[data-event-date]>select,.side-date-panel[data-event-date]>label:first-of-type{display:none}
- .side-date-stepper{display:grid;grid-template-columns:30px minmax(0,1fr) 30px;align-items:center;min-width:0;min-height:38px;box-sizing:border-box;border:1px solid #44384b;border-radius:12px;background:#0d0b11;color:inherit}
- .side-date-stepper>label,.side-date-stepper>button{border:0;background:transparent;border-radius:10px;padding:0;min-height:36px}
- .side-date-stepper>button svg{width:17px;height:17px;display:block}
- .side-date-stepper>button:disabled{opacity:.55;cursor:default}
- .side-date-stepper>:focus-visible{outline:2px solid #987ab1;outline-offset:-2px}
- .side-wheel{grid-column:1/-1;min-width:0;background:#08060d;border:1px solid #44384b;border-radius:14px;padding:5px;position:relative}
- .side-wheel-columns{display:grid;grid-template-columns:1fr 1.4fr 1.25fr;gap:3px;position:relative}
- .side-wheel-columns::after{content:'';position:absolute;inset:42px 0 42px;border-block:1px solid #51445a;pointer-events:none}
+ .side-date-panel{position:fixed;right:max(10px,env(safe-area-inset-right,0px));bottom:calc(68px + env(safe-area-inset-bottom,0px));z-index:1199;width:min(342px,calc(100vw - 24px));max-height:calc(100dvh - 90px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:1fr;gap:4px;padding:8px;color:#b8a7be;background:#08060d;border:1px solid #44384b;border-radius:17px}
+ .side-date-line{display:grid;align-items:center;min-width:0;gap:5px;border-radius:10px;padding:2px 6px;grid-template-columns:64px minmax(0,1fr)}
+ .side-date-line[data-date-line=period]{grid-template-columns:64px minmax(0,1fr) minmax(0,1fr)}
+ .side-date-panel[data-date-mode=date] [data-date-line=date],.side-date-panel[data-date-mode=period] [data-date-line=period]{background:#1b102b;color:#d4badc}
+ .side-date-panel :is(select,label,button){position:relative;display:grid;place-items:center;min-height:36px;min-width:0;width:100%;box-sizing:border-box;border:0;border-radius:7px;background:transparent;color:inherit;font:500 13px "avenir medium local","preview open sans",Arial,sans-serif;text-align:center;padding:2px;cursor:pointer;white-space:nowrap}
+ .side-date-panel select{display:block;color-scheme:dark;appearance:auto;padding-inline:4px;font-size:12px}
+ .side-date-native{font-size:clamp(11px,3.3vw,13px)!important;overflow:hidden}
+ .side-date-native input{position:absolute;inset:0;opacity:0;width:100%;height:100%;font-size:16px;cursor:pointer;pointer-events:auto}
+ .side-date-native input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;cursor:pointer}
+ .side-date-stepper{display:grid;grid-template-columns:32px minmax(0,1fr) 32px;align-items:center;min-width:0}
+ .side-date-stepper>.side-date-step{font-size:22px;font-weight:400;padding:0;color:inherit}
+ .side-date-panel :disabled{opacity:.42;cursor:default}
+ .side-date-panel :is(button,select):focus-visible,.side-date-native:focus-within{outline:2px solid #987ab1;outline-offset:-2px}
+ .side-wheel{min-width:0;position:relative;padding:2px 6px}
+ .side-wheel-columns{display:grid;grid-template-columns:1fr 1.25fr 1.3fr;gap:3px;position:relative}
+ .side-wheel-columns::after{content:'';position:absolute;inset:42px 0 42px;background:#a47ac418;border-radius:8px;pointer-events:none}
  .side-wheel-column{height:126px;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;padding:42px 0;box-sizing:border-box;overscroll-behavior:contain;touch-action:pan-y}
+ .side-wheel-column::-webkit-scrollbar{display:none}
  .side-wheel-column button{height:42px!important;min-height:42px!important;border:0!important;background:transparent!important;scroll-snap-align:center;padding:0!important;color:#9e8ca6!important;font-size:14px!important}
- .side-wheel-column button[aria-selected=true]{color:#cbb8ce!important}
- .side-wheel-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:5px}
+ .side-wheel-column button[aria-selected=true]{color:#e0cbe8!important}
  .side-panel :is(button,a,select,[tabindex]):focus-visible{outline:2px solid #987ab1;outline-offset:1px}
  :host-context(body.cv-wheel-open) :is(.side-trigger,.side-taskbar,.side-date-panel),:host-context(body.pb-bots-screen-active) :is(.side-trigger,.side-taskbar,.side-date-panel){display:none!important}
 `;
@@ -27007,70 +26990,74 @@ function isSideOpen(){return !sidePanel.hidden;}
  }
  sideToggle.addEventListener('click',()=>setSideOpen(!isSideOpen()));
  window.addEventListener('scroll',()=>{if(isSideOpen())hideSideMenu();},{passive:true});
- let sideSelectedDay='';
-window.pbSelectedManualDay=()=>sideSelectedDay||trackerToday();
+window.pbSelectedManualDay=sharedSelectedDay;
+window.pbHoldSharedDay=day=>{sideSelectedDay=day;};
 window.pbRememberDeskDay=day=>{
- sideSelectedDay=day&&day!==trackerToday()?day:'';
- sharedDates.to=sideSelectedDay;
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(day||''))return;
+ if(day!==sharedSelectedDay())sharedDates.chosen=true;
+ sideSelectedDay=day===trackerToday()?'':day;
+ if(sharedDates.period==='custom'&&sharedDates.from>day)sharedDates.from=day;
 };
 function sideApplySelectedDate(){
- if(!sideSelectedDay)return;
- const desk=window.pbDeskDateSelection?.read();
- if(desk&&!desk.disabled&&sideSelectedDay<=desk.max){window.pbDeskDateSelection.set(sideSelectedDay);syncSharedDateInputs();return;}
- const heat=window.pbHeatmapToolbarDates?.read();
- if(heat&&sideSelectedDay>=heat.earliest&&sideSelectedDay<=heat.latest&&heat.to!==sideSelectedDay){window.pbHeatmapToolbarDates.change('to',sideSelectedDay,heat);syncSharedDateInputs();}
+ const day=sharedSelectedDay(),desk=window.pbDeskDateSelection?.read();
+ if(desk&&!desk.disabled&&day<=desk.max){window.pbDeskDateSelection.set(day);syncSharedDateInputs();return;}
+ if(sharedDates.chosen&&dashboardCurrentView==='freeze')applySharedDates();
 }
 navRoot.addEventListener('click',event=>{const target=event.target.closest('a[data-action]');if(target){collapseSideRows();requestAnimationFrame(sideApplySelectedDate);}});
 navRoot.addEventListener('keydown',event=>{if(event.key==='Escape'&&(isSideOpen()||!sharedDateRow.hidden||chartBotButton.getAttribute('aria-expanded')==='true')){event.preventDefault();if(!sideWheel.hidden)closeSideWheel();else if(!sharedDateRow.hidden)setSharedDateOpen(false,{restore:true});else if(chartBotButton.getAttribute('aria-expanded')==='true'){setChartBotsOpen(false);hideTaskbarSelection();}else setSideOpen(false,{restore:true});}});
 const sideWheel=document.createElement('div');sideWheel.className='side-wheel';sideWheel.hidden=true;
-sideWheel.innerHTML='<div class="side-wheel-columns"><div class="side-wheel-column" tabindex="0" role="listbox" aria-label="day"></div><div class="side-wheel-column" tabindex="0" role="listbox" aria-label="month"></div><div class="side-wheel-column" tabindex="0" role="listbox" aria-label="year"></div></div><div class="side-wheel-actions"><button type="button" data-wheel-cancel>cancel</button><button type="button" data-wheel-done>done</button></div>';
-sharedDateRow.append(sideWheel);
-let sideWheelField=null;
+sideWheel.innerHTML='<div class="side-wheel-columns"><div class="side-wheel-column" tabindex="0" role="listbox" aria-label="day"></div><div class="side-wheel-column" tabindex="0" role="listbox" aria-label="month"></div><div class="side-wheel-column" tabindex="0" role="listbox" aria-label="year"></div></div>';
+sharedDateRow.querySelector('[data-date-line="date"]').after(sideWheel);
 const sideColumns=Array.from(sideWheel.querySelectorAll('.side-wheel-column'));
 const sideMonthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+let wheelTimer=0,wheelReadyAt=0,wheelDirty=false;
 function sideColumnValue(col){const items=[...col.children];const index=Math.max(0,Math.min(items.length-1,Math.round(col.scrollTop/42)));return Number(items[index]?.dataset.value);}
 function sideColumnHighlight(col){const v=sideColumnValue(col);for(const item of col.children)item.setAttribute('aria-selected',String(Number(item.dataset.value)===v));}
 function sideBuildColumn(col,values,selected,format=String){
  col.replaceChildren(...values.map(v=>{const b=document.createElement('button');b.type='button';b.dataset.value=v;b.setAttribute('role','option');b.textContent=format(v);return b;}));
- const index=Math.max(0,values.indexOf(selected));col.scrollTop=index*42;sideColumnHighlight(col);
+ col.scrollTop=Math.max(0,values.indexOf(selected))*42;sideColumnHighlight(col);
 }
-function closeSideWheel(){sideWheel.hidden=true;sideWheelField=null;}
-function openSideWheel(field){
- if(field.disabled)return;
- const current=field.value||trackerToday();
- const [year,month,day]=current.split('-').map(Number);
- const earliest=field.min||sharedDateRange().earliest||'2024-01-01',latest=field.max||trackerToday();
- const minYear=Math.min(Number(earliest.slice(0,4)),year),maxYear=Math.max(Number(latest.slice(0,4)),year);
- sideWheelField=field;sideWheel.hidden=false;
- sideBuildColumn(sideColumns[0],Array.from({length:31},(_,i)=>i+1),day);
+function wheelSync(day){
+ wheelReadyAt=performance.now()+240;wheelDirty=false;clearTimeout(wheelTimer);
+ const [year,month,date]=day.split('-').map(Number),yearStart=Math.min(Number(sharedDateBounds().earliest.slice(0,4)),year,2025),yearEnd=Number(trackerToday().slice(0,4));
+ sideBuildColumn(sideColumns[0],Array.from({length:new Date(year,month,0).getDate()},(_,i)=>i+1),date);
  sideBuildColumn(sideColumns[1],Array.from({length:12},(_,i)=>i+1),month,v=>sideMonthNames[v-1]);
- sideBuildColumn(sideColumns[2],Array.from({length:maxYear-minYear+1},(_,i)=>minYear+i),year);
- sideWheel.scrollIntoView({block:'nearest'});
+ sideBuildColumn(sideColumns[2],Array.from({length:yearEnd-yearStart+1},(_,i)=>yearStart+i),year);
 }
-for(const col of sideColumns){
- col.addEventListener('scroll',()=>sideColumnHighlight(col),{passive:true});
- col.addEventListener('click',e=>{const b=e.target.closest('button[data-value]');if(b){col.scrollTop=[...col.children].indexOf(b)*42;sideColumnHighlight(col);}});
- col.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();col.scrollTop+=(e.key==='ArrowDown'?42:-42);sideColumnHighlight(col);}});
-}
-for(const field of [rangeFrom,rangeTo]){
- field.tabIndex=-1;const label=field.parentElement;label.tabIndex=0;label.setAttribute('role','button');label.setAttribute('aria-label',field.getAttribute('aria-label'));
- label.addEventListener('click',e=>{e.preventDefault();openSideWheel(field)});
- label.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openSideWheel(field)}});
-}
-sideWheel.querySelector('[data-wheel-cancel]').onclick=closeSideWheel;
-sideWheel.querySelector('[data-wheel-done]').onclick=()=>{
- if(!sideWheelField)return;
- const field=sideWheelField,[day,month,year]=sideColumns.map(sideColumnValue);
+function wheelCandidate(){
+ const [day,month,year]=sideColumns.map(sideColumnValue);
+ if(!day||!month||!year)return '';
  const pad=n=>String(n).padStart(2,'0');
- let selected=year+'-'+pad(month)+'-'+pad(Math.min(day,new Date(year,month,0).getDate()));
- if(field.min&&selected<field.min)selected=field.min;
- if(field.max&&selected>field.max)selected=field.max;
- if(field===rangeTo&&!window.pbDeskDateSelection?.read()){sideSelectedDay=selected;sharedDates.to=selected;}
- field.value=selected;closeSideWheel();field.dispatchEvent(new Event('change',{bubbles:true}));
-};
-dateButton.addEventListener('click',()=>{if(sharedDateRow.hidden)closeSideWheel()});
-rangePicker.addEventListener('change',()=>{if(rangePicker.value==='latest'){sideSelectedDay='';sharedDates.to='';}},true);
-deskTodayShortcut.addEventListener('click',()=>{const desk=window.pbDeskDateSelection?.read();if(desk&&desk.value===desk.max)window.pbRememberDeskDay(desk.max);});
+ const date=year+'-'+pad(month)+'-'+pad(Math.min(day,new Date(year,month,0).getDate()));
+ return date>trackerToday()?trackerToday():date;
+}
+function commitSideWheel(){
+ clearTimeout(wheelTimer);
+ if(sideWheel.hidden||!wheelDirty)return;
+ wheelDirty=false;
+ const selected=wheelCandidate();
+ if(selected&&selected!==sharedSelectedDay()){
+  const ok=selectSharedDate({day:selected,mode:'date'});
+  const [day,month,year]=sideColumns.map(sideColumnValue);
+  if(!ok||selected!==year+'-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0')||sideColumns[0].children.length!==new Date(year,month,0).getDate())wheelSync(sharedSelectedDay());
+ }
+}
+function closeSideWheel(){commitSideWheel();clearTimeout(wheelTimer);sideWheel.hidden=true;wheelDirty=false;sharedDateValue.setAttribute('aria-expanded','false');}
+function queueWheelCommit(){wheelDirty=true;clearTimeout(wheelTimer);wheelTimer=setTimeout(commitSideWheel,180);}
+sharedDateValue.addEventListener('click',()=>{
+ if(!sideWheel.hidden){closeSideWheel();return;}
+ if(sharedDateValue.disabled)return;
+ if(!selectSharedDate({mode:'date'}))return;
+ sideWheel.hidden=false;sharedDateValue.setAttribute('aria-expanded','true');wheelSync(sharedSelectedDay());
+});
+for(const col of sideColumns){
+ col.addEventListener('scroll',()=>{sideColumnHighlight(col);if(!sideWheel.hidden&&performance.now()>=wheelReadyAt)queueWheelCommit();},{passive:true});
+ col.addEventListener('pointerdown',()=>{wheelReadyAt=0;});
+ col.addEventListener('touchstart',()=>{wheelReadyAt=0;},{passive:true});
+ col.addEventListener('wheel',()=>{wheelReadyAt=0;},{passive:true});
+ col.addEventListener('click',e=>{const b=e.target.closest('button[data-value]');if(b){wheelReadyAt=0;col.scrollTop=[...col.children].indexOf(b)*42;sideColumnHighlight(col);queueWheelCommit();}});
+ col.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();wheelReadyAt=0;col.scrollTop+=(e.key==='ArrowDown'?42:-42);sideColumnHighlight(col);queueWheelCommit();}});
+}
 
 const hubKeyForView={
  home:'more',events:'events',slots:'bots',rankings:'bots',bots:'bots',
@@ -29543,7 +29530,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(!deskStarted||!deskActive()||!eventsState.unlocked)return;
     if(eventDate.value!==deskTrackedDate)rememberDeskDate();
     if(deskFollowToday&&eventDate.value!==today){
-      window.pbDeskDateSelection.set(today,{automatic:true});
+      if(!window.pbDeskDateSelection.set(today,{automatic:true}))window.pbHoldSharedDay?.(eventDate.value);
       deskDateCaption();window.pbSyncSharedDates?.();
     }
   };
@@ -29552,7 +29539,11 @@ function pbBulkEventDraft(events,cid,date,tag){
       deskStarted=true;
       eventDate.max=deskToday();eventDate.value=window.pbSelectedManualDay?.()||deskToday();
       rememberDeskDate();
-    }else window.pbDeskCalendarRollover();
+    }else{
+      const selected=window.pbSelectedManualDay?.()||deskToday();
+      if(eventDate.value!==selected)window.pbDeskDateSelection.set(selected,{automatic:true});
+      window.pbDeskCalendarRollover();
+    }
     deskDateCaption();
     syncDeskTools();pbRefreshSharedEvents();
   };
@@ -30411,6 +30402,10 @@ function pbBulkEventDraft(events,cid,date,tag){
       const days=heatDateBounds(view.first,view.index.last);
       return {...Object.fromEntries(Object.entries(days).map(([k,v])=>[k,pbHeatIso(v)])),period:heatDateChoice.period};
     },
+    setRange(range){
+      heatDateChoice.period='custom';heatDateChoice.from=range.from;heatDateChoice.to=range.to;
+      if(!heatRoot.hidden&&dashboardCurrentView==='freeze')heatRender({reset:true});
+    },
     change(field,value,range){
       if(field==='period'){
         heatDateChoice.period=value;
@@ -30662,6 +30657,10 @@ function pbBulkEventDraft(events,cid,date,tag){
       heatView=null;return;
     }
     const overlay=view.overlay,historyStart=view.first;
+    const requestedFirst=pbHeatDayNumber(heatDateChoice.from),requestedLast=pbHeatDayNumber(heatDateChoice.to);
+    if((requestedFirst!==null&&requestedFirst>index.last)||(requestedLast!==null&&requestedLast<historyStart)){
+      heatSummary.textContent='—';heatScroll.hidden=true;heatView=null;return;
+    }
     const {from:first,to:last}=heatDateBounds(historyStart,index.last);
     const indicatorDay=Math.min(last,index.latestUpdate);
     const possibleDays=new Map();
@@ -30796,7 +30795,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   const freezeTabs=addTabs(freezeRoot,freezeCard,[['monitoring','monitoring'],['research','research'],['heatmap','heatmap']],key=>{
     freezeCard.hidden=key!=='monitoring';researchPanel.hidden=key!=='research';heatRoot.hidden=key!=='heatmap';queueMicrotask(()=>window.pbChartBotToolbarSync?.());
     window.pbSyncFreezeFieldLabels();
-    if(key==='research')freezeCenterRender();else if(key==='heatmap')heatRender();else pbRefreshSharedFreezes?.();
+    if(key==='research')freezeCenterRender();else if(key==='heatmap'){const range=window.pbSharedDateSelection?.();if(range?.chosen)window.pbHeatmapToolbarDates.setRange(range);else heatRender();}else pbRefreshSharedFreezes?.();
   },'pb-freeze-primary-tabs');
   freezeRoot.querySelector('.pb-freeze-primary-tabs').setAttribute('aria-label','freeze and ban views');
   window.pbOpenFreezeResearch=(section='verification')=>{
@@ -30874,13 +30873,25 @@ function pbBulkEventDraft(events,cid,date,tag){
     }).join('')||'<li class="dashboard-empty">no characters in this selection.</li>';
   };
   freezeTabs('monitoring');
-  freezeDate.addEventListener('change',()=>{freezeTrackedDay=freezeDate.value;freezeFollowToday=freezeTrackedDay===trackerToday();freezeNotice='';openFreezeCid='';pbRefreshSharedFreezes();});
+  window.pbCanSetFreezeToolbarDay=day=>{
+    if(!heatRoot.hidden||freezeCard.hidden||freezeDate.value===day)return true;
+    if(freezeSaveBusy)return false;
+    const fieldset=freezeList.querySelector('.pb-status-edit');
+    const changed=[...fieldset?.querySelectorAll('input[type=checkbox]')||[]].some(input=>input.checked!==input.defaultChecked);
+    return !changed||confirm('Change date and discard unsaved input?');
+  };
+  window.pbSetFreezeToolbarDay=day=>{
+    if(!heatRoot.hidden||freezeCard.hidden||freezeSaveBusy||freezeDate.value===day||!/^\d{4}-\d{2}-\d{2}$/.test(day)||day>trackerToday())return;
+    freezeDate.value=day;freezeDate.dispatchEvent(new Event('change',{bubbles:true}));
+  };
+  freezeDate.addEventListener('change',()=>{freezeTrackedDay=freezeDate.value;freezeFollowToday=freezeTrackedDay===trackerToday();freezeNotice='';openFreezeCid='';window.pbRememberDeskDay?.(freezeDate.value);window.pbSyncSharedDates?.();pbRefreshSharedFreezes();});
   window.pbFreezeCalendarRollover=()=>{
     freezeDate.max=trackerToday();
     if(!freezeDate.value||dashboardCurrentView!=='freeze')return;
     if(freezeDate.value!==freezeTrackedDay){freezeTrackedDay=freezeDate.value;freezeFollowToday=freezeTrackedDay===trackerToday();}
-    if(freezeFollowToday&&!openFreezeCid&&!freezeSaveBusy&&freezeDate.value!==trackerToday()){
-      freezeDate.value=trackerToday();freezeTrackedDay=freezeDate.value;pbRefreshSharedFreezes();
+    if(freezeFollowToday&&freezeDate.value!==trackerToday()&&heatRoot.hidden&&!freezeCard.hidden){
+      if(!openFreezeCid&&!freezeSaveBusy){freezeDate.value=trackerToday();freezeTrackedDay=freezeDate.value;window.pbRememberDeskDay?.(freezeDate.value);window.pbSyncSharedDates?.();pbRefreshSharedFreezes();}
+      else window.pbHoldSharedDay?.(freezeDate.value);
     }
   };
   freezeSearch.addEventListener('input',()=>{targetFreezeCid='';openFreezeCid='';freezeNotice='';pbRefreshSharedFreezes();});
@@ -33210,8 +33221,8 @@ body.dashboard-shell.pb-charts-preview .pb-research-event-grid>button[data-event
 (() => {
  let previous=trackerToday();
  const refresh=()=>{
-  const today=trackerToday();
-  if(previous!==today){
+  const today=trackerToday(),changed=previous!==today;
+  if(changed){
    const prior=previous;previous=today;
    // Only untouched, unedited input fields that had been following the old
    // calendar move forward. Historical selections and drafts remain intact.
@@ -33227,6 +33238,7 @@ body.dashboard-shell.pb-charts-preview .pb-research-event-grid>button[data-event
   }
   window.pbDeskCalendarRollover?.();
   window.pbFreezeCalendarRollover?.();
+  if(changed)window.pbSyncSharedDates?.();
   if(dashboardCurrentView==='slots'&&topSlotsState.followToday&&!topSlotsState.dirty&&!topSlotsState.saving&&topSlotsState.editDate!==today)topSlotsPrepareEditor(today);
  };
  const tick=()=>{refresh();setTimeout(tick,60000-Date.now()%60000+25);};
