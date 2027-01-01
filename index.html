@@ -29480,6 +29480,14 @@ function pbBulkEventDraft(events,cid,date,tag){
       if(eventDate.value!==day){eventDate.value=day;eventDate.dispatchEvent(new Event('change',{bubbles:true}));}
     }
   };
+  function stepDeskDate(delta){
+    const desk=window.pbDeskDateSelection.read();
+    if(!desk||desk.disabled)return false;
+    const day=rankingsAddDays(desk.value,delta);
+    if(!day||day>desk.max)return false;
+    window.pbDeskDateSelection.set(day);deskDateCaption();window.pbSyncSharedDates?.();
+    return true;
+  }
   function syncDeskTools(){
     if(deskActive()&&deskExtras.parentElement!==eventForm){
       eventForm.append(deskExtras);deskExtras.append(eventNoteField,photoBox);deskSave.before(deskClear);
@@ -29553,13 +29561,7 @@ function pbBulkEventDraft(events,cid,date,tag){
       const arrow=(delta,label,path)=>{
         const a=el('button','pb-desk-date-arrow');a.type='button';a.dataset.dateStep=String(delta);a.title=label;a.setAttribute('aria-label',label);
         a.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-        a.onclick=()=>{
-          const desk=window.pbDeskDateSelection.read();
-          if(!desk||desk.disabled)return;
-          const day=rankingsAddDays(desk.value,delta);
-          if(!day||day>desk.max)return;
-          window.pbDeskDateSelection.set(day);deskDateCaption();window.pbSyncSharedDates?.();
-        };
+        a.onclick=()=>stepDeskDate(delta);
         return a;
       };
       stepper.append(arrow(-1,'previous date','m14.5 5.5-6.5 6.5 6.5 6.5'),b,arrow(1,'next date','m9.5 5.5 6.5 6.5-6.5 6.5'));
@@ -30055,6 +30057,72 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(key==='edit'&&eventsState.filterAll)setEventsFilterMode(false);
     pbRefreshSharedEvents();
   });
+  // Keep the existing date/sort/select/tags row visible during a long Creator Desk list.
+  const deskToolbarAnchor=el('div','pb-desk-toolbar-anchor');
+  eventToolbar.before(deskToolbarAnchor);deskToolbarAnchor.append(eventToolbar);
+  let deskPinFrame=0,deskToolbarGap=14;
+  function positionDeskToolbar(){
+    deskPinFrame=0;
+    const rect=deskToolbarAnchor.getBoundingClientRect();
+    const rail=document.getElementById('pbSharedQuickRail')?.shadowRoot?.querySelector('.quick-rail-inner')?.getBoundingClientRect();
+    const top=Math.max(0,rail?.bottom||0)+4;
+    const height=eventToolbar.getBoundingClientRect().height;
+    const pinned=deskActive()&&eventsState.unlocked&&rect.width>0&&rect.top<=top&&eventPrivate.getBoundingClientRect().bottom>=top+height;
+    if(pinned){
+      if(!eventToolbar.classList.contains('pb-desk-toolbar-pinned'))deskToolbarGap=parseFloat(getComputedStyle(eventToolbar).marginBottom)||0;
+      deskToolbarAnchor.style.minHeight=(height+deskToolbarGap)+'px';
+      eventToolbar.style.left=rect.left+'px';eventToolbar.style.width=rect.width+'px';eventToolbar.style.top='max('+top+'px, env(safe-area-inset-top, 0px))';
+    }else{
+      deskToolbarAnchor.style.minHeight='';eventToolbar.style.left='';eventToolbar.style.width='';eventToolbar.style.top='';
+    }
+    eventToolbar.classList.toggle('pb-desk-toolbar-pinned',pinned);
+    positionDeskDropdown();
+  }
+  function queueDeskToolbar(){if(!deskPinFrame)deskPinFrame=requestAnimationFrame(positionDeskToolbar);}
+  window.addEventListener('scroll',queueDeskToolbar,{passive:true});
+  window.addEventListener('resize',queueDeskToolbar,{passive:true});
+  window.visualViewport?.addEventListener('resize',queueDeskToolbar,{passive:true});
+  if(window.ResizeObserver){const watcher=new ResizeObserver(queueDeskToolbar);watcher.observe(deskToolbarAnchor);watcher.observe(eventToolbar);watcher.observe(eventPrivate);}
+  queueDeskToolbar();
+  // A swipe must be intentionally horizontal; do not capture normal vertical scrolling,
+  // a gesture inside an editor, or one that would discard an unsaved tag or note.
+  let deskTouch=null,deskSwipeClickUntil=0;
+  function deskEventEditPending(){
+    if(photoBusy||saveStatus.textContent==='saving…')return true;
+    if(!eventBot.value||!eventRows.contains(eventForm)||eventsState.filterAll)return false;
+    const saved=currentSelectionEvent(),persistent=persistentStateAtSelection();
+    const expected=new Set([...dayEventTags(saved),...[...PERSISTENT_TAGS].filter(tag=>persistent[tag])]);
+    if(newStatusActiveAtSelection())expected.add('new');
+    const visible=[...eventTagField.querySelectorAll('.event-tag')].map(button=>button.dataset.tag);
+    const selected=new Set(selectedEventTags());
+    return visible.some(tag=>expected.has(tag)!==selected.has(tag))||$('eventNote').value!==(saved?.note||'');
+  }
+  eventRows.addEventListener('touchstart',event=>{
+    deskTouch=null;
+    if(!deskActive()||!eventsState.unlocked||eventDate.disabled||event.touches.length!==1||!deskFilter.hidden||event.target.closest('.event-form,input,textarea,select,[contenteditable=true],a,button:not(.pb-desk-hit)'))return;
+    const t=event.touches[0];deskTouch={x:t.clientX,y:t.clientY,id:t.identifier,time:performance.now(),axis:''};
+  },{passive:true});
+  eventRows.addEventListener('touchmove',event=>{
+    if(!deskTouch||event.touches.length!==1||event.touches[0].identifier!==deskTouch.id){deskTouch=null;return;}
+    const t=event.touches[0],dx=t.clientX-deskTouch.x,dy=t.clientY-deskTouch.y;
+    if(!deskTouch.axis){
+      if(Math.abs(dy)>=10&&Math.abs(dy)>=Math.abs(dx)*.65)deskTouch.axis='y';
+      else if(Math.abs(dx)>=18&&Math.abs(dx)>Math.abs(dy)*1.8)deskTouch.axis='x';
+    }
+  },{passive:true});
+  eventRows.addEventListener('touchcancel',()=>{deskTouch=null;},{passive:true});
+  eventRows.addEventListener('touchend',event=>{
+    const gesture=deskTouch;deskTouch=null;
+    if(!gesture||gesture.axis==='y'||!deskActive()||event.touches.length||event.changedTouches.length!==1)return;
+    const t=event.changedTouches[0],dx=t.clientX-gesture.x,dy=t.clientY-gesture.y;
+    if(t.identifier!==gesture.id||performance.now()-gesture.time>1000||Math.abs(dx)<64||Math.abs(dx)<Math.abs(dy)*2)return;
+    if(event.cancelable)event.preventDefault();
+    deskSwipeClickUntil=performance.now()+400;
+    if(!deskEventEditPending())stepDeskDate(dx<0?1:-1);
+  },{passive:false});
+  eventRows.addEventListener('click',event=>{
+    if(deskActive()&&event.detail!==0&&performance.now()<deskSwipeClickUntil){event.preventDefault();event.stopImmediatePropagation();}
+  },true);
   eventRows.addEventListener('click',e=>{
     const cidCopy=e.target.closest('[data-pb-desk-cid]');
     if(cidCopy){
@@ -32032,6 +32100,13 @@ body.dashboard-shell #analyticsPanel .analytics-period-card .analytics-date-cont
 body.dashboard-shell :is(#pbGraphControlPanel,#pbGraphCompareCard,#pbChartsPreviewDaily,#pbChartsPreviewEvents,#pbGraphTables,.pb-chart-table-card,.analytics-chart-panel,.freeze-history-card,.archive-card,.cv-ucu-panel){
  background-color:transparent!important;
 }
+</style>
+<style id="pb-creator-desk-date-navigation">
+/* Only the existing Creator Desk toolbar and its list are affected. */
+#eventsPanel#eventsPanel[slot="home-desk-events"] .pb-desk-toolbar-anchor{display:flow-root;position:relative;z-index:90}
+#eventsPanel:not([slot="home-desk-events"]) .pb-desk-toolbar-anchor{display:contents}
+#eventsPanel#eventsPanel[slot="home-desk-events"] .pb-events-toolbar.pb-desk-toolbar-pinned{position:fixed!important;z-index:90;box-sizing:border-box;margin:0!important;background:#000!important}
+#eventsPanel#eventsPanel[slot="home-desk-events"] #pbSharedEventBots{touch-action:pan-y pinch-zoom}
 </style>
 <style id="pb-portfolio-dark-glass">
 /* Soft black lets the watermark show through without turning the cards grey. */
