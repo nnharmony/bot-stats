@@ -239,7 +239,7 @@
     const gap=gaps?.reduce((max,g)=>Math.max(max,g.gap),0)||0;
     const cvOk=!!cvMeasured&&!!compared&&gaps!==null&&gap<=1;
     topSlotsLoadLocal();
-    const slots=Object.hasOwn(topSlotsState.snapshots,day)?topSlotsSnapshot(day):null;
+    const slotKind=topSlotsRecordKind(day),slots=topSlotsSnapshot(day);
     const real=(eventsState.events||[]).filter(e=>e.date===day&&(c.all.includes(String(e.cid))||e.cid==='__profile__'));
     const webEvents=real.filter(e=>typeof e.status?.tagged==='boolean'||e.tags?.some(t=>['tagged','web','__tagged_off__'].includes(t)));
     let webRecords=[];try{webRecords=(JSON.parse(localStorage.getItem('pb-web-observations-v1:'+EVENTS_PROFILE)||'{}').changes||[]).filter(e=>e.date===day&&c.all.includes(String(e.cid)))}catch(_){}
@@ -251,7 +251,7 @@
       {key:'stats',label:'stats',ok:allValid,value:valid.length+' / '+activeCids.length+' characters',detail:valid.length?number(valid.reduce((s,b)=>s+b.messages,0))+' messages · '+number(valid.reduce((s,b)=>s+b.collectors,0))+' collectors':''},
       {key:'analytics',label:'analytics',ok:analyticsOk,value:official?.week?.messages?official.week.messages+' / 7D':'—',detail:official?.all?.messages?official.all.messages+' all':''},
       {key:'cv',label:'cv',ok:cvOk,value:cvMeasured?number(cvMeasured.measured)+' CV':'—',detail:gap>1?cvAuditFormat(gap)+' CV gap':'',gaps:gap>1},
-      {key:'slots',label:'top slots',ok:slots!==null,value:slots===null?'—':slots.length+' slots'},
+      {key:'slots',label:'top slots',ok:slotKind!=='missing',value:slotKind==='unknown'?'unknown':slotKind==='empty'?'no top slots':slotKind==='missing'?'—':slots.length+' slots'},
       {key:'events',label:'events',ok:!!real.length||!!ro.events,value:real.length?real.length+' events':ro.events?'checked':'—',reviewable:!real.length,reviewed:!!ro.events},
       {key:'web',label:'web',ok:!!(webEvents.length+webRecords.length)||!!ro.web,value:webEvents.length+webRecords.length?webEvents.length+webRecords.length+' observations':ro.web?'checked':'—',reviewable:!webEvents.length&&!webRecords.length,reviewed:!!ro.web}
     ];
