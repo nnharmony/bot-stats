@@ -9357,6 +9357,11 @@ function tableDisplayLabel(cid){
 }
 
 
+// Calendar days for entry use Dutch local time. Measured update dates stay
+// attached to their own snapshots; midnight never manufactures a daily reading.
+function trackerToday(){
+  return new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Amsterdam'});
+}
 function dayKey(timestamp){
   return new Date(timestamp).toLocaleDateString('sv-SE');
 }
@@ -10356,7 +10361,7 @@ function currentPersistentStatus(cid,tag){
 }
 
 function activeNewCids(){
-  const today=new Date().toLocaleDateString('sv-SE');
+  const today=trackerToday();
   const result=new Set();
 
   state.meta.forEach((meta,cid)=>{
@@ -10457,7 +10462,7 @@ function newStatusAtDate(cid,date){
   return recentGraphCreationCids(date).has(cid);
 }
 function newStatusOverlapsGraphRange(cid){
-  const date=graphEventDateRange().to || new Date().toLocaleDateString('sv-SE');
+  const date=graphEventDateRange().to || trackerToday();
   return recentGraphCreationCids(date).has(cid);
 }
 
@@ -10475,7 +10480,7 @@ function renderNewOverview(){
     return;
   }
 
-  const today=new Date().toLocaleDateString('sv-SE');
+  const today=trackerToday();
   const todayTime=parseDay(today).getTime();
   const ms=24*60*60*1000;
 
@@ -12931,7 +12936,7 @@ function clearSubscriberForm(){
   analyticsState.editingSubscriberId=null;
 
   document.querySelector('#subscriberDate').value=
-    window.pbDeskInputActive?.('subs')?window.pbDeskInputContext().day:new Date().toLocaleDateString('sv-SE');
+    window.pbDeskInputActive?.('subs')?window.pbDeskInputContext().day:trackerToday();
 
   document.querySelector('#subscriberTotal').value='';
   document.querySelector('#subscriberNote').value='';
@@ -12980,7 +12985,7 @@ async function quickAdjustSubscriber(delta){
   }
 
   const total=Math.max(0,current+delta);
-  const date=new Date().toLocaleDateString('sv-SE');
+  const date=trackerToday();
   const minus=document.querySelector('#subscriberMinus');
   const plus=document.querySelector('#subscriberPlus');
 
@@ -14089,7 +14094,7 @@ function cvInstallTimelineView(){
   },true);
 }
 function cvManualCapDefaultDate(){
-  return document.getElementById('cvDayHistoryDate')?.value || document.getElementById('cvCapReconDate')?.value || getLatestEntry()?.date || new Date().toLocaleDateString('sv-SE');
+  return document.getElementById('cvDayHistoryDate')?.value || document.getElementById('cvCapReconDate')?.value || getLatestEntry()?.date || trackerToday();
 }
 function cvCapEventHasMarker(event){
   return (event.tags||[]).includes('capped') || event.status?.capped===true;
@@ -14363,7 +14368,7 @@ function cvHistoryDaysInMonth(year,month){
 
 function cvHistoryWheelParts(date){
   const valid=/^\d{4}-\d{2}-\d{2}$/.test(String(date||''))
-    ? String(date) : cvHistoryUpdateDates().at(-1)||new Date().toLocaleDateString('sv-SE');
+    ? String(date) : cvHistoryUpdateDates().at(-1)||trackerToday();
   const [year,month,day]=valid.split('-').map(Number);
   return {year,month,day};
 }
@@ -15927,7 +15932,7 @@ function clearCvForm(keepDraft=false){
   if(keepDraft!==true)cvDropFormDraft();
   cvState.editingId=null;
 
-  const today=new Date().toLocaleDateString('sv-SE');
+  const today=trackerToday();
 
   document.querySelector('#cvDate').value=today;
   document.querySelector('#cvTotal').value='';
@@ -16596,7 +16601,7 @@ function actionSyncBotHint(){
 
 function clearActionForm(){
   actionState.editingId=null;
-  const today=new Date().toLocaleDateString('sv-SE');
+  const today=trackerToday();
   const now=new Date();
   const hh=String(now.getHours()).padStart(2,'0');
   const mm=String(now.getMinutes()).padStart(2,'0');
@@ -17685,17 +17690,8 @@ function initEventsTracker(){
     return `<button class="event-tag" type="button" data-tag="${tag.id}" aria-label="${name}" title="${name}" aria-pressed="false">${glyph}<span class="pb-event-tag-text">${name}</span></button>`;
   }).join('');
 
-  const today=
-    new Date()
-      .toLocaleDateString('sv-SE');
-
-  const latestDate=
-    getLatestEntry()?.date ||
-    today;
-
-  document.querySelector('#eventDate')
-    .value=
-      latestDate;
+  const today=trackerToday();
+  document.querySelector('#eventDate').value=today;
 
   document.querySelector('#eventDate').removeAttribute('min');
 
@@ -19131,7 +19127,7 @@ function dashboardNavGroup(view){
   return view;
 }
 
-function dashboardShowView(view,{scroll=true,remember=true}={}){
+function dashboardShowView(view,{scroll=true,remember=true,slotDate=''}={}){
   const targets=dashboardTargets();
   if(!targets[view]) view='home';
   if(remember && view!==dashboardCurrentView){
@@ -19182,7 +19178,7 @@ function dashboardShowView(view,{scroll=true,remember=true}={}){
   if(view==='analytics') setTimeout(()=>analyticsChartInstance?.resize?.(),40);
   if(view==='archive') setTimeout(renderDashboardArchive,0);
   if(view==='rankings') setTimeout(rankingsRenderHub,0);
-  if(view==='slots') setTimeout(()=>topSlotsPrepareEditor(topSlotsState.editDate || topSlotsDefaultDate()),0);
+  if(view==='slots') setTimeout(()=>{if(dashboardCurrentView==='slots')topSlotsOpenEditor(slotDate,remember);},0);
   if(scroll) window.scrollTo({top:0,behavior:'smooth'});
   dashboardRefresh();
 }
@@ -20102,6 +20098,8 @@ const topSlotsState={
   editDate:'',
   draft:[],
   dirty:false,
+  saving:false,
+  followToday:true,
   homeMode:'growth'
 };
 
@@ -20149,16 +20147,42 @@ function topSlotsSyncFromEvents(){
     changed=true;
   });
   if(changed) topSlotsPersistLocal();
-  if(dashboardCurrentView==='slots'||window.pbDeskInputActive?.('slots')) topSlotsPrepareEditor(window.pbDeskInputActive?.('slots')?window.pbDeskInputContext().day:topSlotsState.editDate || topSlotsDefaultDate(),{preserveDirty:true});
+  if(dashboardCurrentView==='slots'||window.pbDeskInputActive?.('slots')) topSlotsPrepareEditor(window.pbDeskInputActive?.('slots')?window.pbDeskInputContext().day:topSlotsEditorDay(),{preserveDirty:true});
   try{topSlotsRenderHome()}catch(_){ }
   if(dashboardCurrentView==='bots') try{pbRenderSlots()}catch(_){ }
   if(changed)window.pbRefreshGrowthHeatmap?.();
 }
 
 function topSlotsDefaultDate(){
-  return getLatestEntry()?.date || new Date().toLocaleDateString('sv-SE');
+  return getLatestEntry()?.date || trackerToday();
 }
 
+function topSlotsEditorDay(){
+  return topSlotsState.followToday&&!topSlotsState.dirty&&!topSlotsState.saving
+    ? trackerToday() : topSlotsState.editDate||trackerToday();
+}
+function topSlotsOpenEditor(date='',remember=true){
+  if(topSlotsState.saving)return;
+  // A generic entry opens today (or the explicitly shared historical date).
+  // Returning through screen history and opening a dated archive row are explicit.
+  const day=date||(!remember?topSlotsEditorDay():(window.pbSelectedManualDay?.()||trackerToday()));
+  if(topSlotsState.dirty){
+    topSlotsRenderEditor();
+    return;
+  }
+  topSlotsPrepareEditor(day,{preserveDirty:true});
+}
+function topSlotsChooseDate(date){
+  if(topSlotsState.saving)return;
+  const next=String(date||trackerToday());
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(next)||next>trackerToday()){
+    topSlotsRenderEditor();return;
+  }
+  if(topSlotsState.dirty&&next!==topSlotsState.editDate&&!confirm('Change date and discard unsaved input?')){
+    topSlotsRenderEditor();return;
+  }
+  topSlotsPrepareEditor(next,{preserveDirty:true});
+}
 function topSlotsSnapshot(date){
   topSlotsLoadLocal();
   const slots=topSlotsState.snapshots[String(date||'')];
@@ -20299,9 +20323,17 @@ function topSlotsFillAddOptions(){
 }
 
 function topSlotsRenderEditor(){
-  const date=topSlotsState.editDate || topSlotsDefaultDate();
+  const date=topSlotsState.editDate || trackerToday();
   const input=document.querySelector('#topSlotsDate');
-  if(input) input.value=date;
+  if(input){input.value=date;input.max=trackerToday();}
+  const save=document.querySelector('#topSlotsSave');
+  if(save){
+    save.textContent='save · '+date.split('-').reverse().join('/');
+    save.setAttribute('aria-label','save ranking for '+date.split('-').reverse().join('/'));
+    save.disabled=topSlotsState.saving;
+  }
+  const next=document.querySelector('#topSlotsNextDay');
+  if(next)next.disabled=date>=trackerToday()||topSlotsState.saving;
   const rows=document.querySelector('#topSlotsEditorRows');
   if(!rows) return;
 
@@ -20318,7 +20350,7 @@ function topSlotsRenderEditor(){
     const name=state.meta.get(cid)?.name || cid;
     const growth=topSlotsGrowthForDate(date,cid);
     const movement=topSlotsMovement(date,cid,index);
-    const meta=[Number.isFinite(growth)?`${dashboardSigned(growth)} messages`:'no daily growth',movement.label?`${movement.label} vs previous`:''].filter(Boolean).join(' · ');
+    const meta=[Number.isFinite(growth)?`${dashboardSigned(growth)} messages`:'—',movement.label?`${movement.label} vs previous`:''].filter(Boolean).join(' · ');
     return `<div class="slots-editor-row">
       <span class="slot-editor-rank">#${index+1}</span>
       <div class="slot-editor-main"><b>${archiveEscape(name)}</b><small>${archiveEscape(meta)}</small></div>
@@ -20335,12 +20367,13 @@ function topSlotsRenderEditor(){
 
 function topSlotsPrepareEditor(date,{preserveDirty=false}={}){
   topSlotsLoadLocal();
-  const next=/^\d{4}-\d{2}-\d{2}$/.test(date||'') ? date : topSlotsDefaultDate();
+  const next=/^\d{4}-\d{2}-\d{2}$/.test(date||'') ? date : trackerToday();
   if(preserveDirty && topSlotsState.dirty && topSlotsState.editDate===next){
     topSlotsRenderEditor();
     return;
   }
   topSlotsState.editDate=next;
+  topSlotsState.followToday=next===trackerToday();
   topSlotsState.draft=topSlotsSnapshot(next);
   topSlotsState.dirty=false;
   const status=document.querySelector('#topSlotsSaveStatus');
@@ -20403,6 +20436,7 @@ function topSlotsSuggestGrowth(){
 }
 
 async function topSlotsSaveEditor(){
+  if(topSlotsState.saving)return;
   const date=topSlotsState.editDate;
   const status=document.querySelector('#topSlotsSaveStatus');
   if(!date || !topSlotsState.draft.length){
@@ -20410,6 +20444,8 @@ async function topSlotsSaveEditor(){
     return;
   }
   const slots=[...new Set(topSlotsState.draft)];
+  topSlotsState.saving=true;
+  document.querySelector('#topSlotsSave').disabled=true;
   topSlotsState.snapshots[date]=slots;
   topSlotsPersistLocal();
   if(status){status.textContent='saving…';status.className='slots-save-status'}
@@ -20437,6 +20473,7 @@ async function topSlotsSaveEditor(){
     status.textContent='saved on this device';status.className='slots-save-status ok';
   }
 
+  topSlotsState.saving=false;
   topSlotsState.dirty=false;
   topSlotsRenderEditor();
   topSlotsRenderHome();
@@ -20445,6 +20482,7 @@ async function topSlotsSaveEditor(){
 }
 
 async function topSlotsDeleteEditor(){
+  if(topSlotsState.saving)return;
   const date=topSlotsState.editDate;
   if(!Object.prototype.hasOwnProperty.call(topSlotsState.snapshots,date)) return;
   if(!confirm(`Delete top slots for ${shortGraphDate(date)}?`)) return;
@@ -21202,9 +21240,9 @@ function topSlotsInit(){
     topSlotsRenderHome();
   }));
 
-  document.querySelector('#topSlotsDate')?.addEventListener('change',event=>topSlotsPrepareEditor(event.target.value));
-  document.querySelector('#topSlotsPrevDay')?.addEventListener('click',()=>topSlotsPrepareEditor(topSlotsAddDays(topSlotsState.editDate||topSlotsDefaultDate(),-1)));
-  document.querySelector('#topSlotsNextDay')?.addEventListener('click',()=>topSlotsPrepareEditor(topSlotsAddDays(topSlotsState.editDate||topSlotsDefaultDate(),1)));
+  document.querySelector('#topSlotsDate')?.addEventListener('change',event=>topSlotsChooseDate(event.target.value));
+  document.querySelector('#topSlotsPrevDay')?.addEventListener('click',()=>topSlotsChooseDate(topSlotsAddDays(topSlotsState.editDate||trackerToday(),-1)));
+  document.querySelector('#topSlotsNextDay')?.addEventListener('click',()=>topSlotsChooseDate(topSlotsAddDays(topSlotsState.editDate||trackerToday(),1)));
   document.querySelector('#topSlotsCopyPrevious')?.addEventListener('click',topSlotsCopyPrevious);
   document.querySelector('#topSlotsSuggestGrowth')?.addEventListener('click',topSlotsSuggestGrowth);
   document.querySelector('#topSlotsAddButton')?.addEventListener('click',()=>{
@@ -21232,16 +21270,14 @@ function topSlotsInit(){
   document.querySelector('#dashboardArchive')?.addEventListener('click',event=>{
     const row=event.target.closest('[data-edit-slot-date]');
     if(!row) return;
-    topSlotsState.editDate=row.dataset.editSlotDate;
-    dashboardShowView('slots');
+    dashboardShowView('slots',{slotDate:row.dataset.editSlotDate});
   });
   document.querySelector('#dashboardArchive')?.addEventListener('keydown',event=>{
     if(event.key!=='Enter' && event.key!==' ') return;
     const row=event.target.closest('[data-edit-slot-date]');
     if(!row) return;
     event.preventDefault();
-    topSlotsState.editDate=row.dataset.editSlotDate;
-    dashboardShowView('slots');
+    dashboardShowView('slots',{slotDate:row.dataset.editSlotDate});
   });
   topSlotsRenderHome();
 }
@@ -21770,7 +21806,7 @@ function backfillRemoteNote(date){
 }
 
 function backfillDefaultDate(){
-  return getLatestEntry()?.date || new Date().toISOString().slice(0,10);
+  return trackerToday();
 }
 
 function backfillAddDays(date,amount){
@@ -22569,7 +22605,7 @@ async function backfillSaveCharacter(){
     }
     const label=updates.length===1?backfillCurrentName(updates[0][0]):updates.length+' characters';
     say((eventsState.unlocked?'saved & synced: ':'saved on this device: ')+label+' · '+shortGraphDate(date));
-    if(!window.pbDeskInputActive?.('stats')) get('Date').value=backfillAddDays(date,1);
+    if(!window.pbDeskInputActive?.('stats')) get('Date').value=date<trackerToday()?backfillAddDays(date,1):date;
     for(const row of backfillCharacterRows.values())row.node.open=false;
     backfillCharacterRefresh({reset:true});
     window.pbDeskInputSaved?.('stats');
@@ -23523,7 +23559,7 @@ function analyticsInitPersonalRecordControls(){
 
 
 /* === 23 October: portfolio presentation, retaining underlying data and editor === */
-const pbPortfolioUi={filter:'all',highlights:false,slotView:'list',slotDate:'',from:'',to:'',lastRecordKey:'',recordCache:[]};
+const pbPortfolioUi={filter:'all',highlights:false,slotView:'list',slotDate:'',slotDateExplicit:false,from:'',to:'',lastRecordKey:'',recordCache:[]};
 let pbBotsExport='';
 // A single small inline ranking tag per bot. Never recolor Home Top Growth.
 // Freeze/watching use separate, monochrome status marks, also in Top Slots.
@@ -23932,7 +23968,7 @@ function pbGroupedTagIcons(tags,cid,date,rankButton=''){
 }
 function pbRenderSlots(){
  topSlotsLoadLocal();const dates=topSlotsSavedDates(),sel=document.getElementById('pbSlotsDate');if(!sel)return;
- if(!pbPortfolioUi.slotDate||!dates.includes(pbPortfolioUi.slotDate))pbPortfolioUi.slotDate=dates.at(-1)||topSlotsDefaultDate();
+ if(!pbPortfolioUi.slotDate||!dates.includes(pbPortfolioUi.slotDate)){pbPortfolioUi.slotDate=dates.at(-1)||topSlotsDefaultDate();pbPortfolioUi.slotDateExplicit=false;}
  const signature=dates.join('|');if(sel.dataset.dates!==signature){sel.innerHTML=dates.length?dates.map(d=>`<option value="${d}">${shortGraphDate(d)}</option>`).join(''):'<option value="">no saved days</option>';sel.dataset.dates=signature;}
  sel.value=dates.includes(pbPortfolioUi.slotDate)?pbPortfolioUi.slotDate:'';
  const date=pbPortfolioUi.slotDate,slots=topSlotsSnapshot(date),box=document.getElementById('pbSlotsList');
@@ -24080,7 +24116,7 @@ function pbInitUpgrade(){
   pbPortfolioUi[key]=e.target.value;if(pbPortfolioUi.from>pbPortfolioUi.to){pbPortfolioUi[key==='from'?'to':'from']=e.target.value;}
   pbRenderBots();
  })}
- document.getElementById('pbSlotsDate')?.addEventListener('change',e=>{pbPortfolioUi.slotDate=e.target.value;pbRenderSlots()});
+ document.getElementById('pbSlotsDate')?.addEventListener('change',e=>{pbPortfolioUi.slotDate=e.target.value;pbPortfolioUi.slotDateExplicit=true;pbRenderSlots()});
  document.querySelectorAll('[data-pb-slot-view]').forEach(b=>b.addEventListener('click',()=>{
    if(b.closest('[data-buzzing-list="top slots"]'))pbPortfolioUi.buzzSlotView=b.dataset.pbSlotView;
    else pbPortfolioUi.slotView=b.dataset.pbSlotView;
@@ -24105,7 +24141,7 @@ function pbInitUpgrade(){
  document.addEventListener('click',event=>{if(!event.target.closest('.pb-slot-awards-button,.pb-slot-awards-popover'))pbCloseSlotAwards();});
  window.addEventListener('scroll',pbCloseSlotAwards,{passive:true});
  document.addEventListener('keydown',event=>{if(event.key==='Escape')pbCloseSlotAwards()});
- document.getElementById('pbSlotsEdit')?.addEventListener('click',()=>{topSlotsPrepareEditor(pbPortfolioUi.slotDate||topSlotsDefaultDate());dashboardShowView('slots')});
+ document.getElementById('pbSlotsEdit')?.addEventListener('click',()=>{dashboardShowView('slots',{slotDate:pbPortfolioUi.slotDateExplicit?pbPortfolioUi.slotDate:''})});
 
  document.getElementById('pbRecordDetails')?.addEventListener('click',e=>{const b=e.target.closest('[data-pb-record-date]');if(!b)return;rankingsConfig.tab='breakouts';rankingsConfig.breakoutsDate=b.dataset.pbRecordDate;rankingsConfig.minimum.breakouts=0;rankingsConfig.minimumMode.breakouts='0';dashboardShowView('rankings')});
  document.getElementById('pbBotsDisplayToggle')?.addEventListener('click',()=>pbToggleBotListMode('tableDisplayMode'));
@@ -26534,7 +26570,8 @@ function openNews(index){
  const row=lastNews[index];if(!row)return;
  if(row.profileMilestone){pbGraphOpenEvent('__profile__',row.date);return;}
  openDeskEvents('edit');const bot=document.getElementById('eventBot'),date=document.getElementById('eventDate');
- if(bot)bot.value=row.cid;if(date)date.value=row.date;
+ if(date&&window.pbDeskDateSelection&&!window.pbDeskDateSelection.set(row.date))return;
+ if(date&&!window.pbDeskDateSelection)date.value=row.date;if(bot)bot.value=row.cid;
  setEventsFilterMode(false);loadEventForSelection();renderEvents();
 }
 const cvModalCharacterTypes=new Set(['hq_new','hard_ban','shadow_ban','unbanned']);
@@ -26550,7 +26587,7 @@ function openCv(){
   $(to).replaceChildren(...Array.from(document.getElementById(from).options).filter(option=>!option.hidden&&option.value!=='manual').map(option=>option.cloneNode(true)));
  }
  $('#homeCvType').value='update';$('#homeCvBot').value='';cvModalChange();
- $('#homeCvDate').value=new Date().toLocaleDateString('sv-SE');$('#homeCvTotal').value='';
+ $('#homeCvDate').value=trackerToday();$('#homeCvTotal').value='';
  $('#homeCvTotal').placeholder=document.getElementById('cvCurrent')?.textContent||'creator value';$('#homeCvResult').textContent='';
  $('#homeCvDialog').showModal();$('#homeCvTotal').focus();
 }
@@ -26698,7 +26735,8 @@ function stepSharedDate(delta){
  if(rangeTo.disabled||!rangeTo.value)return;
  const next=rankingsAddDays(rangeTo.value,delta);
  if(!next||(rangeTo.min&&next<rangeTo.min)||(rangeTo.max&&next>rangeTo.max))return;
- closeSideWheel();sideSelectedDay=next;sharedDates.to=next;
+ closeSideWheel();
+ if(!window.pbDeskDateSelection?.read()){sideSelectedDay=next;sharedDates.to=next;}
  rangeTo.value=next;rangeTo.dispatchEvent(new Event('change',{bubbles:true}));
 }
 const deskTodayShortcut=document.createElement('button');
@@ -26965,6 +27003,11 @@ function isSideOpen(){return !sidePanel.hidden;}
  sideToggle.addEventListener('click',()=>setSideOpen(!isSideOpen()));
  window.addEventListener('scroll',()=>{if(isSideOpen())hideSideMenu();},{passive:true});
  let sideSelectedDay='';
+window.pbSelectedManualDay=()=>sideSelectedDay||trackerToday();
+window.pbRememberDeskDay=day=>{
+ sideSelectedDay=day&&day!==trackerToday()?day:'';
+ sharedDates.to=sideSelectedDay;
+};
 function sideApplySelectedDate(){
  if(!sideSelectedDay)return;
  const desk=window.pbDeskDateSelection?.read();
@@ -26989,9 +27032,9 @@ function sideBuildColumn(col,values,selected,format=String){
 function closeSideWheel(){sideWheel.hidden=true;sideWheelField=null;}
 function openSideWheel(field){
  if(field.disabled)return;
- const current=field.value||new Date().toLocaleDateString('sv-SE');
+ const current=field.value||trackerToday();
  const [year,month,day]=current.split('-').map(Number);
- const earliest=field.min||sharedDateRange().earliest||'2024-01-01',latest=field.max||new Date().toLocaleDateString('sv-SE');
+ const earliest=field.min||sharedDateRange().earliest||'2024-01-01',latest=field.max||trackerToday();
  const minYear=Math.min(Number(earliest.slice(0,4)),year),maxYear=Math.max(Number(latest.slice(0,4)),year);
  sideWheelField=field;sideWheel.hidden=false;
  sideBuildColumn(sideColumns[0],Array.from({length:31},(_,i)=>i+1),day);
@@ -27017,12 +27060,12 @@ sideWheel.querySelector('[data-wheel-done]').onclick=()=>{
  let selected=year+'-'+pad(month)+'-'+pad(Math.min(day,new Date(year,month,0).getDate()));
  if(field.min&&selected<field.min)selected=field.min;
  if(field.max&&selected>field.max)selected=field.max;
- if(field===rangeTo){sideSelectedDay=selected;sharedDates.to=selected;}
+ if(field===rangeTo&&!window.pbDeskDateSelection?.read()){sideSelectedDay=selected;sharedDates.to=selected;}
  field.value=selected;closeSideWheel();field.dispatchEvent(new Event('change',{bubbles:true}));
 };
 dateButton.addEventListener('click',()=>{if(sharedDateRow.hidden)closeSideWheel()});
 rangePicker.addEventListener('change',()=>{if(rangePicker.value==='latest'){sideSelectedDay='';sharedDates.to='';}},true);
-deskTodayShortcut.addEventListener('click',()=>{const desk=window.pbDeskDateSelection?.read();if(desk){sideSelectedDay=desk.max;sharedDates.to=desk.max;}});
+deskTodayShortcut.addEventListener('click',()=>{const desk=window.pbDeskDateSelection?.read();if(desk&&desk.value===desk.max)window.pbRememberDeskDay(desk.max);});
 
 const hubKeyForView={
  home:'more',events:'events',slots:'bots',rankings:'bots',bots:'bots',
@@ -29432,7 +29475,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   eventPrivate.append(eventToolbar,bulkTools,boosterSummary,deskGrowthCaption,eventRows,eventParking,eventHistory);
   // Creator Desk uses a single dated roster. Its filters never edit event data.
   const deskActive=()=>dashboardCurrentView==='events'&&$('eventsPanel').slot==='home-desk-events';
-  let deskStarted=false,deskSort='newest',deskMin=null,deskIds=null,deskPreset='',deskCapFilter='all',deskEffectiveIds=[],deskContextDay='';
+  let deskStarted=false,deskFollowToday=true,deskTrackedDate='',deskSort='newest',deskMin=null,deskIds=null,deskPreset='',deskCapFilter='all',deskEffectiveIds=[],deskContextDay='';
   let deskLimitIds=new Set();
   const deskTags=new Set();
   const deskSortGroups=[
@@ -29469,7 +29512,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     const b=el('button','pb-desk-pill',name);b.type='button';b.onclick=action;return b;
   };
   const deskPillState=(button,active)=>button.setAttribute('aria-pressed',String(active));
-  const deskToday=()=>new Date().toLocaleDateString('sv-SE');
+  const deskToday=trackerToday;
   function deskDateCaption(){
     const day=eventDate.value;
     const button=deskSectionButtons.get('date');
@@ -29485,19 +29528,39 @@ function pbBulkEventDraft(events,cid,date,tag){
       }
     }
   }
+  function rememberDeskDate(){
+    deskTrackedDate=eventDate.value;
+    deskFollowToday=deskTrackedDate===deskToday();
+    window.pbRememberDeskDay?.(deskTrackedDate);
+  }
+  window.pbDeskCalendarRollover=()=>{
+    const today=deskToday();eventDate.max=today;
+    if(!deskStarted||!deskActive()||!eventsState.unlocked)return;
+    if(eventDate.value!==deskTrackedDate)rememberDeskDate();
+    if(deskFollowToday&&eventDate.value!==today){
+      window.pbDeskDateSelection.set(today,{automatic:true});
+      deskDateCaption();window.pbSyncSharedDates?.();
+    }
+  };
   window.pbMountDeskRoster=()=>{
     if(!deskStarted){
       deskStarted=true;
-      eventDate.max=deskToday();eventDate.value=deskToday();
-    }
+      eventDate.max=deskToday();eventDate.value=window.pbSelectedManualDay?.()||deskToday();
+      rememberDeskDate();
+    }else window.pbDeskCalendarRollover();
     deskDateCaption();
     syncDeskTools();pbRefreshSharedEvents();
   };
   window.pbDeskDateSelection={
     read:()=>deskActive()&&eventsState.unlocked?{value:eventDate.value||deskToday(),max:deskToday(),disabled:eventDate.disabled}:null,
-    set(day){
-      if(!deskActive()||!eventsState.unlocked||eventDate.disabled||pbHeatDayNumber(day)===null||day>deskToday())return;
-      if(eventDate.value!==day){if(window.pbDeskInputCanDate?.(day)===false)return;eventDate.value=day;eventDate.dispatchEvent(new Event('change',{bubbles:true}));}
+    set(day,{automatic=false}={}){
+      if(!deskActive()||!eventsState.unlocked||eventDate.disabled||pbHeatDayNumber(day)===null||day>deskToday())return false;
+      if(eventDate.value!==day){
+        if(window.pbDeskInputCanDate?.(day,{automatic})===false)return false;
+        eventDate.max=deskToday();eventDate.value=day;
+        eventDate.dispatchEvent(new Event('change',{bubbles:true}));
+      }else if(!automatic)rememberDeskDate();
+      return true;
     }
   };
   function stepDeskDate(delta){
@@ -30226,12 +30289,12 @@ function pbBulkEventDraft(events,cid,date,tag){
     [...eventRows.querySelectorAll('[data-pb-event-edit-row]')].find(x=>x.dataset.pbEventEditRow===cid)?.focus({preventScroll:true});
   });
   eventSearch.addEventListener('input',pbRefreshSharedEvents);
-  eventDate.addEventListener('change',()=>{if(!bulkBusy)resetBulkEvents();if(deskActive()&&!deskFilter.hidden&&deskSection==='characters')renderDeskCharacterOptions();pbRefreshSharedEvents();window.pbDeskInputDateChanged?.();});
+  eventDate.addEventListener('change',()=>{if(deskActive())rememberDeskDate();if(!bulkBusy)resetBulkEvents();if(deskActive()&&!deskFilter.hidden&&deskSection==='characters')renderDeskCharacterOptions();pbRefreshSharedEvents();window.pbDeskInputDateChanged?.();});
 
   const freezeRoot=$('dashboardFreeze'),freezeSearch=el('input'),freezeDate=el('input'),freezeToolbar=el('div','pb-shared-toolbar pb-freeze-tools');
   const freezeList=el('ul','pb-shared-list');freezeList.id='pbSharedFreezeBots';
   freezeSearch.type='search';freezeSearch.placeholder='search character';freezeSearch.setAttribute('aria-label','find character in freezes and bans');
-  freezeDate.type='date';freezeDate.id='pbFreezeDay';freezeDate.max=new Date().toLocaleDateString('sv-SE');
+  freezeDate.type='date';freezeDate.id='pbFreezeDay';freezeDate.max=trackerToday();
   freezeDate.setAttribute('aria-label','monitoring date');
   const fieldLabels=[];
   const fmtFreezeDate=new Intl.DateTimeFormat('nl-NL',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
@@ -30734,7 +30797,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   window.pbOpenFreezeResearch=(section='verification')=>{
     freezeTabs('research');researchTabs(section);
   };
-  let openFreezeCid='',freezeSaveBusy=false,freezeNotice='',targetFreezeCid='',monitorFilter='freezes';
+  let openFreezeCid='',freezeSaveBusy=false,freezeNotice='',targetFreezeCid='',monitorFilter='freezes',freezeFollowToday=true,freezeTrackedDay='';
   const filterSet=[['all','all'],['inactive','inactive'],['freezes','freezes'],['bans','bans']];
   for(const [key,label] of filterSet){
     const button=el('button','',label);button.type='button';button.dataset.pbFreezeFilter=key;
@@ -30770,14 +30833,18 @@ function pbBulkEventDraft(events,cid,date,tag){
   pbRefreshSharedFreezes=()=>{
     if(!heatRoot.hidden){heatRefresh();return;}
     if(!state.meta.size)return;
-    if(!freezeDate.value)freezeDate.value=topSlotsDefaultDate()||new Date().toLocaleDateString('sv-SE');
+    if(!freezeDate.value){freezeDate.value=window.pbSelectedManualDay?.()||trackerToday();freezeTrackedDay=freezeDate.value;freezeFollowToday=freezeTrackedDay===trackerToday();}
+    else if(freezeFollowToday&&!openFreezeCid&&!freezeSaveBusy&&freezeDate.value===freezeTrackedDay&&freezeTrackedDay!==trackerToday()){freezeDate.value=trackerToday();freezeTrackedDay=freezeDate.value;}
     window.pbSyncFreezeFieldLabels();
     const day=freezeDate.value,map=pbPerformanceTags(),filter=monitorFilter,view=pbSharedFreezeView();
+    // Monitoring input is dated today, but automatic freeze/growth evidence is
+    // still from the last real update until today's update arrives.
+    const latest=getLatestEntry()?.date, statsDate=day===trackerToday()&&latest&&latest<day?latest:day;
     resetFreezeTarget.hidden=!targetFreezeCid;
     for(const button of freezeFilters.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.pbFreezeFilter===filter));
-    freezeList.innerHTML=botsForDate(day,targetFreezeCid?'':freezeSearch.value).map(bot=>{
+    freezeList.innerHTML=botsForDate(statsDate,targetFreezeCid?'':freezeSearch.value).map(bot=>{
       if(targetFreezeCid&&String(bot.cid)!==targetFreezeCid)return '';
-      const data=recordsFor(bot.cid,day),result=freezeRead(bot,day,data,view);
+      const data=recordsFor(bot.cid,day),result=freezeRead(bot,statsDate,data,view);
       const {assessment,labels}=result;
       const cid=archiveEscape(bot.cid),open=String(bot.cid)===openFreezeCid;
       if(!open&&!targetFreezeCid&&!freezeMatches(filter,result,data))return '';
@@ -30802,7 +30869,15 @@ function pbBulkEventDraft(events,cid,date,tag){
     }).join('')||'<li class="dashboard-empty">no characters in this selection.</li>';
   };
   freezeTabs('monitoring');
-  freezeDate.addEventListener('change',()=>{freezeNotice='';openFreezeCid='';pbRefreshSharedFreezes();});
+  freezeDate.addEventListener('change',()=>{freezeTrackedDay=freezeDate.value;freezeFollowToday=freezeTrackedDay===trackerToday();freezeNotice='';openFreezeCid='';pbRefreshSharedFreezes();});
+  window.pbFreezeCalendarRollover=()=>{
+    freezeDate.max=trackerToday();
+    if(!freezeDate.value||dashboardCurrentView!=='freeze')return;
+    if(freezeDate.value!==freezeTrackedDay){freezeTrackedDay=freezeDate.value;freezeFollowToday=freezeTrackedDay===trackerToday();}
+    if(freezeFollowToday&&!openFreezeCid&&!freezeSaveBusy&&freezeDate.value!==trackerToday()){
+      freezeDate.value=trackerToday();freezeTrackedDay=freezeDate.value;pbRefreshSharedFreezes();
+    }
+  };
   freezeSearch.addEventListener('input',()=>{targetFreezeCid='';openFreezeCid='';freezeNotice='';pbRefreshSharedFreezes();});
   resetFreezeTarget.addEventListener('click',()=>{targetFreezeCid='';freezeSearch.value='';openFreezeCid='';freezeNotice='';pbRefreshSharedFreezes();freezeSearch.focus();});
   document.addEventListener('click',e=>{
@@ -30814,7 +30889,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     e.preventDefault();
     monitorFilter=kind==='bans'?'bans':'freezes';openFreezeCid='';freezeNotice='';
     targetFreezeCid=cid;freezeSearch.value=meta.name||cid;
-    if(/^\d{4}-\d{2}-\d{2}$/.test(day))freezeDate.value=day;
+    if(/^\d{4}-\d{2}-\d{2}$/.test(day)){freezeDate.value=day;freezeTrackedDay=day;freezeFollowToday=day===trackerToday();}
     dashboardShowView('freeze');freezeTabs('monitoring');
     requestAnimationFrame(()=>{
       const row=[...freezeList.children].find(r=>r.dataset.pbSharedCid===cid);
@@ -30908,7 +30983,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     if(name)b.setAttribute('aria-label',name);
     return b;
   };
-  const webDate=()=>window.pbDeskInputActive?.('web')?window.pbDeskInputContext().day:new Date().toLocaleDateString('sv-SE');
+  const webDate=()=>window.pbDeskInputActive?.('web')?window.pbDeskInputContext().day:trackerToday();
   const webGreeting=(obs,cid)=>Object.prototype.hasOwnProperty.call(obs.greetings||{},cid)?obs.greetings[cid]:null;
   const webDialog=el('dialog','pb-web-dialog');
   webDialog.setAttribute('aria-labelledby','pbWebDialogTitle');
@@ -30955,7 +31030,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     },null,cid);
   }
   function webPreset(cid){
-    const obs=readWeb(),desk=window.pbDeskInputActive?.('web')?window.pbDeskInputContext():null,historical=desk&&desk.day<new Date().toLocaleDateString('sv-SE');
+    const obs=readWeb(),desk=window.pbDeskInputActive?.('web')?window.pbDeskInputContext():null,historical=desk&&desk.day<trackerToday();
     const current=historical?(obs.changes||[]).filter(e=>e.kind==='greeting'&&e.cid===cid&&e.date===desk.day).at(-1):webGreeting(obs,cid);
     const check=el('select');
     for(const [value,name] of [['','not checked'],['present','preset greeting present'],['absent','no preset greeting']]){
@@ -31115,7 +31190,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     const obs=readWeb(),desk=window.pbDeskInputActive?.('web')?window.pbDeskInputContext():null,observations=eventsForWeb().filter(e=>!desk||e.date<=desk.day),latestWeb=new Map();
     const ids=[...state.meta.keys()].map(String).filter(cid=>!desk||desk.all.includes(cid));
     const shownIds=desk?new Set(desk.ids):null;
-    const historical=desk&&desk.day<new Date().toLocaleDateString('sv-SE');
+    const historical=desk&&desk.day<trackerToday();
     // Only the web feed uses these observations. They never enter Events analytics.
     const lastChange=webLastChanges(ids,observations,(obs.changes||[]).filter(e=>!desk||e.date<=desk.day));
     const manual=obs.manual??Array.isArray(obs.order);
@@ -31272,7 +31347,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     return map;
   }
   function renderSubFeed(){
-    const days=popDayIndex(),day=[...days.keys()].at(-1),now=days.get(day),prev=days.get(rankingsAddDays(day||'',-1)),today=new Date().toLocaleDateString('sv-SE');
+    const days=popDayIndex(),day=[...days.keys()].at(-1),now=days.get(day),prev=days.get(rankingsAddDays(day||'',-1)),today=trackerToday();
     const events=eventsForWeb().filter(e=>e.date<=today);
     const ids=rankingsPublicBots().map(x=>String(x.cid));
     // Publication/edit observations only: never import local Web positions or no-edit entries.
@@ -31496,12 +31571,12 @@ function pbBulkEventDraft(events,cid,date,tag){
     showPicker(false);pbLeaveBotsFullscreen(source);
     window.pbOpenDeskEvents('edit');eventSearch.value='';boosterMode=false;
     if(!bulkBusy)resetBulkEvents();eventMode('edit');
+    if(day&&window.pbDeskDateSelection?.set(day)===false)return;
     eventBot.value=cid||'';
-    if(day)eventDate.value=day;
     setEventsFilterMode(false);loadEventForSelection();renderEvents();
     if(cid)requestAnimationFrame(()=>eventRows.querySelector('.event-form')?.scrollIntoView({block:'center'}));
   }
-  events.addEventListener('click',()=>openBotEvents(events,'',pbPortfolioComparisonRange().to));
+  events.addEventListener('click',()=>openBotEvents(events,'',window.pbSelectedManualDay?.()||trackerToday()));
   pbRenderBots();
   all.addEventListener('click',async e=>{
     const cid=e.target.closest('[data-pb-copy-cid]');
@@ -31523,7 +31598,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     }
     const edit=e.target.closest('[data-pb-bot-event]');
     if(edit){
-      openBotEvents(edit,edit.dataset.pbBotEvent,edit.dataset.pbBotDay);
+      openBotEvents(edit,edit.dataset.pbBotEvent,window.pbSelectedManualDay?.()||trackerToday());
     }
   });
   const archive=$('dashboardArchive');
@@ -33094,6 +33169,36 @@ body.dashboard-shell.pb-charts-preview .pb-research-event-grid>button[data-event
 })();
 </script>
 <link rel="stylesheet" href="creator-desk-input.css?v=2">
-<script src="creator-desk-input.js?v=2"></script>
+<script src="creator-desk-input.js?v=3"></script>
+<script>
+(() => {
+ let previous=trackerToday();
+ const refresh=()=>{
+  const today=trackerToday();
+  if(previous!==today){
+   const prior=previous;previous=today;
+   // Only untouched, unedited input fields that had been following the old
+   // calendar move forward. Historical selections and drafts remain intact.
+   const cvDate=document.getElementById('cvDate'),cvTotal=document.getElementById('cvTotal');
+   if(cvDate?.value===prior&&!cvState.editingId&&!cvTotal?.value.trim()&&!document.getElementById('cvNote')?.value.trim()&&document.getElementById('cvType')?.value==='update')cvDate.value=today;
+   const subDate=document.getElementById('subscriberDate'),subTotal=document.getElementById('subscriberTotal');
+   if(!window.pbDeskInputActive?.('subs')&&subDate?.value===prior&&!analyticsState.editingSubscriberId&&!subTotal?.value.trim()&&!document.getElementById('subscriberNote')?.value.trim())subDate.value=today;
+   const backfillDate=document.getElementById('backfillCharacterDate');
+   if(!window.pbDeskInputActive?.('stats')&&backfillDate?.value===prior&&!backfillCharacterBusy&&![...backfillCharacterRows.values()].some(backfillCharacterDirty)){
+    backfillDate.value=today;backfillCharacterRefresh({reset:true});
+   }
+   const freeze=document.getElementById('pbFreezeDay');if(freeze)freeze.max=today;
+  }
+  window.pbDeskCalendarRollover?.();
+  window.pbFreezeCalendarRollover?.();
+  if(dashboardCurrentView==='slots'&&topSlotsState.followToday&&!topSlotsState.dirty&&!topSlotsState.saving&&topSlotsState.editDate!==today)topSlotsPrepareEditor(today);
+ };
+ const tick=()=>{refresh();setTimeout(tick,60000-Date.now()%60000+25);};
+ setTimeout(tick,60000-Date.now()%60000+25);
+ window.addEventListener('focus',refresh);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refresh();});
+ window.addEventListener('pageshow',refresh);
+})();
+</script>
 </body>
 </html>

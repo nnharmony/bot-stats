@@ -87,6 +87,7 @@
     }
     if(node.id==='pbAnalyticsOfficialPane')window.pbOfficialDeskDay?.(null);
     if(saveLabel!=null)$('backfillCharacterSave').textContent=saveLabel;
+    if(node.id==='subscriberPanel')$('subscriberTotal').placeholder='subscribers';
     marker.after(node);marker.remove();node.removeAttribute('data-desk-input');
     if(view===null)node.removeAttribute('data-dashboard-view');else node.setAttribute('data-dashboard-view',view);
     // dashboardShowView may already have selected the original hub.
@@ -131,15 +132,19 @@
   };
   // Do not discard prepared data when clicking another tab. Day changes require a
   // deliberate choice if any dated editor still contains unsaved input.
-  window.pbDeskInputCanDate=day=>{
-    if(!active()||day===ctx().day)return true;
-    if(backfillCharacterBusy||subscriberQuickSaving)return false;
-    if(!canLeaveEditor())return false;
+  window.pbDeskInputCanDate=(day,{automatic=false}={})=>{
+    if(!ctx().active||day===ctx().day)return true;
+    if(backfillCharacterBusy||subscriberQuickSaving||topSlotsState.saving||$('subscriberStatus')?.textContent==='saving…')return false;
+    if(automatic){
+      // Never discard an in-progress input at midnight, including a modal.
+      if($('cvAdminLedger')?.contentDocument?.querySelector('dialog[open]')||
+         document.querySelector('#pbOfficialAnalytics dialog[open],#pbWebHub dialog[open]'))return false;
+    }else if(!canLeaveEditor())return false;
     const dirtyStats=[...backfillCharacterRows.values()].some(backfillCharacterDirty);
     const dirtySlots=topSlotsState.dirty&&topSlotsState.editDate===ctx().day;
     const dirtySubs=!!$('subscriberTotal')?.value.trim()&&$('subscriberDate')?.value===ctx().day;
     const dirtyEvents=window.pbDeskEventPending?.();
-    if((dirtyStats||dirtySlots||dirtySubs||dirtyEvents)&&!confirm('Change date and discard unsaved input?'))return false;
+    if((dirtyStats||dirtySlots||dirtySubs||dirtyEvents)&&(automatic||!confirm('Change date and discard unsaved input?')))return false;
     if(dirtyStats){for(const row of backfillCharacterRows.values()){row.messages.value=row.initialMessages;row.collectors.value=row.initialCollectors}}
     if(dirtySlots)topSlotsPrepareEditor(day);
     if(dirtySubs)clearSubscriberForm();
