@@ -28005,6 +28005,7 @@ body.dashboard-shell #eventsPanel#eventsPanel[slot="home-desk-events"]{
 }
 #eventsPanel#eventsPanel[slot="home-desk-events"] .pb-event-edit-row [aria-expanded=true][data-pb-event-edit-row]{background:#52233b!important}
 #eventsPanel#eventsPanel[slot="home-desk-events"] .pb-desk-metric{display:block;font-size:.67rem;color:#cbb6c9;font-weight:400}
+#eventsPanel#eventsPanel[slot="home-desk-events"] .pb-desk-message-stand{display:block;font-size:inherit;font-weight:500;line-height:1.35;color:var(--pb-soft-text,#cbb8ce);margin-bottom:3px}
 #eventsPanel#eventsPanel[slot="home-desk-events"] .pb-event-edit-row .event-form{margin:0 0 10px}
 #eventsPanel#eventsPanel[slot="home-desk-events"] .pb-events-toolbar{gap:6px;margin-bottom:5px}
 #eventsPanel#eventsPanel[slot="home-desk-events"] .pb-events-toolbar :is(.pb-desk-date-label,.pb-desk-sort,.pb-desk-pill){
@@ -29940,11 +29941,12 @@ function pbBulkEventDraft(events,cid,date,tag){
     }
     const metric=deskSort==='messages'?bot.messages:deskSort==='freezes'?deskStatus?.freezes:null;
     const metricLabel=deskSort==='messages'?'messages':metric===1?'day':'days';
-    const extra=deskStatus&&character&&deskSort!=='newest'&&Number.isFinite(metric)&&(deskSort!=='freezes'||metric>0)?`<small class="pb-desk-metric">${fmt.format(metric)} ${metricLabel}</small>`:'';
+    const extra=deskStatus&&character&&deskSort!=='newest'&&Number.isFinite(metric)&&(deskSort!=='freezes'||metric>0)&&!(deskActive()&&deskSort==='messages')?`<small class="pb-desk-metric">${fmt.format(metric)} ${metricLabel}</small>`:'';
+    const standing=deskActive()&&character?`<span class="pb-desk-message-stand" aria-label="messages: ${Number.isFinite(bot.messages)?fmt.format(bot.messages):'—'}">${Number.isFinite(bot.messages)?fmt.format(bot.messages):'—'}</span>`:'';
     return `<li class="pb-shared-bot-row pb-event-edit-row${rowToggle?' pb-desk-click-row':''}${expanded?' pb-desk-expanded':''}" data-pb-shared-cid="${archiveEscape(cid)}" data-pb-desk-url="${archiveEscape(bot.url||'')}">
       <div class="pb-shared-bot-main"><span class="pb-event-row-photo" aria-hidden="true">${photo}</span>
         <div class="pb-event-row-name">${deskActive()?`<span class="pb-desk-bot-heading">${rowToggle?`<span class="pb-bot-identity" title="${nameLabel}">${nameLabel}</span>`:pbSharedBotIdentity(bot,null,label)}${extraCid}</span>`:pbSharedBotIdentity(bot,null,label)}${details?`<div class="pb-event-row-details${deskActive()?' pb-grouped-tags pb-desk-tag-row':''}">${details}</div>`:''}</div>
-        <span class="pb-shared-growth">${deskActive()&&!Number.isFinite(bot.growth)?'':pbSharedBotGrowth(bot,bot.growth,day,false)}${extra}</span>${action}
+        <span class="pb-shared-growth">${standing}${deskActive()&&!Number.isFinite(bot.growth)?'':pbSharedBotGrowth(bot,bot.growth,day,false)}${extra}</span>${action}
       </div>
       ${labels?`<div class="pb-desk-tag-labels">${labels}</div>`:''}${notes.length?`<div class="pb-shared-bot-meta pb-event-row-note">${notes.map(archiveEscape).join('<br>')}</div>`:''}${editor}</li>`;
   }
