@@ -9,7 +9,7 @@ p+ p{margin-top:7px}.muted,small{color:var(--muted)}small{font-size:.84rem}.head
 a{color:var(--accent);text-decoration:none}button,input,select,textarea{font:inherit;color:inherit;background:#202229;border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}button{cursor:pointer;min-height:40px}button:hover,button[aria-pressed=true]{border-color:#a89bbd}button:disabled{opacity:.5;cursor:default}
 .primary{background:var(--accent);color:#211a2d;border:0;font-weight:650}nav{display:flex;gap:6px;margin:17px 0 10px;flex-wrap:wrap}nav button{flex:1}
 .panel,.day{background:var(--panel);border:1px solid var(--line);border-radius:13px}.panel{padding:12px;margin:12px 0}.controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.controls label>*,label input,label select,label textarea{display:block;width:100%}.controls .wide{grid-column:1/-1}
-.navmonth{display:grid;grid-template-columns:40px minmax(0,1.6fr) minmax(68px,.8fr) 40px;gap:5px}.day{margin-top:12px;overflow:hidden}.date{padding:8px 12px;border-bottom:1px solid var(--line);color:#d8d1e8;font-size:13px;background:#20222a}.entry{padding:9px 11px}.entry+.entry{border-top:1px solid var(--line)}.entry summary{cursor:pointer;list-style:none;overflow-wrap:anywhere}.entry summary::-webkit-details-marker{display:none}.entry summary::after{content:'⌄';color:var(--muted);justify-self:end}.entry summary{display:grid;grid-template-columns:minmax(0,1fr) auto 12px;align-items:center;gap:8px}.entry[open] summary::after{content:'⌃'}
+.navmonth{display:grid;grid-template-columns:40px minmax(0,1.6fr) minmax(68px,.8fr) 40px;gap:5px}.day{margin-top:12px;overflow:hidden}.date{padding:8px 12px;border-bottom:1px solid var(--line);color:#d8d1e8;font-size:13px;background:#20222a}.entry{padding:9px 11px}.entry+.entry{border-top:1px solid var(--line)}.entry>summary{cursor:pointer;list-style:none;overflow-wrap:anywhere}.entry>summary::-webkit-details-marker{display:none}.entry>summary::after{content:'⌄';color:var(--muted);justify-self:end}.entry>summary{display:grid;grid-template-columns:minmax(0,1fr) auto 12px;align-items:center;gap:8px}.entry[open]>summary::after{content:'⌃'}
 .money{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}.money b{display:block;font-size:17px}.badge{display:inline-block;font-size:12px;font-weight:650;border-radius:6px;padding:2px 6px;border:1px solid #525676;color:#cbd1ff;margin:2px 3px 2px 0;white-space:normal}.creation{color:#c4e7d4;border-color:#446859}.moderation{color:#f2bbca;border-color:#744857}.moderation.unbanned,.moderation.unban30{color:#b9ead9;border-color:#407d6c;background:#203832}.moderation.shadow_ban{color:#f2b9cb;border-color:#8f4d65;background:#402633}.moderation.hard_ban,.moderation.hard_ban_extra{color:#ffb1a6;border-color:#9b514b;background:#442825}.adjustment{color:#ead3a8;border-color:#756349}.marker{color:#dbc9fc;border-color:#665986}.removed{color:#ccd0d8;border-color:#5c6170}.level_up,.level_down{font-weight:750}.spread{display:flex;gap:6px;flex-wrap:wrap}.detail{margin-top:8px}.part{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0;border:1px solid var(--line);border-radius:9px;padding:8px}.part label:first-child,.part label:nth-child(4){grid-column:1/-1}.part button{justify-self:start}.part label,input,textarea,select{width:100%}#months,#years{width:100%}
 dialog{background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:14px;width:min(94vw,560px);max-height:88dvh;overflow:auto;padding:14px}dialog::backdrop{background:#0009}.bar{position:sticky;bottom:-14px;background:var(--panel);padding:10px 0;border-top:1px solid var(--line);margin-top:12px}#feedback,#notice{color:#e6c6a9;white-space:pre-wrap}[hidden]{display:none!important}.issue{border-top:1px solid var(--line);padding:9px 0}.timeline-group{border-left:2px solid #8876a7}.rule{margin-top:9px;padding-top:8px;border-top:1px solid var(--line)} .topline{color:#c9bbdf;text-transform:uppercase;letter-spacing:.13em;font-size:10px;font-weight:750}
 @media(min-width:650px){.controls{grid-template-columns:2fr 1fr 1fr 1fr}.controls .wide{grid-column:auto}} 
@@ -61,6 +61,40 @@ body.desk-day #view .entry .detail{margin-top:0;padding:6px 0 8px}
 #dialog #preview-total{padding:8px 0;margin:0;background:transparent;border:0;text-align:right;font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
 #dialog .part-delete{min-height:30px;font-size:12px;border:0;background:transparent;justify-self:end;grid-column:2/3}
 @media(max-width:350px){.entry>summary{gap:5px}.entry>summary .ledger-line-label,.money.ledger-balance{font-size:13px}.money.ledger-balance{gap:3px}}
+/* Simple transactions: amount, booking/character, resulting CV; previous
+   effective balance and a single Edit button only when expanded. */
+.entry>summary{grid-template-columns:minmax(0,1fr) max-content 10px}
+.ledger-line-part{gap:7px;align-items:baseline}
+.ledger-change{font-variant-numeric:tabular-nums;white-space:nowrap;min-width:37px}
+.ledger-line-label .ledger-kind{flex:none}
+.ledger-line-label .ledger-character{min-width:0}
+.money.ledger-balance{display:block;text-align:right}
+.ledger-prev-line{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0 2px;color:inherit;font-size:14px;font-variant-numeric:tabular-nums}
+.ledger-prev-line .before-value{display:flex;gap:12px;align-items:center}
+.ledger-prev-line button{font:inherit;border:1px solid var(--line);border-radius:999px;background:transparent;min-height:34px;padding:5px 19px}
+body.desk-day .ledger-prev-line button{border-color:#63374c;color:#cbb8ce}
+body.desk-day #view{max-height:none;overflow:visible;overscroll-behavior:auto}
+body.desk-day #ledger-tools>.row{margin-bottom:6px}
+body.desk-day:not(.desk-range) #view .day{margin-top:5px}
+body.desk-day.desk-range #view .day>.date{display:block!important;background:transparent;color:#ad91a6;border:0;border-bottom:1px solid #382b3a;padding:14px 0 7px;font-size:12px;font-weight:500}
+body.desk-day.desk-range #view .day{margin-top:5px}
+#dialog.inline-edit{position:static;inset:auto;width:100%;max-width:none;max-height:none;overflow:visible;margin:8px 0 2px;padding:0;border:0;border-radius:0;background:transparent;color:inherit}
+#dialog.inline-edit[data-editor-kind=edit] #modal-title,#dialog.inline-edit[data-editor-kind=add] #modal-title,#dialog.inline-edit #context:empty{display:none}
+#dialog.inline-edit .bar{position:static;background:transparent;margin-top:8px;padding:8px 0 0;scroll-margin-bottom:80px}
+#dialog.inline-edit :is(#save,#cancel){scroll-margin-bottom:80px}
+body.desk-day.ledger-editing main,body.desk-day.desk-range main{padding-bottom:76px}
+body.desk-day #dialog.inline-edit{background:transparent;border:0;color:#cbb8ce}
+body.desk-day #dialog.inline-edit .bar{background:transparent}
+#dialog .ledger-extra{margin:8px 0 0}
+#dialog .ledger-extra>summary{font-size:12px;color:var(--muted);cursor:pointer;padding:7px 0}
+#dialog .ledger-extra .entry-actions{margin-top:6px}
+#dialog .ledger-extra label{display:block;margin:4px 0 8px}
+#dialog .ledger-extra #add-part{margin:5px 0 2px}
+#dialog:not(:has(.ledger-extra[open])) .part:not(.needs-note) .part-note{display:none}
+#dialog:not(:has(.ledger-extra[open])) #parts:not(:has(.part + .part)) .part-delete{display:none}
+#dialog:not(:has(.ledger-extra[open])) #parts:not(:has(.part + .part)) .part.optional-amount .part-amount{display:none}
+#dialog .ledger-entry-input #preview-total{text-align:right}
+@media(max-width:350px){.ledger-line-part{gap:5px}.ledger-change{min-width:31px}}
 </style>
 <main>
 <div class="head" id="ledger-heading"><h1>CV ledger</h1><a href="./#cv">← back to tracker</a></div>
@@ -114,6 +148,16 @@ const monthShort=new Intl.DateTimeFormat('en-GB',{month:'short',timeZone:'UTC'})
 const monthFull=new Intl.DateTimeFormat('en-GB',{month:'long',timeZone:'UTC'});
 const monthLabel=(key,formatter=monthShort)=>formatter.format(new Date(key+'-01T00:00:00Z'));
 let data={source:'live',rows:[],history:[],names:{},conflicts:[]}, tab='ledger', selected=iso().slice(0,7), op=null;
+const dialogHome=document.createComment('Ledger editor home');$('dialog').before(dialogHome);
+function inlineControls(disabled){
+ for(const id of ['scope','months','years','search','typeFilter','charFilter','prev','next','change-months','pick-year','apply-months','cancel-months']){
+  const control=$(id);if(!control)continue;
+  if(disabled){if(!control.hasAttribute('data-inline-disabled')){control.dataset.inlineDisabled=String(control.disabled);control.disabled=true}}
+  else if(control.hasAttribute('data-inline-disabled')){control.disabled=control.dataset.inlineDisabled==='true';delete control.dataset.inlineDisabled}
+ }
+}
+function closeInlineEditor(){const d=$('dialog');d.classList.remove('inline-edit');document.body.classList.remove('ledger-editing');if(d.previousSibling!==dialogHome)dialogHome.after(d);inlineControls(false);}
+$('dialog').addEventListener('close',()=>{if(!$('dialog').open)closeInlineEditor()});
 let adminReady=false,working=false,workingOpen=false,authGeneration=0; const ADMIN='__cv_ledger_admin__';
 function saveData(next){
  const previous=data; 
@@ -201,9 +245,9 @@ function startMonthRange(){
  $('pick-year').focus();
 }
 function useRange(mode){rangeMode=mode;pendingMonths=null;render()}
-let deskDay=null,deskIds=null;
+let deskDay=null,deskIds=null,deskRange=null;
 function inRange(date){
- if(deskDay)return date===deskDay;
+ if(deskDay)return deskRange?(date<=deskRange.to&&(deskRange.period==='all'||date>=deskRange.from)):date===deskDay;
  const key=date.slice(0,7);
  return rangeMode==='all'||(rangeMode==='multi'?chosenMonths.has(key):key===selected);
 }
@@ -236,34 +280,33 @@ function render(){
  $('download').hidden=data.source!=='live';
  $('ledger-tools').hidden=tab!=='ledger';
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===tab)));
- if(tab==='review'){renderReview();return}
- if(tab==='log'){renderHistory();return}
+ if(tab==='review'){closeInlineEditor();renderReview();return}
+ if(tab==='log'){closeInlineEditor();renderHistory();return}
  const ds=filters(), count=[...ds.values()].reduce((s,a)=>s+a.length,0);
  $('summary').textContent=count+' '+(count===1?'entry':'entries');
  const open=new Set([...document.querySelectorAll('details.entry[open]')].map(e=>e.dataset.id));
- $('view').innerHTML=[...ds].reverse().map(([d,rs])=>'<section class="day"><h2 class="date">'+esc(human(d))+ (d<BASELINE?' · before baseline':d===BASELINE?' · CV baseline':'')+'</h2>'+[...rs].reverse().map(b=>renderRow(b,open)).join('')+'</section>').join('')||'<p class="panel muted">No entries match these filters.</p>';
+ const inline=$('dialog').classList.contains('inline-edit')&&$('dialog').open?op?.ref?.id:null;
+ if($('dialog').closest('#view'))dialogHome.after($('dialog'));
+ if(!inline&&!$('dialog').open)closeInlineEditor();
+ $('view').innerHTML=[...ds].reverse().map(([d,rs])=>'<section class="day"><h2 class="date">'+esc(deskDay?d.split('-').reverse().join('/'):human(d))+ (!deskDay?(d<BASELINE?' · before baseline':d===BASELINE?' · CV baseline':''):'')+'</h2>'+[...rs].reverse().map(b=>renderRow(b,open)).join('')+'</section>').join('')||'<p class="panel muted">No entries match these filters.</p>';
+ if(inline){const row=[...$('view').querySelectorAll('details.entry')].find(e=>e.dataset.id===inline);if(row){row.open=true;row.querySelector('.detail').append($('dialog'));}}
 }
 function ledgerPartLabel(p,b){
  const [label,cl,fixed]=known(p.type);
- const value=number(p.cv)?p.cv:p.type==='update'&&b.r.parts.length===1?b.delta:null;
- let title=p.type==='legacy'&&p.original?p.original:label;
- if(number(value)){
-  if(number(fixed)){
-   if(value!==fixed)title=title.replace(/^[+−-]\d+(?:[.,]\d+)?/,sign(value));
-  }else if(known(p.type)[1]!=='marker')title+=' '+sign(value);
- }
+ const value=number(p.cv)?p.cv:number(fixed)?fixed:p.type==='update'&&b.r.parts.length===1?b.delta:null;
+ const title=(p.type==='legacy'&&p.original?p.original:label).replace(/^[+−-]\d+(?:[.,]\d+)?\s+/,'');
  const name=partName(p),add=!name&&['creation','moderation'].includes(cl);
- return '<span class="ledger-line-part"><span class="badge ledger-kind '+cl+' '+esc(p.type)+'">'+esc(title)+'</span>'+(name?'<span class="ledger-character">'+esc(name)+'</span>':add?'<button type="button" class="ledger-character-add" data-op="edit" data-id="'+esc(b.r.id)+'">+ character</button>':'')+'</span>';
+ return '<span class="ledger-line-part"><span class="ledger-change">'+sign(value)+'</span><span class="badge ledger-kind '+cl+' '+esc(p.type)+'">'+esc(title)+'</span>'+(name?'<span class="ledger-character">'+esc(name)+'</span>':add?'<button type="button" class="ledger-character-add" data-op="edit" data-id="'+esc(b.r.id)+'">+ character</button>':'')+'</span>';
 }
 function ledgerBalance(b){
  const calculated=!number(b.r.measured)&&number(b.calculated);
  const end=number(b.r.measured)?b.r.measured:b.calculated;
- return '<span class="money ledger-balance"><span'+(b.beforeCalculated?' class="balance-calculated" title="Calculated CV"':'')+'>'+(b.beforeCalculated?'≈':'')+fmt(b.before)+'</span><span class="balance-arrow" aria-hidden="true">→</span><b'+(calculated?' class="balance-calculated" title="Calculated CV" aria-label="Calculated CV '+esc(fmt(end))+'"':'')+'>'+(calculated?'≈':'')+fmt(end)+'</b></span>';
+ return '<span class="money ledger-balance"><b'+(calculated?' class="balance-calculated" title="Calculated CV" aria-label="Calculated CV '+esc(fmt(end))+'"':'')+'>'+(calculated?'≈':'')+fmt(end)+'</b></span>';
 }
 function renderRow(b,open){
  const {r}=b;
- const btn=(p,label)=>'<button data-op="'+p+'" data-id="'+esc(r.id)+'">'+label+'</button>';
- return '<details class="entry '+(r.group?'timeline-group':'')+'" data-id="'+esc(r.id)+'" '+(open.has(r.id)?'open':'')+'><summary><span class="ledger-line-label">'+r.parts.map(p=>ledgerPartLabel(p,b)).join('')+'</span>'+ledgerBalance(b)+'</summary><div class="detail"><div class="entry-actions rule">'+btn('edit','edit')+btn('before','insert before')+btn('after','insert after')+btn('split','split')+btn('merge','merge')+btn('delete','delete')+'</div></div></details>';
+ const previous=(b.beforeCalculated?'≈':'')+fmt(b.before);
+ return '<details class="entry '+(r.group?'timeline-group':'')+'" data-id="'+esc(r.id)+'" '+(open.has(r.id)?'open':'')+'><summary><span class="ledger-line-label">'+r.parts.map(p=>ledgerPartLabel(p,b)).join('')+'</span>'+ledgerBalance(b)+'</summary><div class="detail"><div class="ledger-prev-line"><span class="before-value" aria-label="Previous CV '+esc(previous)+'">'+previous+' <span class="muted">—</span></span><button type="button" data-op="edit" data-id="'+esc(r.id)+'">edit</button></div></div></details>';
 }
 function renderReview(){
  const rec=balance(data.rows), findings=[], seen=new Map(), caps=new Map();let removed=0;
@@ -303,12 +346,14 @@ function editorPart(p=component()){
  function sync(reset=false){
   const [_,cl,fixed]=known(type.value), removed=cl==='removed';
   cp.readOnly=number(fixed)||cl==='marker';cp.disabled=cl==='marker';
+  field.classList.toggle('needs-note',type.value==='manual');
   if(type.value==='manual')field.querySelector('.part-note').open=true;
   field.querySelector('.picker').hidden=removed||['update','settlement','baseline','level_up','level_down'].includes(type.value);
   field.querySelector('.removed-name').hidden=!removed;
   if(reset){cp.value=number(fixed)?fixed:'';if(removed||field.querySelector('.picker').hidden)ci.value=''}
   else if(number(fixed)&&cp.value==='')cp.value=String(fixed);
   field.querySelector('.part-amount').hidden=cl==='marker'||(number(fixed)&&num(cp.value)===fixed);
+  field.classList.toggle('optional-amount',type.value==='update'&&cp.value==='');
   previewEditor();
  }
  type.onchange=()=>sync(true);
@@ -332,6 +377,13 @@ function previewEditor(){
 }
 function openEditor(kind,ref){
  if(!adminReady||working)return;
+ const dialog=$('dialog');
+ if(dialog.open){
+   if(op?.kind===kind&&op?.ref?.id===ref?.id)return;
+   if(!confirm('Discard unsaved CV entry?'))return;
+   dialog.close();closeInlineEditor();
+ }
+
  op={kind,ref};
  $('feedback').textContent='';$('save').hidden=false;
  const title={add:'Add entry',edit:'Edit entry',before:'Insert entry before',after:'Insert entry after',split:'Split entry',merge:'Merge entries',delete:'Delete entry',restore:'Restore an earlier version'};
@@ -351,14 +403,27 @@ function openEditor(kind,ref){
  }else{
   const changing=['edit','split'].includes(kind), locked=['before','after','split'].includes(kind), date=ref?.date||deskDay||(selected===iso().slice(0,7)?iso():selected+'-01');
   $('context').textContent=kind==='split'?'Split the CV change across multiple events. The measured total stays the same.':locked?'Insert '+(kind==='before'?'before':'after')+' '+describe(ref):'';
-  $('fields').innerHTML='<div class="ledger-entry-input"><div class="controls"><label>Date<input id="fdate" type="date" required min="2000-01-01" max="2099-12-31" '+(locked?'readonly':'')+' value="'+esc(date)+'"></label><label>CV total<input id="measured" type="number" min="0" step="1" '+(kind==='split'?'readonly':'')+' value="'+(changing?esc(ref.measured):'')+'" placeholder="—"></label><details class="ledger-note"><summary>entry note</summary><textarea aria-label="Note" id="row-note" rows="2">'+esc(changing?rowNote(ref):'')+'</textarea></details></div><div id="parts"></div><div class="ledger-entry-controls"><button id="add-part" type="button">+ event</button><p class="panel" id="preview-total"></p></div></div>';
+  $('fields').innerHTML='<div class="ledger-entry-input"><div class="controls"><label>Date<input id="fdate" type="date" required min="2000-01-01" max="2099-12-31" '+(locked?'readonly':'')+' value="'+esc(date)+'"></label><label>CV total<input id="measured" type="number" min="0" step="1" '+(kind==='split'?'readonly':'')+' value="'+(changing?esc(ref.measured):'')+'" placeholder="—"></label></div><div id="parts"></div><p class="panel" id="preview-total"></p><details class="ledger-extra" id="entry-extras"><summary>more</summary><label>Entry note<textarea aria-label="Note" id="row-note" rows="2">'+esc(changing?rowNote(ref):'')+'</textarea></label><button id="add-part" type="button">+ event</button><div id="advanced-actions"></div></details></div>';
   for(const p of changing?ref.parts:[component()])$('parts').append(editorPart(p));
   if(kind==='split'&&ref.parts.length<2)$('parts').append(editorPart(component('manual')));
   $('add-part').onclick=()=>{$('parts').append(editorPart());previewEditor()};
+  if(kind==='edit'){
+    const extra=$('advanced-actions');
+    extra.innerHTML='<div class="entry-actions">'+[['before','insert before'],['after','insert after'],['split','split'],['merge','merge'],['delete','delete']].map(([key,label])=>'<button type="button" data-editor-op="'+key+'">'+label+'</button>').join('')+'</div>';
+    extra.onclick=e=>{const btn=e.target.closest('button[data-editor-op]');if(btn)openEditor(btn.dataset.editorOp,ref)};
+  }
   previewEditor()
  }
- if(embedded)message({cvLedger:'height',height:Math.max(Math.min(410,parent.innerHeight*.52),Math.ceil(document.querySelector('main').getBoundingClientRect().height+2))});
- $('dialog').showModal()
+ const row=kind!=='restore'&&ref?[...$('view').querySelectorAll('details.entry')].find(e=>e.dataset.id===ref.id):null;
+ if(row||kind==='add'){
+   dialog.dataset.editorKind=kind;dialog.classList.add('inline-edit');document.body.classList.add('ledger-editing');
+   if(row){row.open=true;row.querySelector('.detail').append(dialog);}
+   else $('ledger-tools').querySelector('.row').after(dialog);
+   dialog.show();inlineControls(true);
+ }else{
+   if(embedded)message({cvLedger:'height',height:Math.max(Math.min(410,parent.innerHeight*.52),Math.ceil(document.querySelector('main').getBoundingClientRect().height+2)),range:!!deskRange});
+   dialog.showModal();
+ }
 }
 $('cancel').onclick=()=>$('dialog').close();
 $('form').addEventListener('input',previewEditor);
@@ -394,7 +459,7 @@ $('form').onsubmit=async e=>{
  if(!ok){selected=current;return}
  close(true)
 };
-function setTab(t){tab=t;render()}
+function setTab(t){if($('dialog').open&&t!==tab){if(!confirm('Discard unsaved CV entry?'))return;$('dialog').close();closeInlineEditor();}tab=t;render()}
 $('add').onclick=()=>openEditor('add');
 $('prev').onclick=()=>moveMonth(-1);$('next').onclick=()=>moveMonth(1);
 for(const s of ['months','years'])$(s).onchange=()=>{selected=$('years').value+'-'+$('months').value;useRange('month')};
@@ -417,6 +482,12 @@ $('cancel-months').onclick=()=>{pendingMonths=null;renderMonthRange();(rangeMode
 for(const s of ['typeFilter','charFilter'])$(s).onchange=render;
 $('search').oninput=render;
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+$('view').addEventListener('click',e=>{
+ const summary=e.target.closest('summary'),dialog=$('dialog');
+ if(dialog.open&&dialog.classList.contains('inline-edit')&&summary?.parentElement===dialog.closest('details.entry')&&!e.target.closest('button')){
+   e.preventDefault();if(confirm('Discard unsaved CV entry?')){dialog.close();closeInlineEditor();summary.parentElement.open=false;}
+ }
+});
 $('view').onclick=e=>{
  const b=e.target.closest('button[data-op]');if(!b)return;
  const k=b.dataset.op,r=data.rows.find(x=>x.id===b.dataset.id);
@@ -470,17 +541,22 @@ window.addEventListener('message',e=>{
  if(e.data?.cvLedger==='desk-day'){
    const day=e.data.day;
    if(day!==null&&!/^\d{4}-\d{2}-\d{2}$/.test(day||''))return;
-   const changed=deskDay!==day;deskDay=day;deskIds=Array.isArray(e.data.ids)?e.data.ids.map(String):null;
+   const r=e.data.range;
+   const nextRange=day&&r&&/^\d{4}-\d{2}-\d{2}$/.test(r.from||'')&&/^\d{4}-\d{2}-\d{2}$/.test(r.to||'')&&r.to===day&&r.from<=r.to?{from:r.from,to:r.to,period:r.period==='all'?'all':'custom'}:null;
+   const changed=deskDay!==day||JSON.stringify(deskRange)!==JSON.stringify(nextRange);
+   if(changed&&$('dialog').open)return; // the parent guard closes the editor before changing range
+   deskDay=day;deskRange=nextRange;deskIds=Array.isArray(e.data.ids)?e.data.ids.map(String):null;
    document.body.classList.toggle('desk-day',!!deskDay);
+   document.body.classList.toggle('desk-range',!!deskRange);
    if(changed&&deskDay){$('search').value='';$('charFilter').value='';$('typeFilter').value='';selected=day.slice(0,7);pendingMonths=null;tab='ledger';}
    if(changed)render();
  }
  if(e.data?.cvLedger==='lock'){authGeneration++;adminReady=false;data={source:'live',rows:[],history:[],names:{},conflicts:[]};$('admin-status').textContent='Unlock your tracker to open the ledger.';if($('dialog').open)$('dialog').close();render()}
 });
 if(embedded&&typeof ResizeObserver==='function'){
- new ResizeObserver(()=>message({cvLedger:'height',height:Math.ceil(document.querySelector('main').getBoundingClientRect().height+2)})).observe(document.querySelector('main'));
- $('dialog').addEventListener('close',()=>message({cvLedger:'height',height:Math.ceil(document.querySelector('main').getBoundingClientRect().height+2)}));
- $('dialog').addEventListener('focusin',()=>message({cvLedger:'dialog'}));
+ new ResizeObserver(()=>message({cvLedger:'height',height:Math.ceil(document.querySelector('main').getBoundingClientRect().height+2),range:!!deskRange})).observe(document.querySelector('main'));
+ $('dialog').addEventListener('close',()=>message({cvLedger:'height',height:Math.ceil(document.querySelector('main').getBoundingClientRect().height+2),range:!!deskRange}));
+ $('dialog').addEventListener('focusin',()=>{if(!$('dialog').classList.contains('inline-edit'))message({cvLedger:'dialog'});});
 }
 render();
 if(location.origin===ORIGIN)fetch('./bots.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(bots=>{

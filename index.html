@@ -8874,7 +8874,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 </section>
 <section class="cv-upgrade-view" id="cvView-ledger" role="region" aria-label="CV ledger" hidden>
 <style>#cvAdminLedger{display:block;width:100%;height:460px;border:0;background:transparent}#cvView-ledger .cv-recorded-panel{margin:8px 0}</style>
-<iframe id="cvAdminLedger" title="CV ledger" data-src="./cv-ledger.html?v=6&amp;embed=1" allow="clipboard-write"></iframe>
+<iframe id="cvAdminLedger" title="CV ledger" data-src="./cv-ledger.html?v=7&amp;embed=1" allow="clipboard-write"></iframe>
 <details class="cv-ledger cv-recorded-panel">
       <summary style="display:list-item!important">recorded CV · original entries &amp; update</summary>
 
@@ -15448,7 +15448,7 @@ window.addEventListener('message',e=>{
   const frame=document.getElementById('cvAdminLedger');
   if(!frame||e.source!==frame.contentWindow||e.origin!==location.origin)return;
   if(e.data?.cvLedger==='saved'&&eventsState.unlocked)cvReloadEffectiveLedger().then(()=>window.pbDeskInputSaved?.('cv')).catch(console.warn);
-  if(e.data?.cvLedger==='height'&&Number.isFinite(e.data.height))frame.style.height=Math.max(210,Math.min(1500,e.data.height))+'px';
+  if(e.data?.cvLedger==='height'&&Number.isFinite(e.data.height))frame.style.height=Math.max(210,Math.min(e.data.range===true?150000:1500,e.data.height))+'px';
   if(e.data?.cvLedger==='dialog'){
     const top=frame.getBoundingClientRect().top;
     if(top<-80||top>innerHeight*.55)frame.scrollIntoView({block:'start'});
@@ -26865,13 +26865,14 @@ function applySharedDates(){
 function selectSharedDate({day=sharedSelectedDay(),mode=sharedDates.mode,period=sharedDates.period,from=sharedDates.from}={}){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||pbHeatDayNumber(day)===null||day>trackerToday())return false;
  const desk=window.pbDeskDateSelection?.read();
+ if(desk&&desk.value===day&&(mode!==sharedDates.mode||period!==sharedDates.period||from!==sharedDates.from)&&window.pbDeskInputCanRangeChange?.()===false){syncSharedDateInputs();return false;}
  if(desk&&(desk.disabled||!window.pbDeskDateSelection.set(day))){syncSharedDateInputs();return false;}
  if(!desk&&dashboardCurrentView==='slots'&&!topSlotsChooseDate(day)){syncSharedDateInputs();return false;}
  if(dashboardCurrentView==='freeze'&&window.pbCanSetFreezeToolbarDay?.(day)===false){syncSharedDateInputs();return false;}
  sideSelectedDay=day===trackerToday()?'':day;
  sharedDates.mode=mode;sharedDates.period=period;sharedDates.from=period==='custom'&&from>day?day:from;
  sharedDates.chosen=true;
- syncSharedDateInputs();applySharedDates();
+ syncSharedDateInputs();applySharedDates();window.pbDeskInputSharedRangeChanged?.();
  return true;
 }
 window.pbChartsHeader={
@@ -33293,7 +33294,7 @@ body.dashboard-shell.pb-charts-preview .pb-research-event-grid>button[data-event
 </script>
 <link rel="stylesheet" href="creator-desk-input.css?v=3">
 <script src="greeting-ocr.js?v=1"></script>
-<script src="creator-desk-input.js?v=5"></script>
+<script src="creator-desk-input.js?v=6"></script>
 <script>
 (() => {
  let previous=trackerToday();

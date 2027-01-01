@@ -49,7 +49,7 @@
     const next=e.key==='Home'?0:e.key==='End'?items.length-1:(ix+(e.key==='ArrowRight'?1:-1)+items.length)%items.length;
     if(select(items[next][0]))buttons.get(items[next][0]).focus({preventScroll:true});
   });
-  const cvButtons=['ledger','gaps'].map(k=>{const b=button(k,()=>{if(cvMode===k)return;if(!canLeaveEditor())return;cvMode=k;renderCv();},'pb-desk-cv-tab');cvTabs.append(b);return [k,b]});
+  const cvButtons=['ledger','gaps'].map(k=>{const b=button(k,()=>{if(cvMode===k)return;if(!canLeaveEditor())return;cvMode=k;syncNav();renderCv();},'pb-desk-cv-tab');cvTabs.append(b);return [k,b]});
   function positionDay(c){
     // One label, below the controls. Keep the Events date with its pinned toolbar.
     const toolbar=$('eventsPrivate')?.querySelector('.pb-events-toolbar');
@@ -61,8 +61,13 @@
       if(anchor.nextElementSibling!==head)anchor.after(head);
     }
   }
+  function ledgerRange(){
+    const r=window.pbSharedDateSelection?.();
+    return r?.mode==='period'&&dateOK(r.from)&&dateOK(r.to)&&r.to===ctx().day?{from:r.from,to:r.to,period:r.period}:null;
+  }
   function syncNav(){
-    const c=ctx();caption.textContent=dayLabel(c.day);
+    const c=ctx(),range=tab==='cv'&&cvMode==='ledger'?ledgerRange():null;
+    caption.textContent=range?(range.period==='all'?'All · '+dayLabel(range.to):dayLabel(range.from)+' – '+dayLabel(range.to)):dayLabel(c.day);
     const selected=window.pbDeskDateSelection?.read();
     prevDay.disabled=!selected||selected.disabled;
     nextDay.disabled=!selected||selected.disabled||selected.value>=selected.max;
@@ -78,7 +83,7 @@
   }
   function ledgerSignal(){
     const f=$('cvAdminLedger');if(!active('cv')||cvMode!=='ledger'||!f)return;
-    f.contentWindow?.postMessage({cvLedger:'desk-day',day:ctx().day,ids:ctx().ids},location.origin);
+    f.contentWindow?.postMessage({cvLedger:'desk-day',day:ctx().day,ids:ctx().ids,range:ledgerRange()},location.origin);
   }
   $('cvAdminLedger')?.addEventListener('load',ledgerSignal);
   function canLeaveEditor(){
@@ -223,6 +228,8 @@
     refreshQueued=true;queueMicrotask(()=>{refreshQueued=false;if(active())apply(false)});
   }
   window.pbDeskInputDateChanged=()=>{if(active()){apply(true);window.pbSyncSharedDates?.()}};
+  window.pbDeskInputCanRangeChange=()=>!(active('cv')&&cvMode==='ledger')||canLeaveEditor();
+  window.pbDeskInputSharedRangeChanged=()=>{if(active('cv')&&cvMode==='ledger'){syncNav();ledgerSignal();}};
   window.pbDeskInputSelectionChanged=queue;
   window.pbDeskInputSaved=queue;
   window.addEventListener('pbOfficialAnalyticsChanged',()=>{if(active())renderCheckStatus()});
