@@ -25,6 +25,9 @@
 #eventsPanel .pb-desk-input-head{display:flex;justify-content:center;align-items:center;min-height:23px;margin:0 0 5px}
 #eventsPanel .pb-events-toolbar>.pb-desk-input-head{grid-column:1/-1;margin:2px 0 0}
 #eventsPanel .pb-desk-input-day{font-size:12px;font-variant-numeric:tabular-nums;color:#ad91a6}
+#eventsPanel .pb-desk-input-head>.pb-desk-day-step{display:inline-grid;place-items:center;flex:none;width:30px;min-width:30px;height:30px;min-height:30px;padding:0!important;margin:0;border:0!important;border-radius:6px;background:transparent!important;color:#ad91a6!important;font:inherit;font-size:19px;line-height:1;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#eventsPanel .pb-desk-input-head>.pb-desk-day-step:disabled{opacity:.35;cursor:default}
+#eventsPanel .pb-desk-input-head>.pb-desk-day-step:focus-visible{outline:2px solid #ad91a6;outline-offset:-2px}
 #eventsPanel .pb-desk-cv-tabs:not([hidden]){display:flex;gap:7px;margin:0 0 10px}
 #eventsPanel .pb-desk-cv-tabs button{flex:1}
 #eventsPanel[slot="home-desk-events"] [data-desk-local-date],#eventsPanel[slot="home-desk-events"] [data-desk-local-select]{display:none!important}

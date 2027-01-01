@@ -25,6 +25,18 @@
   const dayLabel=d=>d?d.slice(8)+'/'+d.slice(5,7)+'/'+d.slice(0,4):'—';
   const number=v=>Number.isFinite(v)?fmt.format(v):'—';
   function button(label,fn,cls=''){const b=el('button',cls,label);b.type='button';b.addEventListener('click',fn);return b}
+  function stepDay(delta){
+    const selected=window.pbDeskDateSelection?.read();
+    if(!selected||selected.disabled)return;
+    const day=rankingsAddDays(selected.value,delta);
+    if(!dateOK(day)||day>selected.max)return;
+    window.pbDeskDateSelection.set(day);
+    syncNav();window.pbSyncSharedDates?.();
+  }
+  const prevDay=button('‹',()=>stepDay(-1),'pb-desk-day-step');
+  const nextDay=button('›',()=>stepDay(1),'pb-desk-day-step');
+  prevDay.setAttribute('aria-label','previous day');nextDay.setAttribute('aria-label','next day');
+  head.prepend(prevDay);head.append(nextDay);
   for(const [key,label] of items){
     const b=button(label,()=>select(key),'pb-desk-input-tab');b.dataset.deskTab=key;b.id='pbDeskInput-'+key;
     b.setAttribute('role','tab');b.setAttribute('aria-controls',key==='events'?'eventsPrivate':key==='check'?'pbDeskDayCheck':mount.id);
@@ -51,6 +63,9 @@
   }
   function syncNav(){
     const c=ctx();caption.textContent=dayLabel(c.day);
+    const selected=window.pbDeskDateSelection?.read();
+    prevDay.disabled=!selected||selected.disabled;
+    nextDay.disabled=!selected||selected.disabled||selected.value>=selected.max;
     for(const [k,b] of buttons){const yes=k===tab;b.setAttribute('aria-selected',String(yes));b.tabIndex=yes?0:-1;b.disabled=c.locked&&k!=='events'&&k!=='analytics';}
     mount.setAttribute('aria-labelledby','pbDeskInput-'+tab);
     eventPanel.dataset.deskTab=tab;positionDay(c);
