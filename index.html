@@ -8671,7 +8671,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
           <input id="cvDate" type="date">
         </div>
 
-        <div class="cv-field">
+        <div class="cv-field" id="cvTotalField">
           <label for="cvTotal">cv total</label>
           <input id="cvTotal" type="number" min="0" step="1" placeholder="creator value">
         </div>
@@ -8874,7 +8874,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 </section>
 <section class="cv-upgrade-view" id="cvView-ledger" role="region" aria-label="CV ledger" hidden>
 <style>#cvAdminLedger{display:block;width:100%;height:460px;border:0;background:transparent}#cvView-ledger .cv-recorded-panel{margin:8px 0}</style>
-<iframe id="cvAdminLedger" title="CV ledger" data-src="./cv-ledger.html?v=7&amp;embed=1" allow="clipboard-write"></iframe>
+<iframe id="cvAdminLedger" title="CV ledger" data-src="./cv-ledger.html?v=8&amp;embed=1" allow="clipboard-write"></iframe>
 <details class="cv-ledger cv-recorded-panel">
       <summary style="display:list-item!important">recorded CV · original entries &amp; update</summary>
 
@@ -13355,27 +13355,6 @@ const CV_CHARACTER_ADJUSTMENT_TYPES=new Set([
 ]);
 
 
-function suggestCvTotalFromAdjustment(type){
-  if(cvState.editingId) return;
-
-  const adjustment=cvDefaultAdjustment(type);
-  const current=cvCurrentEntry();
-  const input=document.querySelector('#cvTotal');
-
-  if(
-    current &&
-    Number.isFinite(Number(current.total)) &&
-    adjustment!==0
-  ){
-    input.value=String(
-      Math.max(
-        0,
-        Math.round(Number(current.total)+adjustment)
-      )
-    );
-  }
-}
-
 function cvNextSettlementDate(){
   const today=new Date();
   const todayKey=today.toLocaleDateString('sv-SE');
@@ -15560,29 +15539,13 @@ function cvCharacterStatusDelta(type,cid,date){
   const value=entries.reduce((n,e)=>n+(e.adjustment===null||e.adjustment===undefined||e.adjustment===''?cvDefaultAdjustment(e.type):Number(e.adjustment)||0),initial);
   return desired[type]-Math.min(30,Math.max(0,value));
 }
-function cvUpdatePresetAdjustment(autofill=false){
+function cvUpdatePresetAdjustment(){
   if(cvState.editingId)return;
   const form=document.querySelector('#cvPanel .cv-direct-entry .cv-entry-form');
   const get=id=>form.querySelector('#'+id);
   const type=get('cvType').value,cid=get('cvBot').value,date=get('cvDate').value;
-  const totalField=get('cvTotal');
   const adjustment=cvCharacterStatusDelta(type,cid,date)??cvDefaultAdjustment(type);
   get('cvAdjustment').value=String(adjustment);
-  if(!autofill)return;
-  const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Amsterdam'});
-  // A past event is not a measured profile snapshot. Never generate its total.
-  if(!date || date!==today || !cvDefaultAdjustment(type) || !cid){
-    if(totalField.dataset.cvAutofilled==='true')totalField.value='';
-    delete totalField.dataset.cvAutofilled;
-    return;
-  }
-  if(totalField.value.trim() && totalField.dataset.cvAutofilled!=='true')return;
-  const entries=cvSortedEntriesAsc().filter(e=>e.date<=date);
-  const last=entries.at(-1),total=Number(last?.total);
-  if(last&&Number.isFinite(total)){
-    totalField.value=String(Math.max(0,Math.round(total+adjustment)));
-    totalField.dataset.cvAutofilled='true';
-  }
 }
 function renderCvDayEstimate(){
   cvMessageDetailsInit();
@@ -15886,6 +15849,12 @@ async function loadCv({rethrow=false}={}){
 }
 
 function cvUpdateAdjustmentDisplay(type){
+  const total=document.getElementById('cvTotal'),field=document.getElementById('cvTotalField');
+  const character=CV_CHARACTER_ADJUSTMENT_TYPES.has(type);
+  if(field&&total){
+    field.hidden=character;total.disabled=character;
+    if(character&&!cvState.editingId){total.value='';delete total.dataset.cvAutofilled;}
+  }
   const details=document.querySelector('#cvAdjustmentDetails');
   if(!details)return;
   const isPreset=cvDefaultAdjustment(type)!==0;
@@ -15969,14 +15938,18 @@ async function saveCvEntry(){
     return;
   }
   const date=document.querySelector('#cvDate').value;
-  const totalText=document.querySelector('#cvTotal').value.trim();
-  let total=Number(totalText);
   const type=document.querySelector('#cvType').value;
+  const isCharacter=CV_CHARACTER_ADJUSTMENT_TYPES.has(type);
+  const original=cvState.editingId?cvState.entries.find(e=>String(e.id)===String(cvState.editingId)):null;
+  // A new character-value event is not a measured total. Preserve an existing
+  // real reading when editing an older linked entry, regardless of the input.
+  const totalText=isCharacter?(original&&!cvAdjustmentOnlyEntry(original)&&original.total!=null?String(original.total):''):document.querySelector('#cvTotal').value.trim();
+  let total=Number(totalText);
   const botCid=document.querySelector('#cvBot').value;
   let adjustment=cvState.editingId?Number(document.querySelector('#cvAdjustment').value||0):
     (cvCharacterStatusDelta(type,botCid,date)??Number(document.querySelector('#cvAdjustment').value||0));
   let note=document.querySelector('#cvNote').value.trim();
-  const adjustmentOnly=Boolean(date&&CV_CHARACTER_ADJUSTMENT_TYPES.has(type)&&!totalText);
+  const adjustmentOnly=Boolean(date&&isCharacter&&!totalText);
   if(adjustmentOnly){
     if(!botCid){status.textContent='choose a character';status.className='error';return;}
     if(cvCreationTypes.has(type)){
@@ -26661,11 +26634,13 @@ function openNews(index){
  if(date&&!window.pbDeskDateSelection)date.value=row.date;if(bot)bot.value=row.cid;
  setEventsFilterMode(false);loadEventForSelection();renderEvents();
 }
-const cvModalCharacterTypes=new Set(['hq_new','hard_ban','shadow_ban','unbanned']);
+const cvModalCharacterTypes=CV_CHARACTER_ADJUSTMENT_TYPES;
 function cvModalChange(){
  const requiresBot=cvModalCharacterTypes.has($('#homeCvType').value);
  $('#homeCvBotField').hidden=!requiresBot;
  $('#homeCvBot').required=requiresBot;
+ const total=$('#homeCvTotal');total.closest('label').hidden=requiresBot;total.disabled=requiresBot;total.required=!requiresBot;
+ if(requiresBot)total.value='';
  if(!requiresBot)$('#homeCvBot').value='';
 }
 $('#homeCvType').addEventListener('change',cvModalChange);
@@ -26682,11 +26657,12 @@ async function saveCv(event){
  event.preventDefault();if(saving)return;
  const result=$('#homeCvResult');if(!eventsState.unlocked){result.textContent='unlock first';return}
  const raw=$('#homeCvTotal').value,date=$('#homeCvDate').value,type=$('#homeCvType').value,botCid=$('#homeCvBot').value;
- if(!date||raw===''||!Number.isFinite(Number(raw))){result.textContent='choose date and cv total';return}
+ if(!date||(!cvModalCharacterTypes.has(type)&&(raw===''||!Number.isFinite(Number(raw))))){result.textContent='choose date and cv total';return}
  if(cvModalCharacterTypes.has(type)&&!botCid){result.textContent='choose a character';return}
  const ids=['cvDate','cvTotal','cvType','cvBot','cvAdjustment','cvNote'];
  const draft=Object.fromEntries(ids.map(id=>[id,document.getElementById(id).value]));
  const editingId=cvState.editingId,saveLabel=document.getElementById('cvSave').textContent;
+ const priorEntryIds=new Set(cvState.entries.map(e=>String(e.id)));
  const oldStatus=document.getElementById('cvSaveStatus'),statusText=oldStatus.textContent,statusClass=oldStatus.className;
  saving=true;$('#homeCvSave').disabled=true;result.textContent='saving…';
  try{
@@ -26694,7 +26670,7 @@ async function saveCv(event){
   for(const [id,value] of Object.entries({cvDate:date,cvTotal:raw,cvType:type,cvBot:botCid,cvAdjustment:String(cvDefaultAdjustment(type)),cvNote:''}))document.getElementById(id).value=value;
   await saveCvEntry();
   const error=oldStatus.className==='error'?oldStatus.textContent:'';
-  const saved=cvState.entries.some(e=>e.date===date&&e.type===type&&(e.botCid||'')===botCid&&Number(e.total)===Number(raw));
+  const saved=cvState.entries.some(e=>!priorEntryIds.has(String(e.id))&&e.date===date&&e.type===type&&(e.botCid||'')===botCid&&(cvModalCharacterTypes.has(type)?cvMarkedAdjustmentOnly(e):Number(e.total)===Number(raw)));
   result.textContent=error||(!saved?'save could not be verified':'saved ✓');
   if(!error&&saved)queueRender();
  }catch(error){result.textContent=error.message||'save failed'}finally{
@@ -27908,7 +27884,7 @@ body.dashboard-shell #cvView-ledger .cv-ledger-actions{display:flex;align-items:
 #cvView-ledger .cv-ledger-filters :is(input,select){min-width:0;width:100%;box-sizing:border-box;font:inherit;font-size:16px;min-height:36px;border-radius:8px;padding:5px 8px;color:var(--pb-soft-text,#cbb8ce);border:1px solid #6f5c6e;background:#29212d}
 .cv-ledger-count{color:#c4b1c2;font-size:10px;margin:5px 0 8px}
 .cv-ledger-mobile-detail{display:none}
-#cvEntryEditor[hidden],#cvEditDelete[hidden]{display:none!important}
+#cvEntryEditor[hidden],#cvEditDelete[hidden],#cvTotalField[hidden]{display:none!important}
 @media(max-width:650px){
  body.dashboard-shell #cvView-ledger .cv-ledger-table td{vertical-align:top}
  body.dashboard-shell #cvView-ledger .cv-ledger-table td:nth-child(4){white-space:normal;overflow-wrap:anywhere}

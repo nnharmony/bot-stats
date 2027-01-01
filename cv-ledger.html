@@ -48,6 +48,12 @@ body.desk-day #view .entry>summary{min-height:52px;padding:8px 0}
 body.desk-day #view .entry .detail{margin-top:0;padding:6px 0 8px}
 .entry .entry-actions.rule{margin-top:0;border-top:0;padding-top:0}
 #dialog .ledger-entry-input .controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#dialog .ledger-entry-input .controls:has(#measured-field[hidden]){grid-template-columns:minmax(0,1fr)}
+#dialog .ledger-entry-input .controls>label{min-width:0;min-inline-size:0}
+#dialog .ledger-entry-input .controls input{box-sizing:border-box;width:100%;max-width:100%;min-width:0;min-inline-size:0;min-height:44px}
+#dialog .ledger-entry-input .controls input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-height:44px;text-align:left}
+#dialog .ledger-entry-input .controls input::-webkit-date-and-time-value{min-width:0;text-align:left}
+
 #dialog .part{border:0;border-radius:0;padding:9px 0;border-top:1px solid var(--line);margin:6px 0}
 #dialog .part :is(.event-type,.picker,.part-amount,.removed-name){grid-column:1/-1;display:grid;grid-template-columns:75px minmax(0,1fr);align-items:center;gap:8px}
 #dialog .part .removed-name{grid-template-columns:minmax(0,1fr)}
@@ -366,9 +372,23 @@ function partsRead(){
   return {...component(type,marker?null:num(get('.pc').value),get('.picker').hidden?'':get('.pi').value,get('.pe').value.trim(),get('.removed-name').hidden?'':get('.pn').value.trim()),...(type==='legacy'?{original:e.dataset.original}:{})}
  });
 }
+// A character-value event is an adjustment, never a new profile reading.
+function characterOnly(parts){
+ return parts.some(p=>['creation','moderation','removed'].includes(known(p.type)[1]))&&!parts.some(p=>p.type==='update');
+}
+function editorMeasured(parts){
+ const field=$('measured'), wrapper=$('measured-field'), charOnly=characterOnly(parts);
+ wrapper.hidden=charOnly;field.disabled=charOnly;
+ if(charOnly){
+  // Editing existing historical events must not discard their recorded stand.
+  // Never take a measurement from a hidden or previously filled input.
+  return ['edit','split'].includes(op.kind)&&number(op.ref?.measured)?op.ref.measured:null;
+ }
+ return op.kind==='split'?op.ref.measured:num(field.value);
+}
 function previewEditor(){
  if(!$('preview-total')||!op)return;
- const total=num($('measured')?.value), parts=partsRead();
+ const parts=partsRead(), total=editorMeasured(parts);
  const rows=sort(data.rows), ref=op.ref, date=$('fdate')?.value;
  let prior=ref&&['edit','split','before'].includes(op.kind)?rows.filter(r=>r.date<date||r.date===date&&r.order<ref.order):ref&&op.kind==='after'?rows.filter(r=>r.date<date||r.date===date&&r.order<=ref.order):rows.filter(r=>r.date<=date);
  if(ref&&['edit','split'].includes(op.kind)&&date!==ref.date)prior=rows.filter(r=>r.id!==ref.id&&r.date<=date);
@@ -403,7 +423,7 @@ function openEditor(kind,ref){
  }else{
   const changing=['edit','split'].includes(kind), locked=['before','after','split'].includes(kind), date=ref?.date||deskDay||(selected===iso().slice(0,7)?iso():selected+'-01');
   $('context').textContent=kind==='split'?'Split the CV change across multiple events. The measured total stays the same.':locked?'Insert '+(kind==='before'?'before':'after')+' '+describe(ref):'';
-  $('fields').innerHTML='<div class="ledger-entry-input"><div class="controls"><label>Date<input id="fdate" type="date" required min="2000-01-01" max="2099-12-31" '+(locked?'readonly':'')+' value="'+esc(date)+'"></label><label>CV total<input id="measured" type="number" min="0" step="1" '+(kind==='split'?'readonly':'')+' value="'+(changing?esc(ref.measured):'')+'" placeholder="—"></label></div><div id="parts"></div><p class="panel" id="preview-total"></p><details class="ledger-extra" id="entry-extras"><summary>more</summary><label>Entry note<textarea aria-label="Note" id="row-note" rows="2">'+esc(changing?rowNote(ref):'')+'</textarea></label><button id="add-part" type="button">+ event</button><div id="advanced-actions"></div></details></div>';
+  $('fields').innerHTML='<div class="ledger-entry-input"><div class="controls"><label>Date<input id="fdate" type="date" required min="2000-01-01" max="2099-12-31" '+(locked?'readonly':'')+' value="'+esc(date)+'"></label><label id="measured-field">CV total<input id="measured" type="number" min="0" step="1" '+(kind==='split'?'readonly':'')+' value="'+(changing?esc(ref.measured):'')+'" placeholder="—"></label></div><div id="parts"></div><p class="panel" id="preview-total"></p><details class="ledger-extra" id="entry-extras"><summary>more</summary><label>Entry note<textarea aria-label="Note" id="row-note" rows="2">'+esc(changing?rowNote(ref):'')+'</textarea></label><button id="add-part" type="button">+ event</button><div id="advanced-actions"></div></details></div>';
   for(const p of changing?ref.parts:[component()])$('parts').append(editorPart(p));
   if(kind==='split'&&ref.parts.length<2)$('parts').append(editorPart(component('manual')));
   $('add-part').onclick=()=>{$('parts').append(editorPart());previewEditor()};
@@ -432,7 +452,7 @@ $('form').onsubmit=async e=>{
  if(kind==='delete')return close(await change('Entry deleted',r=>r.splice(r.findIndex(x=>x.id===ref.id),1)));
  if(kind==='restore')return close(await restore(ref.id));
  if(kind==='merge'){const t=data.rows.find(x=>x.id===$('merge-target')?.value);if(t)return close(await change('Entries merged',r=>afterMerge(r,ref,t)));return}
- const date=$('fdate').value,note=$('row-note').value.trim(),measured=kind==='split'?ref.measured:num($('measured').value),parts=partsRead();
+ const date=$('fdate').value,note=$('row-note').value.trim(),parts=partsRead(),measured=editorMeasured(parts);
  if(!parts.length&&measured===null)return err('Enter a measured total or add an event.');
  if(kind==='split'&&parts.length<2)return err('Add at least two events.');
  if(parts.some(p=>p.type==='manual'&&(!p.note||!number(p.cv))))return err('Enter a CV amount and a note for the manual adjustment.');
