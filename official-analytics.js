@@ -153,7 +153,8 @@ function sorted(a=rows){return a.slice().sort((x,y)=>y.date.localeCompare(x.date
 const select=h('select',null,{'aria-label':'Saved analytics date'});
 const view=h('div',null,{class:'pboa-date-select'});
 const screenshotButton=button('Screenshot',()=>showSavedScreenshot(select.value),{class:'pboa-shot-link'});
-view.append(screenshotButton,h('label','Last updated',{for:'pboaSavedDate'}),select);select.id='pboaSavedDate';
+const savedDateLabel=h('label','Last updated',{for:'pboaSavedDate'});
+view.append(screenshotButton,savedDateLabel,select);select.id='pboaSavedDate';
 const result=h('div'), dashboard=h('section',null,{class:'pboa-dashboard','aria-label':'Analytics overview'});
 
 const history=h('section',null,{class:'pboa-history',hidden:'','aria-label':'History'}), historyControls=h('div',null,{class:'pboa-history-controls'});
@@ -254,11 +255,16 @@ function stat(label,value,pct){
 }
 function group(klass,...cells){const pane=h('div',null,{class:klass});pane.append(...cells);return pane;}
 function rankingsDate(d,n){const dt=new Date(d+'T12:00:00Z');dt.setUTCDate(dt.getUTCDate()+n);return dt.toISOString().slice(0,10);}
+// The Creator Desk is organized by the day the overnight analytics update
+// is received. On 30 Dec, the update received that night is dated 28 Dec.
+// The comparison inside trackerMetrics still uses official date + 1 day.
+function deskOfficialDate(receivedDay){return rankingsDate(receivedDay,-2);}
 function render(want=select.value){
-  if(deskDay)want=deskDay;
   const list=sorted();
-  if(deskDay&&!list.some(r=>r.date===deskDay)){
-    select.replaceChildren(h('option','—',{value:deskDay}));select.value=deskDay;
+  if(deskDay)want=deskOfficialDate(deskDay);
+  savedDateLabel.textContent=deskDay?'Last updated '+want.split('-').reverse().join('/'):'Last updated';
+  if(deskDay&&!list.some(r=>r.date===want)){
+    select.replaceChildren(h('option','—',{value:want}));select.value=want;
     screenshotButton.hidden=true;editButton.hidden=true;historyButton.hidden=true;view.hidden=true;history.hidden=true;
     result.replaceChildren(h('p','—',{class:'pboa-dash-info'}));trend.replaceChildren();return;
   }
@@ -326,7 +332,7 @@ function render(want=select.value){
     const other=m==='characters'&&met?.messages?{n:met.messages.positive}:met?.[m];
     return [byMonth?x.date.slice(8):x.date.slice(8)+'/'+x.date.slice(5,7)+'/'+x.date.slice(2,4),v,
       ...(showTracker?[compact(other?.n),...(m==='characters'?[]:[compared(v,other,true)])]:[]),
-      button('›',()=>{openPanels.set(p,true);if(deskDay)window.pbDeskDateSelection?.set(x.date);else render(x.date);view.scrollIntoView({block:'nearest'});},{class:'pboa-view-entry','aria-label':'View '+x.date})];
+      button('›',()=>{openPanels.set(p,true);if(deskDay)window.pbDeskDateSelection?.set(rankingsDate(x.date,2));else render(x.date);view.scrollIntoView({block:'nearest'});},{class:'pboa-view-entry','aria-label':'View '+x.date})];
   });
   if(!historyLines.length){trend.replaceChildren(h('p','No entries for this selection.'));return;}
   const grid=table(heading,historyLines),dateHeading=grid.querySelector('thead th');
@@ -346,7 +352,7 @@ if(tracker){
    if(day&&!deskDay)priorDeskDate=select.value;
    deskDay=day;reload();render(day||priorDeskDate||select.value);
  };
- window.pbOfficialDeskEntry=day=>{reload();return rows.find(r=>r.date===day)||null};
+ window.pbOfficialDeskEntry=day=>{if(!dateOK(day))return null;reload();const actual=deskOfficialDate(day);return rows.find(r=>r.date===actual)||null};
 }
 root.addEventListener('toggle',()=>{if(root.open){reload();render();if(tracker)window.dispatchEvent(new Event('pbOfficialAnalyticsChanged'));}});
 form.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;

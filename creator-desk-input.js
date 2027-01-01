@@ -38,11 +38,22 @@
     if(select(items[next][0]))buttons.get(items[next][0]).focus({preventScroll:true});
   });
   const cvButtons=['ledger','gaps'].map(k=>{const b=button(k,()=>{if(cvMode===k)return;if(!canLeaveEditor())return;cvMode=k;renderCv();},'pb-desk-cv-tab');cvTabs.append(b);return [k,b]});
+  function positionDay(c){
+    // One label, below the controls. Keep the Events date with its pinned toolbar.
+    const toolbar=$('eventsPrivate')?.querySelector('.pb-events-toolbar');
+    const slotsTools=$('dashboardTopSlots')?.querySelector('.slots-tool-row');
+    if(tab==='events'&&!c.locked&&toolbar){
+      if(head.parentElement!==toolbar)toolbar.append(head);
+    }else{
+      const anchor=tab==='cv'?cvTabs:tab==='slots'&&!c.locked&&slotsTools?slotsTools:bar;
+      if(anchor.nextElementSibling!==head)anchor.after(head);
+    }
+  }
   function syncNav(){
     const c=ctx();caption.textContent=dayLabel(c.day);
     for(const [k,b] of buttons){const yes=k===tab;b.setAttribute('aria-selected',String(yes));b.tabIndex=yes?0:-1;b.disabled=c.locked&&k!=='events'&&k!=='analytics';}
     mount.setAttribute('aria-labelledby','pbDeskInput-'+tab);
-    eventPanel.dataset.deskTab=tab;
+    eventPanel.dataset.deskTab=tab;positionDay(c);
     if(c.locked&&tab!=='events'&&tab!=='analytics')mount.hidden=true;
   }
   function focusTab(){
@@ -115,7 +126,7 @@
   window.pbDeskInputAuthChanged=()=>{if(!entered)return;if(ctx().locked){restore();tab='events';mount.hidden=cvTabs.hidden=check.hidden=true;syncNav();renderCheckStatus()}else queue()};
   window.pbDeskInputLeave=()=>{
     if(!entered)return;
-    restore();entered=false;tab='events';mount.hidden=cvTabs.hidden=check.hidden=true;
+    bar.after(head);restore();entered=false;tab='events';mount.hidden=cvTabs.hidden=check.hidden=true;
     delete eventPanel.dataset.deskTab;window.pbDeskToolbarSelection?.close();
   };
   // Do not discard prepared data when clicking another tab. Day changes require a
@@ -157,6 +168,8 @@
   function renderSubs(reset=false){
     const day=ctx().day,date=$('subscriberDate');
     if(date.value!==day){clearSubscriberForm();date.value=day;}
+    const current=analyticsEntryAtOrBefore(analyticsSubscriberDaily(),day);
+    $('subscriberTotal').placeholder=current&&Number.isFinite(Number(current.total))?String(current.total):'subscribers';
     renderSubscriberLedger();
   }
   function renderCv(){
@@ -213,7 +226,7 @@
     const data=activeCids.map(cid=>snapshotBot(readings,cid));
     const valid=data.filter(b=>b&&!b.stale&&Number.isFinite(b.messages)&&Number.isFinite(b.collectors));
     const allValid=activeCids.length>0&&valid.length===activeCids.length;
-    const subs=analyticsSubscriberEntriesAsc().filter(e=>e.date===day).at(-1);
+    const subs=analyticsEntryAtOrBefore(analyticsSubscriberDaily(),day);
     const cvRows=(cvState.adminSnapshot?.rows||[]).filter(r=>r.date===day);
     const cvMeasured=cvRows.filter(r=>Number.isFinite(r.measured)).at(-1);
     const gaps=cvTimelineModel?gapMap(cvTimelineModel).get(day)||[]:null;
@@ -229,7 +242,7 @@
     const has=(v)=>v!==undefined&&v!==null&&v!=='';
     const analyticsOk=!!official&&['week','all'].every(p=>['messages','collectors','subscribers','comments','characters'].every(k=>has(official[p]?.[k])));
     return [
-      {key:'subs',label:'subscribers',ok:!!subs,value:subs?number(Number(subs.total)):'—'},
+      {key:'subs',label:'subscribers',ok:!!subs&&Number.isFinite(Number(subs.total)),value:subs?number(Number(subs.total)):'—'},
       {key:'stats',label:'stats',ok:allValid,value:valid.length+' / '+activeCids.length+' characters',detail:valid.length?number(valid.reduce((s,b)=>s+b.messages,0))+' messages · '+number(valid.reduce((s,b)=>s+b.collectors,0))+' collectors':''},
       {key:'analytics',label:'analytics',ok:analyticsOk,value:official?.week?.messages?official.week.messages+' / 7D':'—',detail:official?.all?.messages?official.all.messages+' all':''},
       {key:'cv',label:'cv',ok:cvOk,value:cvMeasured?number(cvMeasured.measured)+' CV':'—',detail:gap>1?cvAuditFormat(gap)+' CV gap':'',gaps:gap>1},

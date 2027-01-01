@@ -1,19 +1,29 @@
 /* Creator Desk only. Reuses the existing burgundy and soft text palette. */
 #eventsPanel[slot="home-desk-events"] #pbDeskInputTabs{
- display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;
- position:sticky;top:0;z-index:91;background:#000;padding:7px 0;
- width:100%;margin:0;box-sizing:border-box;touch-action:pan-x pan-y;
+ display:flex;align-items:stretch;gap:0;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;
+ position:sticky;top:0;z-index:91;background:var(--pb-section-web-fill,#1f0810);
+ width:calc(100% + 24px);margin:7px -12px 12px;padding:0;box-sizing:border-box;touch-action:pan-x pan-y;
 }
 #pbDeskInputTabs::-webkit-scrollbar{display:none}
-#eventsPanel #pbDeskInputTabs .pb-desk-input-tab,#eventsPanel .pb-desk-cv-tabs .pb-desk-cv-tab{
+#eventsPanel[slot="home-desk-events"] #pbDeskInputTabs .pb-desk-input-tab{
+ appearance:none;box-sizing:border-box;flex:1 0 auto;min-width:0;min-height:34px;
+ margin:0;padding:6px 5px;border:0;border-radius:0;box-shadow:none;background:transparent;
+ color:#bd8199;font:500 clamp(11px,3.2vw,13px) "avenir medium local","preview open sans",Arial,sans-serif;
+ white-space:nowrap;line-height:1.3;
+}
+#eventsPanel[slot="home-desk-events"] #pbDeskInputTabs [aria-selected=true]{
+ background:var(--pb-section-web-active,#3e1020);color:var(--pb-soft-text,#cbb8ce);
+}
+#eventsPanel[slot="home-desk-events"] #pbDeskInputTabs [data-desk-tab=check]{font-size:16px;padding-inline:8px;min-width:25px;color:#c58c9b}
+#eventsPanel[slot="home-desk-events"] #pbDeskInputTabs [data-complete=true]{color:#a6cba8}
+#eventsPanel .pb-desk-cv-tabs .pb-desk-cv-tab{
  flex:0 0 auto;min-height:33px;padding:5px 9px;border:1px solid #63374c;border-radius:999px;
  background:transparent;color:var(--pb-soft-text,#cbb8ce);font:inherit;font-size:12px;font-weight:500;white-space:nowrap;line-height:1.2;
 }
-#eventsPanel #pbDeskInputTabs [aria-selected=true],#eventsPanel .pb-desk-cv-tabs [aria-pressed=true]{background:#321626;color:#d4b8cb}
-#eventsPanel #pbDeskInputTabs [data-desk-tab=check]{min-width:34px;font-size:16px;padding:4px 8px;color:#c58c9b}
-#eventsPanel #pbDeskInputTabs [data-complete=true]{color:#a6cba8}
+#eventsPanel .pb-desk-cv-tabs [aria-pressed=true]{background:#321626;color:#d4b8cb}
 #eventsPanel #pbDeskInputTabs :focus-visible,#eventsPanel .pb-desk-cv-tabs :focus-visible{outline:2px solid #987ab1;outline-offset:-2px}
 #eventsPanel .pb-desk-input-head{display:flex;justify-content:center;align-items:center;min-height:23px;margin:0 0 5px}
+#eventsPanel .pb-events-toolbar>.pb-desk-input-head{grid-column:1/-1;margin:2px 0 0}
 #eventsPanel .pb-desk-input-day{font-size:12px;font-variant-numeric:tabular-nums;color:#ad91a6}
 #eventsPanel .pb-desk-cv-tabs:not([hidden]){display:flex;gap:7px;margin:0 0 10px}
 #eventsPanel .pb-desk-cv-tabs button{flex:1}
@@ -23,7 +33,7 @@
 #eventsPanel #pbDeskInputContent[hidden],#eventsPanel #pbDeskDayCheck[hidden],#eventsPanel .pb-desk-cv-tabs[hidden]{display:none!important}
 #eventsPanel #pbDeskInputContent{min-width:0;width:100%;box-sizing:border-box;overflow:visible}
 #eventsPanel #pbDeskInputContent>[data-desk-input]{display:block;box-sizing:border-box;max-width:100%;width:100%;min-width:0;margin:0!important;padding:0!important;background:transparent!important}
-#eventsPanel #pbDeskInputContent :is(#dashboardTopSlots .slots-screen-head,#dashboardTopSlots .slots-date-nav,#dashboardHistoricalBackfill .backfill-head,#backfillByCharacter>.backfill-character-fields,#subscriberPanel>summary,#subscriberPanel .subscriber-form>div:has(>#subscriberDate),#cvPanel .cv-main-tabs,#cvPanel .cv-hero,#cvPanel .cv-level-head,#cvPanel .cv-header,#cvPanel .cv-recorded-panel,#pbOfficialAnalytics>summary,#pbOfficialAnalytics .pboa-date-select label,#pbOfficialAnalytics .pboa-date-select select,#pbWebHub>h2,#cvAuditScan>summary,#cvAuditScan .cv-audit-controls label:has([data-scan-month]),#cvAuditScan .cv-audit-controls label:has([data-scan-bot])){display:none!important}
+#eventsPanel #pbDeskInputContent :is(#dashboardTopSlots .slots-screen-head,#dashboardTopSlots .slots-date-nav,#dashboardHistoricalBackfill .backfill-head,#backfillByCharacter>.backfill-character-fields,#subscriberPanel>summary,#subscriberPanel .subscriber-form>div:has(>#subscriberDate),#cvPanel .cv-main-tabs,#cvPanel .cv-hero,#cvPanel .cv-level-head,#cvPanel .cv-header,#cvPanel .cv-recorded-panel,#pbOfficialAnalytics>summary,#pbOfficialAnalytics .pboa-date-select select,#pbWebHub>h2,#cvAuditScan>summary,#cvAuditScan .cv-audit-controls label:has([data-scan-month]),#cvAuditScan .cv-audit-controls label:has([data-scan-bot])){display:none!important}
 #eventsPanel #pbDeskInputContent #cvPanel :is(.cv-upgrade-view,#cvAuditScan)[hidden]{display:none!important}
 #eventsPanel #pbDeskInputContent #pbWebHub .pb-rank-tabs{display:grid!important}
 #eventsPanel #pbDeskInputContent #cvAdminLedger{width:100%;border:0;background:transparent}
@@ -47,13 +57,7 @@
 #eventsPanel .pb-desk-check-value{font-size:13px;font-weight:600;white-space:nowrap}
 #eventsPanel .pb-desk-check-detail{display:block;color:#a892a4;margin:0 0 0 32px;font-size:12px}
 #eventsPanel .pb-desk-check-review{margin:5px 0 0 32px;min-height:30px;background:transparent;border:1px solid #63374c;border-radius:999px;color:#cbb8ce;padding:3px 9px;font-size:12px}
-#eventsPanel #pbDeskInputTabs{gap:3px}
-#eventsPanel #pbDeskInputTabs .pb-desk-input-tab{padding-inline:6px;min-width:0;font-size:12px}
-#eventsPanel #pbDeskInputTabs [data-desk-tab=check]{padding-inline:6px;min-width:29px;font-size:16px}
 #eventsPanel #pbDeskInputContent #dashboardHistoricalBackfill>[data-open-dashboard-view=archive]{display:none!important}
-#eventsPanel #pbDeskInputTabs{gap:2px}
-#eventsPanel #pbDeskInputTabs .pb-desk-input-tab{padding-inline:5px}
-#eventsPanel #pbDeskInputTabs [data-desk-tab=check]{min-width:28px;padding-inline:5px}
 #eventsPanel .pb-desk-shared-cap{grid-template-columns:repeat(4,minmax(0,1fr))}
 #eventsPanel .pb-desk-shared-tags{max-height:none;overflow:visible}
 #eventsPanel :is(.pb-desk-shared-tags,.pb-desk-character-list,.pb-desk-character-tools input)[hidden]{display:none!important}
