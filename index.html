@@ -28730,6 +28730,14 @@ function pbHeatBackfillGrowth(now,before){
   const a=count(now),b=count(before);
   return a===null||b===null?null:Math.round(a-b)||0;
 }
+// Creator Desk can browse historical dates before the freeze research starts.
+ // Use the same daily carry convention, independently of the freeze start date.
+function pbDeskHistoricalGrowth(index,cid,day){
+  if(!Number.isFinite(day)||!Number.isFinite(index.historicalThrough)||day>index.historicalThrough)return null;
+  const data=pbHeatResolveBackfill(index.byCid.get(String(cid))||new Map(),day,day);
+  const current=data.get(day),previous=data.get(day-1);
+  return pbHeatDelta(current,previous,'messages')??pbHeatBackfillGrowth(current,previous)??pbHeatRoundedGrowth(current,previous);
+}
 function pbHeatRow(index,overlay,cid,first,last){
   const data=pbHeatResolveBackfill(index.byCid.get(cid)||new Map(),first,Math.min(index.historicalThrough??NaN,last)),periods=overlay.get(cid)||[],cells=[];
   const fromFlat=pbFreezeFlatPeriods(data,day=>index.ranks.get(day)?.get(cid)||0,periods,first,last);
@@ -30109,7 +30117,7 @@ function pbBulkEventDraft(events,cid,date,tag){
     return `<li class="pb-shared-bot-row pb-event-edit-row${rowToggle?' pb-desk-click-row':''}${expanded?' pb-desk-expanded':''}" data-pb-shared-cid="${archiveEscape(cid)}" data-pb-desk-url="${archiveEscape(bot.url||'')}">
       <div class="pb-shared-bot-main"><span class="pb-event-row-photo" aria-hidden="true">${photo}</span>
         <div class="pb-event-row-name">${deskActive()?`<span class="pb-desk-bot-heading">${rowToggle?`<span class="pb-bot-identity" title="${nameLabel}">${nameLabel}</span>`:pbSharedBotIdentity(bot,null,label)}${extraCid}</span>`:pbSharedBotIdentity(bot,null,label)}${details?`<div class="pb-event-row-details${deskActive()?' pb-grouped-tags pb-desk-tag-row':''}">${details}</div>`:''}</div>
-        <span class="pb-shared-growth">${standing}${deskActive()&&!Number.isFinite(bot.growth)?'':pbSharedBotGrowth(bot,bot.growth,day,false)}${extra}</span>${action}
+        <span class="pb-shared-growth">${standing}${deskActive()&&!character?'':pbSharedBotGrowth(bot,bot.growth,day,false)}${extra}</span>${action}
       </div>
       ${labels?`<div class="pb-desk-tag-labels">${labels}</div>`:''}${notes.length?`<div class="pb-shared-bot-meta pb-event-row-note">${notes.map(archiveEscape).join('<br>')}</div>`:''}${editor}</li>`;
   }
@@ -30167,6 +30175,7 @@ function pbBulkEventDraft(events,cid,date,tag){
         const cell=view.history(id).cells[growthNumber-view.first];
         if(showLast)bot.growth=observed.get(id)??null;
         if(!checking&&cell&&Number.isFinite(cell.displayGrowth))bot.growth=cell.displayGrowth;
+        else if(!checking&&growthNumber<=view.index.historicalThrough)bot.growth=pbDeskHistoricalGrowth(view.index,id,growthNumber);
         if(limit!==null&&(!Number.isFinite(bot.messages)||bot.messages>=limit))continue;
         const data=recordsFor(id,day),status=deskRowStatus(id,day,data,view,rankEvents,deskSort==='freezes'||deskTags.has('inactive')?growthDay:day);
         if(limit!==null)deskLimitIds.add(id);

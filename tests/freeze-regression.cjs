@@ -13,8 +13,8 @@ function run(source) {
     extract('function freezeZeroEvidence', 'const PB_FREEZE_HISTORY_START'),
     extract('function pbFreezeFlatPeriods', 'let pbFreezeViewCache')
   ].join('\n');
-  const get = new Function('PB_HEAT_DAY', 'window', code + '\nreturn {pbHeatRow,pbHeatDayNumber,pbHeatRowMarks};');
-  const {pbHeatRow, pbHeatDayNumber: date, pbHeatRowMarks} = get(86_400_000, {
+  const get = new Function('PB_HEAT_DAY', 'window', code + '\nreturn {pbHeatRow,pbHeatDayNumber,pbHeatRowMarks,pbDeskHistoricalGrowth};');
+  const {pbHeatRow, pbHeatDayNumber: date, pbHeatRowMarks,pbDeskHistoricalGrowth} = get(86_400_000, {
     pbHistoricalMessageRange: (n) => Number.isFinite(n) ? [n, n] : null
   });
   const first = date('2026-03-17'), bot = 'fixture';
@@ -56,6 +56,15 @@ function run(source) {
   assert.equal(h.cells[6].displayGrowth,100,'growth is assigned to the next recorded update');
   assert.equal(h.cells[7].displayGrowth,null,'no carry into missing automated dates');
   assert.equal(h.freezeDays,4,'a top slot confirms the backfill plateau');
+  // Creator Desk browses all historical data, not just freeze-research dates.
+  const early=date('2026-01-01');
+  const historical={byCid:new Map([[bot,new Map([[early-2,{messages:100}],[early,{messages:130}],[early+2,{messages:145}]])]]),historicalThrough:early+2};
+  assert.equal(pbDeskHistoricalGrowth(historical,bot,early-2),null,'no unknown starting reading');
+  assert.equal(pbDeskHistoricalGrowth(historical,bot,early-1),0,'an intervening historical date uses the prior stand');
+  assert.equal(pbDeskHistoricalGrowth(historical,bot,early),30,'early measured increase over previous carried stand');
+  assert.equal(pbDeskHistoricalGrowth(historical,bot,early+1),0,'unchanged historical stand');
+  assert.equal(pbDeskHistoricalGrowth(historical,bot,early+2),15,'next measured growth is assigned to its date');
+  assert.equal(pbDeskHistoricalGrowth(historical,bot,early+3),null,'no carry into automated dates');
   console.log('Freeze regression checks passed.');
 }
 if (require.main === module) run(fs.readFileSync(process.argv[2] || 'index.html','utf8'));
