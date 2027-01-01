@@ -155,7 +155,8 @@ function balance(rows){
  let prev=null, running=null,pending=0,boundary=false,runningCalculated=false;
  return sort(rows).map(r=>{
   const parts=r.parts.filter(p=>known(p.type)[1]!=='marker');
-  const stated=parts.reduce((s,p)=>s+(number(p.cv)?p.cv:0),0), unresolved=parts.some(p=>!number(p.cv)&&p.type!=='update');
+  const amount=p=>number(p.cv)?p.cv:known(p.type)[2];
+  const stated=parts.reduce((s,p)=>s+(number(amount(p))?amount(p):0),0), unresolved=parts.some(p=>!number(amount(p))&&p.type!=='update');
   if(r.date>=BASELINE&&!boundary){prev=null;running=null;runningCalculated=false;pending=0;boundary=true}
   // Calculated rows advance the effective balance. Measured totals replace it.
   const before=running,beforeCalculated=runningCalculated,target=r.measured;
@@ -163,7 +164,7 @@ function balance(rows){
   // Review still reconciles all event amounts between two absolute readings.
   pending+=stated;
   const remainder=number(target)&&number(prev)?target-prev-pending:null;
-  const knownEvent=parts.length>0&&parts.every(p=>number(p.cv));
+  const knownEvent=parts.length>0&&parts.every(p=>number(amount(p)));
   if(number(target)){prev=target;running=target;runningCalculated=false;pending=0}
   else if(parts.length){running=number(before)&&knownEvent?before+stated:null;runningCalculated=number(running)}
   const calculated=!number(target)&&knownEvent&&number(running)?running:null;
@@ -306,6 +307,7 @@ function editorPart(p=component()){
   field.querySelector('.picker').hidden=removed||['update','settlement','baseline','level_up','level_down'].includes(type.value);
   field.querySelector('.removed-name').hidden=!removed;
   if(reset){cp.value=number(fixed)?fixed:'';if(removed||field.querySelector('.picker').hidden)ci.value=''}
+  else if(number(fixed)&&cp.value==='')cp.value=String(fixed);
   field.querySelector('.part-amount').hidden=cl==='marker'||(number(fixed)&&num(cp.value)===fixed);
   previewEditor();
  }
