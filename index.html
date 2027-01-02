@@ -16931,6 +16931,9 @@ async function loadEvents({preserveForm=false}={}){
 
     topSlotsSyncFromEvents();
     backfillSyncFromEvents();
+    // Refresh the open rows after recovery and corrections are fully merged,
+    // preserving the user's ranking draft and selected date.
+    if(dashboardCurrentView==='slots'||window.pbDeskInputActive?.('slots'))topSlotsRenderEditor();
     eventsState.freezeAuditReady=true;
     renderEvents();
     if(!preserveForm)loadEventForSelection();
@@ -20281,25 +20284,24 @@ function topSlotsAddDays(date,amount){
   return d.toLocaleDateString('sv-SE');
 }
 
-function topSlotsGrowthForDate(date,cid){
-  const days=[...state.daily].sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
-  const index=days.findIndex(day=>day.date===date);
-  if(index<=0) return null;
-  const now=snapshotBot(days[index]?.snapshot,cid);
-  const before=snapshotBot(days[index-1]?.snapshot,cid);
-  if(!Number.isFinite(now?.messages) || !Number.isFinite(before?.messages)) return null;
-  return now.messages-before.messages;
+// Use the very same recovered/automatic timeline in the editor and the
+// rankings view. Historical dates predate the first automatic measurement.
+function topSlotsReadingContext(date){
+  const days=graphSourceDays();
+  // Unlike the home view, the historical editor never substitutes yesterday
+  // for today's selected input date.
+  return {days,period:pbSlotReadingDays(days,date,'')};
 }
-
-function topSlotsMessagesForDate(date,cid){
-  const entry=getDailyEntry(date);
-  const bot=snapshotBot(entry?.snapshot,cid);
-  return Number.isFinite(bot?.messages) ? bot.messages : null;
+function topSlotsGrowthForDate(date,cid,context=topSlotsReadingContext(date)){
+  return pbSlotReadingForCid(context.days,date,cid,context.period,'').growth;
 }
-
-function pbSlotCollectorsForDate(date,cid){
- const bot=snapshotBot(getDailyEntry(date)?.snapshot,cid);
- return Number.isFinite(bot?.collectors)?bot.collectors:null;
+function topSlotsMessagesForDate(date,cid,context=topSlotsReadingContext(date)){
+  const {reading}=pbSlotReadingForCid(context.days,date,cid,context.period,'');
+  return analyticsReliableNumber(reading,'messages',true,true);
+}
+function pbSlotCollectorsForDate(date,cid,context=topSlotsReadingContext(date)){
+  const {reading}=pbSlotReadingForCid(context.days,date,cid,context.period,'');
+  return analyticsReliableNumber(reading,'collectors',false,true);
 }
 function topSlotsMovement(date,cid,currentIndex){
   const previousDate=topSlotsPreviousSavedDate(date);
@@ -20356,11 +20358,11 @@ function topSlotsRenderHome(){
     return;
   }
 
-  const performance=pbPerformanceTags();
+  const performance=pbPerformanceTags(),context=topSlotsReadingContext(date);
   box.innerHTML=slots.map((cid,index)=>{
     const name=state.meta.get(cid)?.name || cid;
-    const messages=topSlotsMessagesForDate(date,cid);
-    const growth=topSlotsGrowthForDate(date,cid);
+    const {reading,growth,growthApproximate,readingDate}=pbSlotReadingForCid(context.days,date,cid,context.period,'');
+    const messages=analyticsReliableNumber(reading,'messages',true,true);
     const movement=topSlotsMovement(date,cid,index);
     const pattern=freezePatternForCid(cid,date);
     const patternText=['confirmed','high','suspicious'].includes(pattern?.status)
@@ -20370,10 +20372,10 @@ function topSlotsRenderHome(){
       <span class="dashboard-rank">${index+1}</span>
       <div>
         <div class="dashboard-bot-name">${archiveEscape(name)}${pbPerformanceInline(cid,performance)}${pbStatusInline(cid,date)}${pbAttentionInline(cid,date)}</div>
-        <div class="dashboard-bot-meta">${Number.isFinite(messages)?`${fmt.format(messages)} messages`:''}${movement.previousDate?` · vs ${shortGraphDate(movement.previousDate)}`:''}${patternText}</div>
+        <div class="dashboard-bot-meta">${Number.isFinite(messages)?`${archiveEscape(pbSlotMessageLabel(reading))} messages${readingDate&&readingDate!==date?' · '+shortGraphDate(readingDate):''}`:''}${movement.previousDate?` · vs ${shortGraphDate(movement.previousDate)}`:''}${patternText}</div>
       </div>
       <div class="dashboard-slot-side">
-        <span class="dashboard-bot-growth">${pbManualBoosterInline(cid,date)}${Number.isFinite(growth)?dashboardSigned(growth):'—'}</span>
+        <span class="dashboard-bot-growth">${pbManualBoosterInline(cid,date)}${Number.isFinite(growth)?(growthApproximate?'≈':'')+dashboardSigned(growth):'—'}</span>
         ${movement.label?`<span class="dashboard-slot-movement ${movement.className}">${movement.label}</span>`:''}
       </div>
     </div>`;
@@ -20420,11 +20422,14 @@ function topSlotsRenderEditor(){
     dateStatus.textContent=kind==='unknown'?'unknown':kind==='empty'?'no top slots':kind==='ranking'?topSlotsSnapshot(date).length+' slots':'—';
   }
 
+  const context=topSlotsReadingContext(date);
   rows.innerHTML=topSlotsState.draft.length ? topSlotsState.draft.map((cid,index)=>{
     const name=state.meta.get(cid)?.name || cid;
-    const growth=topSlotsGrowthForDate(date,cid);
+    const {reading,growth,growthApproximate,readingDate}=pbSlotReadingForCid(context.days,date,cid,context.period,'');
     const movement=topSlotsMovement(date,cid,index);
-    const meta=[Number.isFinite(growth)?`${dashboardSigned(growth)} messages`:'—',movement.label?`${movement.label} vs previous`:''].filter(Boolean).join(' · ');
+    const stand=pbSlotMessageLabel(reading);
+    const lastKnown=readingDate&&readingDate!==date?' · '+readingDate.slice(8)+'/'+readingDate.slice(5,7):'';
+    const meta=[stand+lastKnown,Number.isFinite(growth)?`${growthApproximate?'≈':''}${dashboardSigned(growth)}`:'—',movement.label?`${movement.label} vs previous`:''].filter(Boolean).join(' · ');
     return `<div class="slots-editor-row">
       <span class="slot-editor-rank">#${index+1}</span>
       <div class="slot-editor-main"><b>${archiveEscape(name)}</b><small>${archiveEscape(meta)}</small></div>
@@ -20490,19 +20495,11 @@ function topSlotsSuggestGrowth(){
   if(topSlotsState.saving)return;
   const status=document.querySelector('#topSlotsSaveStatus');
   const date=topSlotsState.editDate;
-  const days=[...state.daily].sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
-  const index=days.findIndex(day=>day.date===date);
-  if(index<=0){
-    if(status){status.textContent='two daily updates are needed to suggest growth';status.className='slots-save-status error'}
-    return;
-  }
-  const current=days[index]?.snapshot?.bots || [];
-  const previous=new Map((days[index-1]?.snapshot?.bots||[]).map(bot=>[String(bot.cid),bot]));
-  const candidates=current.map(bot=>{
-    const cid=String(bot.cid||'');
-    const old=previous.get(cid);
-    const growth=Number(bot.messages)-Number(old?.messages);
-    return {cid,growth,valid:!!cid && cvEligibleCharacter(cid) && old && Number.isFinite(bot.messages) && Number.isFinite(old.messages)};
+  const context=topSlotsReadingContext(date);
+  const candidates=[...state.meta.keys()].map(cid=>{
+    cid=String(cid);
+    const growth=topSlotsGrowthForDate(date,cid,context);
+    return {cid,growth,valid:!!cid && cvEligibleCharacter(cid) && Number.isFinite(growth)};
   }).filter(row=>row.valid && row.growth>0)
     .sort((a,b)=>b.growth-a.growth || a.cid.localeCompare(b.cid));
   if(!candidates.length){
@@ -24189,14 +24186,53 @@ function pbSlotReadingDays(days,date,today=trackerToday()){
 }
 // For today's display, a partial update must not erase a character's last
 // genuine stand. Each fallback retains the date on which it was observed.
+function pbSlotMessageLabel(reading){
+  const messages=analyticsReliableNumber(reading,'messages',true,true);
+  if(messages===null)return '—';
+  return reading.messagesApproximate&&reading.messagesRaw?String(reading.messagesRaw):fmt.format(messages);
+}
+function pbSlotHistoricalReading(date,cid){
+  const message=historicalMessageValue(cid,date),collector=historicalCollectorValue(cid,date);
+  if(!message&&!collector)return null;
+  const reading={cid:String(cid),historical:true};
+  if(message){
+    reading.messages=window.pbHistoricalMessagePoint(message.messages,message.raw,message.approximate);
+    reading.messagesRaw=message.raw;
+    reading.messagesApproximate=message.approximate;
+    reading.messagesCarried=message.carried;
+    reading.messagesInferred=message.inferred;
+    reading.messagesSourceDate=message.carriedFrom||date;
+  }
+  if(collector){
+    reading.collectors=collector.collectors;
+    reading.collectorsCarried=collector.carried;
+    reading.collectorsInferred=collector.inferred;
+    reading.collectorsApproximate=collector.approximate;
+  }
+  return reading;
+}
 function pbSlotReadingForCid(days,date,cid,period,today=trackerToday()){
  let {current,previous}=period;
+ const firstAutomatic=state.daily[0]?.date;
+ // Preserve the established historical carry convention, including dates for
+ // which no snapshot exists at all. Never carry historical data into a failed
+ // automatic update. Show the original recorded K/M string, not its midpoint.
+ if(firstAutomatic&&date<firstAutomatic){
+  const reading=pbSlotHistoricalReading(date,cid);
+  const before=pbSlotHistoricalReading(rankingsAddDays(date,-1),cid);
+  const now=analyticsReliableNumber(reading,'messages',true,true);
+  const old=analyticsReliableNumber(before,'messages',true,true);
+  const growth=now!==null&&old!==null?now-old:null;
+  return {reading,growth,growthApproximate:growth!==null&&growth!==0&&!!(reading?.messagesApproximate||before?.messagesApproximate),readingDate:reading?.messagesSourceDate||''};
+ }
  const reliable=day=>analyticsReliableNumber(snapshotBot(day?.snapshot||{},cid),'messages',true,true)!==null;
  if(date===today&&!reliable(current)){
   current=days.filter(entry=>entry.date<=date&&reliable(entry)).at(-1)||null;
   previous=current?days.find(entry=>entry.date===rankingsAddDays(current.date,-1)):null;
  }
- return {reading:snapshotBot(current?.snapshot||{},cid),growth:dailyGrowthValueForCid(current,previous,cid)?.growth??null,readingDate:current?.date||''};
+ const reading=snapshotBot(current?.snapshot||{},cid),before=snapshotBot(previous?.snapshot||{},cid);
+ const growth=dailyGrowthValueForCid(current,previous,cid)?.growth??null;
+ return {reading,growth,growthApproximate:growth!==null&&growth!==0&&!!(reading?.messagesApproximate||before?.messagesApproximate),readingDate:current?.date||''};
 }
 function pbRenderSlots(){
  topSlotsLoadLocal();const sel=document.getElementById('pbSlotsDate');if(!sel)return;
@@ -24239,11 +24275,12 @@ function pbRenderSlots(){
  box.innerHTML=displayed.length?displayed.map(cid=>{
   const i=slots.indexOf(cid),isTop=i>=0;
   const name=state.meta.get(cid)?.name||cid;
-  const {reading,growth,readingDate}=pbSlotReadingForCid(sourceDays,date,cid,period);
+  const {reading,growth,growthApproximate,readingDate}=pbSlotReadingForCid(sourceDays,date,cid,period);
   const move=isTop?topSlotsMovement(slotDate,cid,i):null;
   const messages=analyticsReliableNumber(reading,'messages',true,true),collectors=analyticsReliableNumber(reading,'collectors',false,true);
-  const priorReading=date===trackerToday()&&readingDate&&readingDate!==statsDate&&Number.isFinite(messages)?readingDate.slice(8)+'/'+readingDate.slice(5,7):'';
-  const messageLabel=Number.isFinite(messages)?fmt.format(messages)+' messages':'— messages';
+  const priorReading=readingDate&&readingDate!==(date===trackerToday()?statsDate:date)&&Number.isFinite(messages)?readingDate.slice(8)+'/'+readingDate.slice(5,7):'';
+  const messageLabel=pbSlotMessageLabel(reading)+' messages';
+  const growthLabel=Number.isFinite(growth)?(growthApproximate?'≈':'')+dashboardSigned(growth):'—';
   const tags=pbPerformanceInline(cid,performance,true)+pbRestrictionLinks(cid,name,date,false,thumbs?'slot-cover':'slot-list')
    +(pbBotStatus(cid,date)==='checking'?pbStatusInline(cid,date):'')
    +(pbAttentionStatus(cid,date)==='violation'?pbAttentionInline(cid,date):'');
@@ -24266,11 +24303,11 @@ function pbRenderSlots(){
       </div>
     </div>
     <div class="pb-slot-thumb-footer">
-      <div class="pb-thumb-stat" title="messages">${pbMessageOutlineSvg}<span>${Number.isFinite(messages)?fmt.format(messages):'—'}</span></div>
-      <div class="pb-thumb-growth">${Number.isFinite(growth)?dashboardSigned(growth):'—'}${priorReading?`<small style="font-size:.68rem;color:inherit;margin-inline-start:auto">${archiveEscape(priorReading)}</small>`:''}</div>
+      <div class="pb-thumb-stat" title="messages">${pbMessageOutlineSvg}<span>${archiveEscape(pbSlotMessageLabel(reading))}</span></div>
+      <div class="pb-thumb-growth">${growthLabel}${priorReading?`<small style="font-size:.68rem;color:inherit;margin-inline-start:auto">${archiveEscape(priorReading)}</small>`:''}</div>
       <div class="pb-grouped-tags pb-thumb-tags">${pbGroupedTagIcons(thumbTags,cid,date,thumbRankButton)}</div>
     </div></div>`:
-  `<div class="pb-slot-row"><span class="pb-slot-number">${i+1}</span><span>${archiveEscape(name)}${tags}${extra}<small>${listDetails}</small></span><strong>${booster}${Number.isFinite(growth)?dashboardSigned(growth):'—'}</strong></div>`;
+  `<div class="pb-slot-row"><span class="pb-slot-number">${i+1}</span><span>${archiveEscape(name)}${tags}${extra}<small>${archiveEscape(listDetails)}</small></span><strong>${booster}${growthLabel}</strong></div>`;
  }).join(''):`<div class="dashboard-empty">${thumbs?'—':topSlotsRecordKind(date)==='unknown'?'top slots unknown':topSlotsRecordKind(date)==='empty'?'no top slots':'no top slots saved for this day'}</div>`;
 }
 function pbSharedBotIdentity(bot,rankMap, label=bot.name){
