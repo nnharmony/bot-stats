@@ -6425,6 +6425,8 @@ body.dashboard-shell .pb-bots-jump-grid button{display:flex;justify-content:spac
 body.dashboard-shell .pb-bots-jump-grid strong{color:#edc2df;font-size:16px}
 body.dashboard-shell .pb-bots-lower-content{padding:13px;border-top:1px solid #4e3d53}
 body.dashboard-shell .pb-slots-tools{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-bottom:12px}
+body.dashboard-shell #pbSlotsStatsDate:not([hidden]){display:block;margin:-3px 4px 7px;text-align:right;font-size:.7rem;line-height:1.35;color:#bfaec0}
+body.dashboard-shell #pbSlotsStatsDate[hidden]{display:none!important}
 body.dashboard-shell .pb-slots-tools select{flex:1;min-width:115px;max-width:155px;height:34px!important;min-height:34px!important;font-size:12px!important;color:#ead8e6!important}
 body.dashboard-shell .pb-slots-tools button{min-height:33px!important;padding:7px 9px!important;font-size:11px!important;
  background:#302738!important;color:#d6c3d7!important;border:1px solid #5b4960!important;border-radius:10px!important}
@@ -8335,6 +8337,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
       </div>
       <button id="pbSlotsEdit" type="button">edit ↗</button>
     </div>
+    <div id="pbSlotsStatsDate" hidden></div>
     <div id="pbSlotsList" class="pb-slots-list"></div>
   </div>
 </details>
@@ -24038,6 +24041,15 @@ function pbSlotDateLabel(date){
  const kind=topSlotsRecordKind(date),label=analyticsRecordDates(date);
  return label+(kind==='unknown'?' · unknown':kind==='empty'?' · no top slots':kind==='missing'?' · —':'');
 }
+// The selected calendar day is used for slots, avatars and edits. When today's
+// update is still pending, show the last observed counters and their real growth
+// without filling a new snapshot or carrying a fake zero into any calculation.
+function pbSlotReadingDays(days,date,today=trackerToday()){
+ const exact=days.find(entry=>entry.date===date);
+ const current=exact||(date===today?days.filter(entry=>entry.date<date).at(-1):null);
+ const previous=current?days.find(entry=>entry.date===rankingsAddDays(current.date,-1)):null;
+ return {current,previous,statsDate:current?.date||''};
+}
 function pbRenderSlots(){
  topSlotsLoadLocal();const sel=document.getElementById('pbSlotsDate');if(!sel)return;
  const shared=window.pbSharedDateSelection?.(),date=shared?.to||pbPortfolioUi.slotDate||trackerToday();
@@ -24051,7 +24063,14 @@ function pbRenderSlots(){
  const slots=topSlotsSnapshot(date),box=document.getElementById('pbSlotsList');
  const performance=pbPerformanceTags(date),allAwards=pbAllSlotAwards(performance,date);
  const label=document.getElementById('pbTopSlotsDateLabel');if(label)label.textContent=pbSlotDateLabel(date);
- const days=graphSourceDays(),current=days.find(entry=>entry.date===date),previous=days.find(entry=>entry.date===rankingsAddDays(date,-1));
+ const {current,previous,statsDate}=pbSlotReadingDays(graphSourceDays(),date);
+ const statsLabel=document.getElementById('pbSlotsStatsDate');
+ if(statsLabel){
+  const pending=!!statsDate&&statsDate!==date;
+  const caption=pending?'stats · '+statsDate.slice(8)+'/'+statsDate.slice(5,7):'';
+  if(statsLabel.textContent!==caption)statsLabel.textContent=caption;
+  if(statsLabel.hidden===pending)statsLabel.hidden=!pending;
+ }
  const inBuzzing=!!box.closest('[data-buzzing-list="top slots"]');
  const slotView=inBuzzing?(pbPortfolioUi.buzzSlotView||'thumb'):pbPortfolioUi.slotView;
  document.querySelectorAll('[data-pb-slot-view]').forEach(b=>{const active=b.dataset.pbSlotView===slotView;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))});
