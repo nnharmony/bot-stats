@@ -33403,5 +33403,44 @@ body.dashboard-shell #cvPanel #cvBotEstimatorRows [data-character-cv-row="capped
  body.dashboard-shell #cvPanel:not([data-desk-input]):not([data-home-more]) .cv-main-tabs{width:100%;margin-inline:0!important}
 }
 </style>
+<style id="pb-creator-level-card-value-palette">
+/* Only the Creator Level card in its Level hub: preserve the original
+   crown artwork, live values, actions, and progress. */
+body.dashboard-shell #cvPrimaryLevelSlot>#pbLevelPlacement[data-compact-cv] .dashboard-creator-panel{
+ background:linear-gradient(135deg,
+  color-mix(in srgb,var(--pb-value,#b586db) 40%,var(--pb-section-value-active,#1a0420)) 0%,
+  color-mix(in srgb,var(--pb-value,#b586db) 18%,var(--pb-section-value-active,#1a0420)) 53%,
+  var(--pb-section-value-active,#1a0420) 100%)!important;
+ border-color:color-mix(in srgb,var(--pb-value,#b586db) 40%,var(--pb-section-value-active-edge,#26152f))!important;
+}
+body.dashboard-shell #cvPrimaryLevelSlot>#pbLevelPlacement[data-compact-cv] .dashboard-level-title-line{
+ grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px 12px!important;align-items:start!important;
+}
+body.dashboard-shell #cvPrimaryLevelSlot>#pbLevelPlacement[data-compact-cv] #dashboardLevelHubShortcut{
+ grid-row:1;grid-column:1;align-self:start!important;justify-items:start!important;text-align:left!important;
+}
+body.dashboard-shell #cvPrimaryLevelSlot>#pbLevelPlacement[data-compact-cv] #dashboardLevelHubShortcut :is(.dashboard-level-label,#dashboardCreatorLevel){
+ justify-self:start!important;
+}
+body.dashboard-shell #cvPrimaryLevelSlot>#pbLevelPlacement[data-compact-cv] #dashboardHeaderCvCard{
+ grid-row:1;grid-column:2;align-self:start!important;justify-items:end!important;text-align:right!important;
+}
+body.dashboard-shell #cvPrimaryLevelSlot>#pbLevelPlacement[data-compact-cv] #dashboardHeaderCvCard .dashboard-cv-number-row{
+ justify-content:flex-end!important;
+}
+body.dashboard-shell #cvPrimaryLevelSlot>#pbLevelPlacement[data-compact-cv] #dashboardCreatorLevel{
+ display:flex!important;align-items:center!important;justify-content:flex-start!important;transform:none!important;
+ min-height:clamp(37px,10.7vw,46px)!important;
+}
+body.dashboard-shell #cvPrimaryLevelSlot>#pbLevelPlacement[data-compact-cv] #dashboardLevelBadgeImage:not([hidden]){
+ display:block!important;width:clamp(82px,24vw,104px)!important;height:auto!important;max-width:100%;
+}
+body.dashboard-shell #cvPrimaryLevelSlot>#pbLevelPlacement[data-compact-cv] #dashboardLevelBadgeFallback[hidden]{
+ display:none!important;
+}
+body.dashboard-shell #cvPrimaryLevelSlot>#pbLevelPlacement[data-compact-cv] #dashboardHeaderCvCard .dashboard-cv-number-row{
+ min-height:clamp(37px,10.7vw,46px)!important;
+}
+</style>
 </body>
 </html>
