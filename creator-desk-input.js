@@ -17,7 +17,8 @@
     cv:svg('<path d="m3 7 5 4 4-7 4 7 5-4-2 13H5Z" stroke-width="1.6"/>'),
     slots:svg('<path d="M12 20 4.5 12.6C-1 7 6.8 0 12 6c5.2-6 13 1 7.5 6.6Z"/>'),
     events:svg('<path d="m12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2Z" stroke-width="1.5"/>'),
-    web:PB_PURE_MARK
+    web:PB_PURE_MARK,
+    check:svg('<path d="M6 6 18 18M18 6 6 18"/>')
   };
   const bar=el('nav','pb-desk-input-tabs');bar.id='pbDeskInputTabs';bar.setAttribute('role','tablist');bar.setAttribute('aria-label','Creator Desk');
   const head=el('div','pb-desk-input-head'),caption=el('span','pb-desk-input-day');
@@ -299,7 +300,7 @@
   function renderCheckStatus(){
     if(!active())return;
     const rows=dayInfo(),b=buttons.get('check'),complete=rows.length&&rows.every(r=>r.ok);
-    b.textContent=complete?'✓':'✕';b.dataset.complete=String(!!complete);
+    b.innerHTML=complete?svg('<path d="m5 12 4.5 4.5L19 7"/>'):icons.check;b.dataset.complete=String(!!complete);
     b.setAttribute('aria-label',complete?'day check: complete':'day check: incomplete');
   }
   function renderCheck(){
