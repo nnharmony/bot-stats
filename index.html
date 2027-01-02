@@ -6430,6 +6430,12 @@ body.dashboard-shell #pbSlotsStatsDate[hidden]{display:none!important}
 body.dashboard-shell .pb-slots-tools select{flex:1;min-width:115px;max-width:155px;height:34px!important;min-height:34px!important;font-size:12px!important;color:#ead8e6!important}
 body.dashboard-shell .pb-slots-tools button{min-height:33px!important;padding:7px 9px!important;font-size:11px!important;
  background:#302738!important;color:#d6c3d7!important;border:1px solid #5b4960!important;border-radius:10px!important}
+body.dashboard-shell #pbSlotsDate[hidden]{display:none!important}
+body.dashboard-shell #pbBotsTopSlots .pb-slots-date-stepper{display:flex;align-items:center;justify-content:space-between;flex:1 1 124px;min-width:120px;max-width:175px;height:34px;box-sizing:border-box;border:1px solid #5b4960;border-radius:10px;background:transparent}
+body.dashboard-shell #pbBotsTopSlots .pb-slots-date-stepper button{flex:none;min-width:22px;min-height:32px!important;padding:0 3px!important;border:0!important;border-radius:0!important;background:transparent!important;color:var(--pb-soft-text,#cbb8ce)!important}
+body.dashboard-shell #pbBotsTopSlots .pb-slots-date-stepper #pbSlotsDateCaption{flex:1;min-width:0;font-size:12px!important;font-variant-numeric:tabular-nums;white-space:nowrap}
+body.dashboard-shell #pbBotsTopSlots .pb-slots-date-stepper :is(#pbSlotsPrev,#pbSlotsNext){font-size:19px!important;line-height:1}
+body.dashboard-shell #pbBotsTopSlots .pb-slots-date-stepper button:disabled{opacity:.35}
 body.dashboard-shell .pb-slot-view-toggle{display:flex;gap:3px}
 body.dashboard-shell .pb-slot-view-toggle button.active{background:#5a435c!important;color:var(--pb-soft-text,#cbb8ce)!important}
 body.dashboard-shell .pb-slot-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:9px;align-items:center;
@@ -8330,7 +8336,12 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
   <summary><span>top slots</span><small id="pbTopSlotsDateLabel">—</small></summary>
   <div class="pb-bots-lower-content">
     <div class="pb-slots-tools">
-      <select id="pbSlotsDate" aria-label="saved top slots date"></select>
+      <select id="pbSlotsDate" aria-label="saved top slots date" hidden></select>
+      <div class="pb-slots-date-stepper" role="group" aria-label="top slots date">
+        <button type="button" id="pbSlotsPrev" aria-label="previous day">‹</button>
+        <button type="button" id="pbSlotsDateCaption" aria-label="choose date">—</button>
+        <button type="button" id="pbSlotsNext" aria-label="next day">›</button>
+      </div>
       <div class="pb-slot-view-toggle" role="group" aria-label="top slots display">
         <button type="button" data-pb-slot-view="list" aria-pressed="false" title="recorded top slots">☷ list</button>
         <button type="button" class="active" data-pb-slot-view="thumb" aria-pressed="true" title="profile order">▦ thumbs</button>
@@ -24173,6 +24184,17 @@ function pbSlotReadingDays(days,date,today=trackerToday()){
  const previous=current?days.find(entry=>entry.date===rankingsAddDays(current.date,-1)):null;
  return {current,previous,statsDate:current?.date||''};
 }
+// For today's display, a partial update must not erase a character's last
+// genuine stand. Each fallback retains the date on which it was observed.
+function pbSlotReadingForCid(days,date,cid,period,today=trackerToday()){
+ let {current,previous}=period;
+ const reliable=day=>analyticsReliableNumber(snapshotBot(day?.snapshot||{},cid),'messages',true,true)!==null;
+ if(date===today&&!reliable(current)){
+  current=days.filter(entry=>entry.date<=date&&reliable(entry)).at(-1)||null;
+  previous=current?days.find(entry=>entry.date===rankingsAddDays(current.date,-1)):null;
+ }
+ return {reading:snapshotBot(current?.snapshot||{},cid),growth:dailyGrowthValueForCid(current,previous,cid)?.growth??null,readingDate:current?.date||''};
+}
 function pbRenderSlots(){
  topSlotsLoadLocal();const sel=document.getElementById('pbSlotsDate');if(!sel)return;
  const shared=window.pbSharedDateSelection?.(),date=shared?.to||pbPortfolioUi.slotDate||trackerToday();
@@ -24183,16 +24205,28 @@ function pbRenderSlots(){
   sel.replaceChildren(...dates.map(d=>new Option(pbSlotDateLabel(d),d)));sel.dataset.dates=signature;
  }
  sel.value=date;
- const slots=topSlotsSnapshot(date),box=document.getElementById('pbSlotsList');
+ const dateCaption=document.getElementById('pbSlotsDateCaption'),prevButton=document.getElementById('pbSlotsPrev'),nextButton=document.getElementById('pbSlotsNext');
+ if(dateCaption)dateCaption.textContent=analyticsRecordDates(date);
+ if(prevButton)prevButton.disabled=false;
+ if(nextButton)nextButton.disabled=date>=trackerToday();
+ // Today can have no registered slot order yet. Show the previous recorded
+ // slot order in the view only; the selected date and edit target stay today.
+ const recordKind=topSlotsRecordKind(date);
+ const lastRecorded=date===trackerToday()&&recordKind==='missing'?topSlotsRecordedDates().filter(day=>day<date).at(-1):'';
+ const slotDate=lastRecorded&&topSlotsRecordKind(lastRecorded)==='ranking'?lastRecorded:date;
+ const slots=topSlotsSnapshot(slotDate),box=document.getElementById('pbSlotsList');
  const performance=pbPerformanceTags(date),allAwards=pbAllSlotAwards(performance,date);
  const label=document.getElementById('pbTopSlotsDateLabel');if(label)label.textContent=pbSlotDateLabel(date);
- const {current,previous,statsDate}=pbSlotReadingDays(graphSourceDays(),date);
+ const sourceDays=graphSourceDays(),period=pbSlotReadingDays(sourceDays,date),{statsDate}=period;
  const statsLabel=document.getElementById('pbSlotsStatsDate');
  if(statsLabel){
-  const pending=!!statsDate&&statsDate!==date;
-  const caption=pending?'stats · '+statsDate.slice(8)+'/'+statsDate.slice(5,7):'';
+  const pending=!!statsDate&&statsDate!==date,priorSlots=slotDate!==date;
+  const short=d=>d.slice(8)+'/'+d.slice(5,7);
+  const slotStatus=recordKind==='unknown'?'slots · unknown':recordKind==='empty'?'no top slots':'';
+  const caption=priorSlots&&pending&&slotDate===statsDate?'slots & stats · '+short(statsDate):
+   [priorSlots?'slots · '+short(slotDate):slotStatus,pending?'stats · '+short(statsDate):''].filter(Boolean).join('  ·  ');
   if(statsLabel.textContent!==caption)statsLabel.textContent=caption;
-  if(statsLabel.hidden===pending)statsLabel.hidden=!pending;
+  statsLabel.hidden=!caption;
  }
  const inBuzzing=!!box.closest('[data-buzzing-list="top slots"]');
  const slotView=inBuzzing?(pbPortfolioUi.buzzSlotView||'thumb'):pbPortfolioUi.slotView;
@@ -24202,9 +24236,10 @@ function pbRenderSlots(){
  box.innerHTML=displayed.length?displayed.map(cid=>{
   const i=slots.indexOf(cid),isTop=i>=0;
   const name=state.meta.get(cid)?.name||cid;
-  const reading=snapshotBot(current?.snapshot||{},cid);
-  const growth=dailyGrowthValueForCid(current,previous,cid)?.growth??null,move=isTop?topSlotsMovement(date,cid,i):null;
+  const {reading,growth,readingDate}=pbSlotReadingForCid(sourceDays,date,cid,period);
+  const move=isTop?topSlotsMovement(slotDate,cid,i):null;
   const messages=analyticsReliableNumber(reading,'messages',true,true),collectors=analyticsReliableNumber(reading,'collectors',false,true);
+  const priorReading=date===trackerToday()&&readingDate&&readingDate!==statsDate&&Number.isFinite(messages)?readingDate.slice(8)+'/'+readingDate.slice(5,7):'';
   const messageLabel=Number.isFinite(messages)?fmt.format(messages)+' messages':'— messages';
   const tags=pbPerformanceInline(cid,performance,true)+pbRestrictionLinks(cid,name,date,false,thumbs?'slot-cover':'slot-list')
    +(pbBotStatus(cid,date)==='checking'?pbStatusInline(cid,date):'')
@@ -24213,7 +24248,7 @@ function pbRenderSlots(){
   const extra=pbSlotAwardsExtra(cid,allAwards);
   // Unchanged position: show nothing, not a dash.
   const movement=(move?.label && move.label!=='—')?move.label:'';
-  const listDetails=[Number.isFinite(collectors)?fmt.format(collectors)+' collectors':'— collectors',messageLabel,movement].filter(Boolean).join(' · ');
+  const listDetails=[Number.isFinite(collectors)?fmt.format(collectors)+' collectors':'— collectors',messageLabel,priorReading,movement].filter(Boolean).join(' · ');
   const portrait=thumbs?pbSlotAvatar(cid,date):'';
   const thumbTags=thumbs?pbGroupedDisplayTags(cid,date,performance,allAwards):[];
   const thumbRanks=thumbTags.filter(tag=>['new','leader','popular','breakout'].includes(tag.kind));
@@ -24229,7 +24264,7 @@ function pbRenderSlots(){
     </div>
     <div class="pb-slot-thumb-footer">
       <div class="pb-thumb-stat" title="messages">${pbMessageOutlineSvg}<span>${Number.isFinite(messages)?fmt.format(messages):'—'}</span></div>
-      <div class="pb-thumb-growth">${Number.isFinite(growth)?dashboardSigned(growth):'—'}</div>
+      <div class="pb-thumb-growth">${Number.isFinite(growth)?dashboardSigned(growth):'—'}${priorReading?`<small style="font-size:.68rem;color:inherit;margin-inline-start:auto">${archiveEscape(priorReading)}</small>`:''}</div>
       <div class="pb-grouped-tags pb-thumb-tags">${pbGroupedTagIcons(thumbTags,cid,date,thumbRankButton)}</div>
     </div></div>`:
   `<div class="pb-slot-row"><span class="pb-slot-number">${i+1}</span><span>${archiveEscape(name)}${tags}${extra}<small>${listDetails}</small></span><strong>${booster}${Number.isFinite(growth)?dashboardSigned(growth):'—'}</strong></div>`;
@@ -24340,6 +24375,15 @@ function pbInitUpgrade(){
   pbRenderBots();
  })}
  document.getElementById('pbSlotsDate')?.addEventListener('change',e=>{pbPortfolioUi.slotDate=e.target.value;pbPortfolioUi.slotDateExplicit=true;window.pbRememberDeskDay?.(e.target.value);window.pbSyncSharedDates?.();pbRenderSlots()});
+ const shiftSlotDay=delta=>{
+  const date=window.pbSharedDateSelection?.().to||pbPortfolioUi.slotDate||trackerToday(),next=rankingsAddDays(date,delta);
+  if(!next||next>trackerToday())return;
+  if(window.pbSetSharedSingleDate){window.pbSetSharedSingleDate(next);if(dashboardCurrentView!=='home'&&dashboardCurrentView!=='bots')pbRenderSlots();}
+  else{pbPortfolioUi.slotDate=next;pbPortfolioUi.slotDateExplicit=true;window.pbRememberDeskDay?.(next);window.pbSyncSharedDates?.();pbRenderSlots();}
+ };
+ document.getElementById('pbSlotsPrev')?.addEventListener('click',()=>shiftSlotDay(-1));
+ document.getElementById('pbSlotsNext')?.addEventListener('click',()=>shiftSlotDay(1));
+ document.getElementById('pbSlotsDateCaption')?.addEventListener('click',()=>window.pbOpenSharedSingleDate?.());
  document.querySelectorAll('[data-pb-slot-view]').forEach(b=>b.addEventListener('click',()=>{
    if(b.closest('[data-buzzing-list="top slots"]'))pbPortfolioUi.buzzSlotView=b.dataset.pbSlotView;
    else pbPortfolioUi.slotView=b.dataset.pbSlotView;
@@ -26450,9 +26494,17 @@ function homeTopGrowthRows(baseline,to){
 }
 function homeRenderTopGrowth(target){
  const results=target.querySelector('.top-growth-results');
- const chosen=sharedDateRange(),{baseline,to}=sharedBotRange(chosen);
+ const chosen=sharedDateRange();
+ let {baseline,to}=sharedBotRange(chosen);
+ // The current calendar day can precede its daily measurement. Show the
+ // previous real comparison only in Buzzing; leave historical/range input intact.
+ if(chosen.from===chosen.to&&chosen.to===trackerToday()&&!to){
+  const period=pbSlotReadingDays(graphSourceDays(),chosen.to);
+  to=period.current?.date||'';
+  baseline=period.previous?.date||'';
+ }
  const rows=homeTopGrowthRows(baseline,to);
- const label=chosen.from&&chosen.to?shortGraphDate(chosen.from)+' → '+shortGraphDate(chosen.to):'';
+ const label=baseline&&to?shortGraphDate(baseline)+' → '+shortGraphDate(to):chosen.from&&chosen.to?shortGraphDate(chosen.from)+' → '+shortGraphDate(chosen.to):'';
  const markup='<div class="top-growth-heading"><strong>message growth</strong><span>'+esc(label)+'</span></div>'+
  (rows.length?'<ol role="list">'+rows.map((bot,index)=>'<li><span class="top-growth-rank" aria-label="rank '+(index+1)+'">'+(Number.isFinite(bot.growth)?index+1:'')+'</span><div class="top-growth-name"><strong>'+esc(bot.name)+'</strong><small>'+num(bot.messages)+' messages'+(Number.isFinite(bot.collectors)?' · '+num(bot.collectors)+' collectors':'')+(bot.since?' · since '+esc(shortGraphDate(bot.since)):'')+'</small></div><strong class="top-growth-change" aria-label="message growth '+esc(signed(bot.growth))+'">'+esc(signed(bot.growth))+'</strong></li>').join('')+'</ol>':
  '<p class="empty-copy">'+(label?'No comparable readings for this period.':'Daily growth will appear after two updates.')+'</p>');
@@ -26646,18 +26698,36 @@ function profile(value){
   '<div class="subscriber-count-control"><button type="button" class="subscriber-step" data-proxy="pbPillMinus" aria-label="subtract 1 subscriber" title="−1 subscriber">‹</button>'+
   '<a href="#subscribers" data-action="subscribers" aria-label="open subscribers"><strong>'+esc(subscribers)+'</strong></a>'+
   '<button type="button" class="subscriber-step" data-proxy="pbPillPlus" aria-label="add 1 subscriber" title="+1 subscriber">›</button></div></div></div></div>';
- const date=getLatestEntry()?.date;
- const displayedDate=date?new Date(date+'T12:00:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'';
- const stamp=(document.getElementById('updated')?.textContent||'').match(/^update:\s*(\d{2})\/(\d{2})\/(\d{4})\s*~\s*(\d{1,2}:\d{2}:\d{2})$/);
- const stampDay=stamp?stamp[3]+'-'+stamp[2]+'-'+stamp[1]:'';
- const update=stamp?(stampDay!==date?stamp[1]+'/'+stamp[2]+'/'+stamp[3]+' · ':'')+stamp[4]:'—';
- const updateStatus=stamp?lastUpdateStatusMarkup():'';
- $('#editionLine').innerHTML='<span>'+esc(displayedDate)+'</span><span class="shared-last-update">'+updateStatus+'<time>last update: '+esc(update)+'</time></span>';
+ renderBuzzingEditionLine();
  const group=dashboardNavGroup(dashboardCurrentView);
  chromeRoot.querySelectorAll('.bottom-nav [data-action]').forEach(a=>{
   if(a.dataset.action===group)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
  });
 }
+// Edition date follows the local calendar, independently of collected data.
+function renderBuzzingEditionLine(){
+ const date=trackerToday();
+ const displayedDate=new Date(date+'T12:00:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+ const latest=state.history?.snapshots?.at(-1);
+ const stamp=latest?.timestamp?new Date(latest.timestamp):null;
+ const valid=stamp&&!Number.isNaN(stamp.getTime());
+ const zone='Europe/Amsterdam';
+ const update=valid?stamp.toLocaleDateString('en-GB',{timeZone:zone,day:'2-digit',month:'2-digit',year:'2-digit'})+' '+stamp.toLocaleTimeString('nl-NL',{timeZone:zone,hour12:false}):'—';
+ const updateStatus=valid?lastUpdateStatusMarkup():'';
+ const line=$('#editionLine');
+ if(!line)return;
+ const markup='<span>'+esc(displayedDate)+'</span><span class="shared-last-update">'+updateStatus+'<time>last update: '+esc(update)+'</time></span>';
+ if(line._lastMarkup!==markup){line._lastMarkup=markup;line.innerHTML=markup;}
+}
+let editionCalendarDay=trackerToday();
+function syncBuzzingCalendarDate(){
+ const today=trackerToday();
+ if(today===editionCalendarDay)return;
+ editionCalendarDay=today;
+ renderBuzzingEditionLine();
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncBuzzingCalendarDate();});
+setInterval(syncBuzzingCalendarDate,15000);
 function lastUpdateStatusMarkup(){
  const latest=state.history?.snapshots?.at(-1);
  if(!Array.isArray(latest?.bots)||!latest.bots.length||!state.meta.size)return '';
@@ -27076,6 +27146,7 @@ function selectSharedDate({day=sharedSelectedDay(),mode=sharedDates.mode,period=
  syncSharedDateInputs();applySharedDates();window.pbDeskInputSharedRangeChanged?.();
  return true;
 }
+window.pbSetSharedSingleDate=day=>selectSharedDate({day,mode:'date'});
 window.pbChartsHeader={
  read:sharedDateRange,
  take(from,to){
@@ -27323,6 +27394,11 @@ function commitSideWheel(){
 }
 function closeSideWheel(){commitSideWheel();clearTimeout(wheelTimer);sideWheel.hidden=true;wheelDirty=false;sharedDateValue.setAttribute('aria-expanded','false');}
 function queueWheelCommit(){wheelDirty=true;clearTimeout(wheelTimer);wheelTimer=setTimeout(commitSideWheel,180);}
+// The top-slots date caption and Creator Desk use the same date wheel.
+window.pbOpenSharedSingleDate=()=>{
+ setSharedDateOpen(true);
+ if(sideWheel.hidden)sharedDateValue.click();
+};
 // Open the already shared date picker from the Creator Desk date caption.
 window.pbOpenDeskDatePicker=({period=false}={})=>{
  const desk=window.pbDeskDateSelection?.read();
