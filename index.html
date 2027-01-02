@@ -15728,7 +15728,7 @@ function renderCvDashboard(){
   const target=levelRange.max;
   document.querySelector('#cvNextLevelTarget').textContent=Number.isFinite(target)?fmt.format(target):'max';
   dashboardRenderLevelBadge(currentValue);
-  cvSetText('cvTab-level',levelRange.level?'level '+levelRange.level:'level');
+  cvSetText('cvTab-level',levelRange.level?'Lv'+levelRange.level:'level');
   const cvInput=document.querySelector('#cvTotal');
   if(cvInput && !cvState.editingId){
     cvInput.placeholder=current && Number.isFinite(Number(current.total))
@@ -33334,5 +33334,65 @@ body.dashboard-shell.pb-charts-preview .pb-research-event-grid>button[data-event
  window.addEventListener('pageshow',refresh);
 })();
 </script>
+<style id="pb-creator-value-desk-tab-style">
+/* Creator Value only: the same contiguous navigation and rounded secondary
+   controls as Creator Desk, using the existing Creator Value palette. */
+body.dashboard-shell #cvPanel:not([data-desk-input]):not([data-home-more]) .cv-main-tabs{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:0!important;
+ width:calc(100% + 24px);box-sizing:border-box;margin:7px -12px 12px!important;padding:0!important;
+ background:var(--pb-section-value-fill,#0d0210)!important;border:0!important;border-radius:0!important;
+}
+body.dashboard-shell #cvPanel:not([data-desk-input]):not([data-home-more]) .cv-main-tabs>button{
+ appearance:none;box-sizing:border-box;display:grid;place-items:center;min-width:0;width:100%;
+ height:auto!important;min-height:34px!important;margin:0!important;padding:6px 0!important;
+ border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;
+ font:500 clamp(12px,3.55vw,14px)/1.3 "avenir medium local","preview open sans",Arial,sans-serif!important;color:#aa8ab5!important;
+}
+body.dashboard-shell #cvPanel:not([data-desk-input]):not([data-home-more]) .cv-main-tabs>button[aria-selected=true]{
+ background:var(--pb-section-value-active,#1a0420)!important;color:var(--pb-soft-text,#cbb8ce)!important;
+}
+body.dashboard-shell #cvPanel:not([data-desk-input]) :is(#cvView-overview .cv-overview-tabs,#cvView-caps .cv-caps-subtabs,#cvView-caps .cv-half-tabs){
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:stretch;gap:5px!important;
+ width:100%;min-width:0;box-sizing:border-box;margin:0 0 10px!important;padding:0!important;
+ border:0!important;border-radius:0!important;overflow:visible;background:transparent!important;
+}
+body.dashboard-shell #cvPanel:not([data-desk-input]) :is(#cvView-overview .cv-overview-tabs,#cvView-caps .cv-caps-subtabs,#cvView-caps .cv-half-tabs)>button{
+ appearance:none;box-sizing:border-box;min-width:0;width:100%;height:auto!important;min-height:33px!important;
+ margin:0!important;padding:5px 9px!important;border:1px solid #392046!important;border-radius:999px!important;
+ background:transparent!important;box-shadow:none!important;color:var(--pb-soft-text,#cbb8ce)!important;
+ font:500 12px/1.2 "avenir medium local","preview open sans",Arial,sans-serif!important;white-space:nowrap;text-align:center;
+}
+body.dashboard-shell #cvPanel:not([data-desk-input]) :is(#cvView-overview .cv-overview-tabs,#cvView-caps .cv-caps-subtabs,#cvView-caps .cv-half-tabs)>button[aria-selected=true]{
+ background:var(--pb-section-value-active,#1a0420)!important;border-color:var(--pb-section-value-active-edge,#26152f)!important;
+ color:var(--pb-soft-text,#cbb8ce)!important;
+}
+body.dashboard-shell #cvPanel:not([data-desk-input]) :is(.cv-main-tabs,.cv-overview-tabs,.cv-caps-subtabs,.cv-half-tabs)>button:focus-visible{
+ outline:2px solid #987ab1;outline-offset:-2px;
+}
+/* Keep both metric columns and their generous spacing; soften typography and
+   the doubled bright divider, without changing cap data, bars or actions. */
+body.dashboard-shell #cvPanel #cvBotEstimatorRows .cv-bot-estimator-row[data-character-cv-row="capped"]{
+ border-top:0!important;border-bottom:1px solid #382b3a!important;
+}
+body.dashboard-shell #cvPanel #cvBotEstimatorRows [data-character-cv-row="capped"] .cv-bot-estimator-name{
+ font-size:14px!important;font-weight:600!important;line-height:1.35;
+}
+body.dashboard-shell #cvPanel #cvBotEstimatorRows [data-character-cv-row="capped"] .cv-bot-estimator-value{
+ font-size:14px!important;font-weight:600!important;line-height:1.35;
+}
+body.dashboard-shell #cvPanel #cvBotEstimatorRows [data-character-cv-row="capped"] .cv-cap-split strong{
+ font-size:17px!important;font-weight:550!important;line-height:1.2;
+}
+body.dashboard-shell #cvPanel #cvBotEstimatorRows [data-character-cv-row="capped"] .cv-cap-split span,
+body.dashboard-shell #cvPanel #cvBotEstimatorRows [data-character-cv-row="capped"] .cv-cap-split small{
+ font-size:12px!important;font-weight:400!important;line-height:1.35;
+}
+body.dashboard-shell #cvPanel #cvBotEstimatorRows [data-character-cv-row="capped"] details>summary{
+ font-size:13px!important;font-weight:400!important;
+}
+@media(min-width:650px){
+ body.dashboard-shell #cvPanel:not([data-desk-input]):not([data-home-more]) .cv-main-tabs{width:100%;margin-inline:0!important}
+}
+</style>
 </body>
 </html>
