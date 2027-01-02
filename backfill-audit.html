@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://bot-events.nnharmony.workers.dev; base-uri 'none'; form-action 'none'">
+<title>Backfill-controle</title>
+<style>
+html{color-scheme:dark;background:#0d0a11;color:#b9a6c4;font:16px/1.5 system-ui,sans-serif}
+body{margin:0;padding:24px}main{max-width:480px;margin:6vh auto}
+h1{color:#d3b2e2;font-size:23px;margin:0 0 16px}
+p{margin:12px 0}button,a{font:inherit;color:inherit}button{padding:12px 18px;border:1px solid #825c95;border-radius:26px;background:#22132e;color:#dbb5ec;cursor:pointer;width:100%;margin:12px 0}
+button:disabled{opacity:.55;cursor:default}#status{min-height:3em}a{color:#c6a9dc}
+</style>
+</head>
+<body><main>
+<h1>Volledige backfill-controle</h1>
+<p>Download je historische invoer uit deze browser én de opgeslagen historie op de server.</p>
+<button id="download" type="button">Download controlebestand</button>
+<p id="status" role="status">Er wordt niets aangepast in je tracker.</p>
+<p id="unlock" hidden>Open <a href="./">je tracker</a> in dezelfde browser, ontgrendel hem zoals gewoonlijk en ga terug naar deze pagina.</p>
+</main>
+<script>
+'use strict';
+const statusEl=document.getElementById('status'),button=document.getElementById('download'),unlockEl=document.getElementById('unlock');
+const allowedCid=cid=>cid==='__historical_ledger__'||cid==='__character_timeline_v1__'||/^__historical_stats__[A-Za-z0-9_-]+$/.test(cid);
+const validObj=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
+function localBackup(){
+  try{
+    const value=localStorage.getItem('statsTrackerHistoricalLedgerV2:main');
+    if(!value)return {present:false};
+    const obj=JSON.parse(value);
+    if(!validObj(obj.snapshots))return {present:false,unreadable:true};
+    return {present:true,version:obj.version,snapshots:obj.snapshots,creationDates:validObj(obj.creationDates)?obj.creationDates:{},pendingCount:validObj(obj.pendingEvents)?Object.keys(obj.pendingEvents).length:0};
+  }catch(_){return {present:false,unreadable:true};}
+}
+function existingSession(){
+  // Reuse only the site's own already-unlocked session, without modifying
+  // storage or including credentials in the resulting file.
+  try{
+    const current=sessionStorage.getItem('eventsKey');
+    if(current)return current;
+    const saved=JSON.parse(localStorage.getItem('statsTrackerRememberedAuth:v1')||'null');
+    if(saved&&typeof saved.key==='string'&&saved.key&&Number.isFinite(Number(saved.expiresAt))&&Date.now()<Number(saved.expiresAt))return saved.key;
+  }catch(_){}
+  return '';
+}
+async function download(){
+  button.disabled=true;unlockEl.hidden=true;
+  const key=existingSession();
+  if(!key){
+    statusEl.textContent='Deze browser is nog niet ontgrendeld.';unlockEl.hidden=false;button.disabled=false;return;
+  }
+  statusEl.textContent='Gegevens lezen…';
+  let response;
+  try{
+    // Private read-only history, matching the tracker’s existing API.
+    // No POST, PUT, PATCH or DELETE, and no credential is exported.
+    response=await fetch('https://bot-events.nnharmony.workers.dev/events',{
+      method:'GET',mode:'cors',credentials:'omit',cache:'no-store',
+      headers:{'x-events-key':key,'x-events-profile':'main'}
+    });
+    if(response.status===401||response.status===403){
+      statusEl.textContent='De sessie is verlopen. Ontgrendel eerst je tracker.';unlockEl.hidden=false;return;
+    }
+    if(!response.ok)throw Error('server error');
+    const data=await response.json();
+    if(!Array.isArray(data.events))throw Error('missing history');
+    const records=data.events.filter(e=>validObj(e)&&allowedCid(String(e.cid||''))).map(e=>({
+      cid:String(e.cid),date:String(e.date||''),id:String(e.id||''),
+      createdAt:String(e.createdAt||''),updatedAt:String(e.updatedAt||''),note:String(e.note??'')
+    }));
+    if(!records.length){
+      statusEl.textContent='Geen historische gegevens ontvangen. Er is geen bestand aangemaakt.';return;
+    }
+    const local=localBackup();
+    const out={format:'tracker-backfill-audit',version:1,profile:'main',capturedAt:new Date().toISOString(),local,server:{retrieved:true,records}};
+    const blob=new Blob([JSON.stringify(out)],{type:'application/json'});
+    const url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download='tracker-backfill-controle.json';
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30_000);
+    statusEl.textContent='Controlebestand klaar: '+records.length+' historische serverregistraties. Stuur het JSON-bestand uit Downloads.';
+  }catch(_){
+    statusEl.textContent='De volledige historie kon niet worden opgehaald. Er is geen onvolledig bestand aangemaakt.';
+  }finally{button.disabled=false;}
+}
+button.addEventListener('click',download);
+</script>
+</body></html>
