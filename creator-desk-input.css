@@ -30,6 +30,14 @@
 #eventsPanel .pb-desk-input-head>.pb-desk-day-step:focus-visible{outline:2px solid #ad91a6;outline-offset:-2px}
 #eventsPanel .pb-desk-cv-tabs:not([hidden]){display:flex;gap:7px;margin:0 0 10px}
 #eventsPanel .pb-desk-cv-tabs button{flex:1}
+#eventsPanel .pb-desk-cv-reading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;margin:3px 0 13px;color:var(--pb-soft-text,#cbb8ce)}
+#eventsPanel .pb-desk-cv-reading[hidden]{display:none!important}
+#eventsPanel .pb-desk-cv-badge{display:flex;align-items:center;flex:none}
+#eventsPanel .pb-desk-cv-badge img{display:block;width:auto;height:26px;object-fit:contain}
+#eventsPanel .pb-desk-cv-badge-fallback{display:inline-grid;place-items:center;min-height:26px;min-width:45px;padding:2px 7px;box-sizing:border-box;border:1px solid var(--level-color,#63374c);border-radius:7px;background:transparent;color:var(--level-color,#ad91a6);font-size:13px;font-weight:600}
+#eventsPanel .pb-desk-cv-last{display:grid;min-width:0;text-align:right;gap:3px}
+#eventsPanel .pb-desk-cv-last small{font-size:11px;color:#ad91a6;line-height:1.2}
+#eventsPanel .pb-desk-cv-last strong{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.2}
 #eventsPanel[slot="home-desk-events"] [data-desk-local-date],#eventsPanel[slot="home-desk-events"] [data-desk-local-select]{display:none!important}
 #eventsPanel[slot="home-desk-events"] .pb-events-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 #eventsPanel[slot="home-desk-events"][data-desk-tab]:not([data-desk-tab=events]) #eventsPrivate>:not(#pbDeskFilters){display:none!important}

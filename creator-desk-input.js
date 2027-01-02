@@ -28,8 +28,12 @@
   head.append(caption);
   const mount=el('section','pb-desk-input-content');mount.id='pbDeskInputContent';mount.setAttribute('role','tabpanel');mount.hidden=true;
   const cvTabs=el('nav','pb-desk-cv-tabs');cvTabs.setAttribute('aria-label','CV');cvTabs.hidden=true;
+  const cvReading=el('div','pb-desk-cv-reading');cvReading.hidden=true;
+  const cvBadge=el('span','pb-desk-cv-badge'),cvLast=el('div','pb-desk-cv-last');
+  const cvLastLabel=el('small','','last known'),cvLastValue=el('strong','','—');
+  cvLast.append(cvLastLabel,cvLastValue);cvReading.append(cvBadge,cvLast);
   const check=el('section','pb-desk-check');check.id='pbDeskDayCheck';check.hidden=true;
-  content.prepend(bar,head);content.append(cvTabs,mount,check);
+  content.prepend(bar,head);content.append(cvTabs,cvReading,mount,check);
   const buttons=new Map();let tab='events',cvMode='ledger',mounted=null,entered=false,lastDate='',refreshQueued=false;
   const ctx=()=>window.pbDeskInputContext?.()||{active:false,ids:[],all:[],day:'',locked:true};
   const active=key=>entered&&ctx().active&&(!key||tab===key);
@@ -84,6 +88,24 @@
     const r=window.pbSharedDateSelection?.();
     return r?.mode==='period'&&dateOK(r.from)&&dateOK(r.to)&&r.to===ctx().day?{from:r.from,to:r.to,period:r.period}:null;
   }
+  function syncCvReading(c){
+    cvReading.hidden=tab!=='cv'||cvMode!=='ledger'||c.locked;
+    if(cvReading.hidden)return;
+    const readings=(cvState.adminSnapshot?.rows||[])
+      .filter(r=>dateOK(r.date)&&r.date<=c.day&&Number.isFinite(r.measured))
+      .sort((a,b)=>a.date.localeCompare(b.date)||(a.order||0)-(b.order||0));
+    const last=readings.at(-1),entries=readings.map(r=>({total:r.measured,type:r.parts?.some(p=>p.type==='settlement')?'settlement':'update'}));
+    // Display the existing level rule and only a genuinely registered balance.
+    const level=last?cvProjectionOpening(entries,null,last.measured).level||null:null;
+    const src=POLYBUZZ_ORIGINAL_LEVEL_BADGES[level]||'';
+    if(cvBadge.dataset.level!==String(level||'')){
+      cvBadge.dataset.level=String(level||'');cvBadge.replaceChildren();
+      if(src){const img=el('img');img.src=src;img.alt='Lv'+level;cvBadge.append(img);}
+      else{const mark=el('span','pb-desk-cv-badge-fallback',level?'Lv'+level:'Lv—');if(level)mark.style.setProperty('--level-color',DASHBOARD_LEVEL_COLORS[level]||'#ad91a6');cvBadge.append(mark);}
+    }
+    cvLastLabel.textContent=last?'last known · '+dayLabel(last.date):'last known';
+    cvLastValue.textContent=last?number(last.measured)+' CV':'—';
+  }
   function syncNav(){
     const c=ctx(),range=tab==='cv'&&cvMode==='ledger'?ledgerRange():null;
     caption.textContent=range?(range.period==='all'?'All · '+dayLabel(range.to):dayLabel(range.from)+' – '+dayLabel(range.to)):dayLabel(c.day);
@@ -92,7 +114,7 @@
     nextDay.disabled=!selected||selected.disabled||selected.value>=selected.max;
     for(const [k,b] of buttons){const yes=k===tab;b.setAttribute('aria-selected',String(yes));b.tabIndex=yes?0:-1;b.disabled=c.locked&&k!=='events'&&k!=='analytics';}
     mount.setAttribute('aria-labelledby','pbDeskInput-'+tab);
-    eventPanel.dataset.deskTab=tab;positionDay(c);
+    eventPanel.dataset.deskTab=tab;positionDay(c);syncCvReading(c);
     if(c.locked&&tab!=='events'&&tab!=='analytics')mount.hidden=true;
   }
   function focusTab(){
@@ -167,7 +189,7 @@
   window.pbDeskInputLeave=()=>{
     if(!entered)return;
     bar.after(head);restore();entered=false;tab='events';mount.hidden=cvTabs.hidden=check.hidden=true;
-    delete eventPanel.dataset.deskTab;window.pbDeskToolbarSelection?.close();
+    cvReading.hidden=true;delete eventPanel.dataset.deskTab;window.pbDeskToolbarSelection?.close();
   };
   // Do not discard prepared data when clicking another tab. Day changes require a
   // deliberate choice if any dated editor still contains unsaved input.
@@ -280,7 +302,11 @@
     const gap=gaps?.reduce((max,g)=>Math.max(max,g.gap),0)||0;
     // Before the 733-CV reconstruction checkpoint, a registered reading is sufficient.
     const beforeCheckpoint=day<(cvEffectiveReplay?.anchor?.date||'2026-03-17');
-    const cvOk=!!cvMeasured&&(beforeCheckpoint||(!!compared&&gaps!==null&&gap<=1));
+    // A missing historical CV reading can be acknowledged, never fabricated.
+    // Measured readings and any detected CV gaps keep their existing checks.
+    const cvReviewable=!!cvState.adminSnapshot&&!cvMeasured&&gap<=1;
+    const cvReviewed=cvReviewable&&!!ro.cv;
+    const cvOk=cvReviewed||(!!cvMeasured&&(beforeCheckpoint||(!!compared&&gaps!==null&&gap<=1)));
     topSlotsLoadLocal();
     const slotKind=topSlotsRecordKind(day),slots=topSlotsSnapshot(day);
     const real=(eventsState.events||[]).filter(e=>e.date===day&&(c.all.includes(String(e.cid))||e.cid==='__profile__'));
@@ -297,7 +323,7 @@
       {key:'subs',label:'subscribers',ok:!!subs&&Number.isFinite(Number(subs.total)),value:subs?number(Number(subs.total)):'—'},
       {key:'stats',label:'stats',ok:allValid,value:valid.length+' / '+activeCids.length+' characters',detail:valid.length?number(valid.reduce((s,b)=>s+b.messages,0))+' messages · '+number(valid.reduce((s,b)=>s+b.collectors,0))+' collectors':''},
       {key:'analytics',label:'analytics',ok:analyticsOk||analyticsReviewed,value:has(official?.week?.messages)?official.week.messages+' / 7D':analyticsReviewed?'no data':'—',detail:has(official?.all?.messages)?official.all.messages+' all':'',reviewable:!official,reviewed:analyticsReviewed},
-      {key:'cv',label:'cv',ok:cvOk,value:cvMeasured?number(cvMeasured.measured)+' CV':'—',detail:gap>1?cvAuditFormat(gap)+' CV gap':'',gaps:gap>1},
+      {key:'cv',label:'cv',ok:cvOk,value:cvMeasured?number(cvMeasured.measured)+' CV':cvReviewed?'no data':'—',detail:gap>1?cvAuditFormat(gap)+' CV gap':'',gaps:gap>1,reviewable:cvReviewable,reviewed:cvReviewed},
       {key:'slots',label:'top slots',ok:slotKind!=='missing',value:slotKind==='unknown'?'unknown':slotKind==='empty'?'no top slots':slotKind==='missing'?'—':slots.length+' slots'},
       {key:'events',label:'events',ok:!!real.length||!!ro.events,value:real.length?real.length+' events':ro.events?'checked':'—',reviewable:!real.length,reviewed:!!ro.events},
       {key:'web',label:'web',ok:!!webCount||greetingsKnown||!!ro.web,value:webCount?webCount+' observations':greetingsKnown||ro.web?'checked':'—',reviewable:!webCount&&!greetingsKnown,reviewed:!!ro.web}
