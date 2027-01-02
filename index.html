@@ -14877,27 +14877,36 @@ function cvRenderNewOverview(){
     if(!holder)return;
     const expanded=holder.querySelector('[data-cvo-expanded]')?.dataset.cvoExpanded||'';
     const value=(n,asCount=false)=>Number.isFinite(n)?(data.estimated?'≈ ':'')+(asCount?count(n):number(n)):'—';
-    const label=(title,id,display,expand='')=>{
+    const label=(title,id,display,expand='',row='primary')=>{
       const content='<span class="cvo-label">'+title+(expand?'<svg class="cvo-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg>':'')+'</span><strong id="'+key+'-'+id+'">'+display+'</strong>';
-      return expand?'<button type="button" class="cvo-cell" data-cvo-open="'+expand+'" aria-expanded="false" aria-controls="'+key+'-detail">'+content+'</button>':'<div class="cvo-cell">'+content+'</div>';
+      return expand?'<button type="button" class="cvo-cell" data-cvo-open="'+expand+'" aria-expanded="false" aria-controls="'+key+'-'+row+'-detail">'+content+'</button>':'<div class="cvo-cell">'+content+'</div>';
     };
     const markup='<article class="cvo-card"><div class="cvo-profile"><span>profile total</span><strong id="'+key+'-total">'+number(data.total)+'</strong></div><div class="cvo-rule" aria-hidden="true"></div>'+
-      '<div class="cvo-row cvo-primary">'+label('characters','characters',number(data.characters),'characters')+label('messages','messages',value(data.message),'eligible')+label('ucu value','ucu',value(data.ucu),'ucu')+'</div>'+
-      '<div class="cvo-row cvo-secondary">'+label('adjustments','adjustments',number(data.adjustments),'adjustments')+label('eligible msg','eligible',value(data.eligible,true),'eligible')+label('messages/ucu','ratio',Number.isFinite(data.ratio)?(data.estimated?'≈ ':'')+cvCapNumber(data.ratio):'—')+'</div>'+
-      '<div class="cvo-detail" id="'+key+'-detail" hidden></div>'+
+      '<div class="cvo-row cvo-primary">'+label('characters','characters',number(data.characters),'characters')+label('messages','messages',value(data.message),'messages')+label('ucu value','ucu',value(data.ucu),'ucu')+'</div>'+
+      '<div class="cvo-detail" id="'+key+'-primary-detail" hidden></div>'+
+      '<div class="cvo-row cvo-secondary">'+label('adjustments','adjustments',number(data.adjustments),'adjustments','secondary')+label('eligible msg','eligible',value(data.eligible,true),'eligible','secondary')+label('messages/ucu','ratio',Number.isFinite(data.ratio)?(data.estimated?'≈ ':'')+cvCapNumber(data.ratio):'—')+'</div>'+
+      '<div class="cvo-detail" id="'+key+'-secondary-detail" hidden></div>'+
       (Number.isFinite(data.unassigned)&&Math.abs(data.unassigned)>1e-7?'<div class="cvo-balance"><span>'+(data.unassigned<0?'CV shortfall':'unassigned CV')+'</span><strong>'+number(data.unassigned,true)+'</strong></div>':'')+
       '<div class="cvo-balance"><span>balance</span><strong id="'+key+'-balance">'+number(data.balance,true)+'</strong></div></article>'+
       '<div class="cvo-update">update: '+date(data.date)+'</div>';
     holder.innerHTML=markup;
-    const detail=holder.querySelector('.cvo-detail');
+    const details=[...holder.querySelectorAll('.cvo-detail')],buttons=[...holder.querySelectorAll('[data-cvo-open]')];
     const toggle=which=>{
+      const button=buttons.find(item=>item.dataset.cvoOpen===which);
+      if(!button)return;
+      const detail=details.find(item=>item.id===button.getAttribute('aria-controls'));
+      if(!detail)return;
       const open=detail.dataset.cvoExpanded===which&&!detail.hidden;
-      for(const button of holder.querySelectorAll('[data-cvo-open]'))button.setAttribute('aria-expanded',String(!open&&button.dataset.cvoOpen===which));
-      detail.hidden=open;
-      if(open){delete detail.dataset.cvoExpanded;return;}
-      detail.dataset.cvoExpanded=which;
-      if(which==='eligible'){
-        detail.innerHTML=data.messageRows.length?'<table><thead><tr><th>character</th><th>eligible msg</th><th>cv</th></tr></thead><tbody>'+data.messageRows.map(row=>'<tr><td>'+esc(row.name)+'</td><td>'+count(row.messages)+'</td><td>'+number(row.messageCv)+'</td></tr>').join('')+'</tbody></table>':'<div class="cvo-empty">—</div>';
+      // The detail belongs directly below its own metric row. Keep only the
+      // selected control expanded, even when two metrics share source rows.
+      for(const item of buttons)item.setAttribute('aria-expanded','false');
+      for(const item of details){item.hidden=true;delete item.dataset.cvoExpanded;}
+      if(open)return;
+      button.setAttribute('aria-expanded','true');
+      detail.hidden=false;detail.dataset.cvoExpanded=which;
+      if(which==='messages'||which==='eligible'){
+        const showMessages=which==='eligible';
+        detail.innerHTML=data.messageRows.length?'<table><thead><tr><th>character</th><th>'+(showMessages?'eligible msg':'cv')+'</th></tr></thead><tbody>'+data.messageRows.map(row=>'<tr><td>'+esc(row.name)+'</td><td>'+(showMessages?count(row.messages):number(row.messageCv))+'</td></tr>').join('')+'</tbody></table>':'<div class="cvo-empty">—</div>';
       }else if(which==='ucu'){
         detail.innerHTML='<div class="cvo-count"><span>ucu</span><strong>'+value(data.ucuCount,true)+'</strong></div>';
       }else{
