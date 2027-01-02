@@ -4,7 +4,7 @@ const characterTimelineRecovery=(()=>{
  const CID='__historical_ledger__', PRIOR_CID='__character_timeline_v1__', CHUNK=850, MAX=80;
  const migrationDates=/^2020-0[1-3]-\d{2}$/;
  const isPrivatePart=r=>r.cid===PRIOR_CID||(r.cid===CID&&migrationDates.test(r.date)&&typeof r.note==='string'&&r.note.includes('"timelineRecovery":'));
- let dates=new Map(), series=new Map(), ready=false;
+ let dates=new Map(), series=new Map(), ready=false, activation='';
  const isDay=s=>typeof s==='string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s+'T00:00:00Z')) && new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
  const isCid=s=>typeof s==='string' && /^[a-zA-Z0-9_-]{1,60}$/.test(s);
  const digest=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))), x=>x.toString(16).padStart(2,'0')).join('');
@@ -83,7 +83,10 @@ const characterTimelineRecovery=(()=>{
    return map;
  }
  async function load(events){
-   const rows=await assemble(parseEvents(events));
+   const parts=parseEvents(events), rows=await assemble(parts);
+   const manifest=parts.find(p=>p.i===-1&&p.s==='');
+   const manifestEvent=manifest&&events.find(e=>isPrivatePart(e)&&String(e.note||'').includes(manifest.h)&&String(e.note||'').includes('"i":-1'));
+   activation=manifestEvent?.updatedAt||manifestEvent?.createdAt||'';
    if(rows){
      dates=view(rows);
      series=new Map();
@@ -98,6 +101,30 @@ const characterTimelineRecovery=(()=>{
      for(const byField of series.values())for(const entries of Object.values(byField))entries.sort((a,b)=>a.date.localeCompare(b.date));
      ready=true;
    }
+ }
+ // Read exact restored observations without mutating either source. An
+ // explicit, newer manual reading wins on its own field and date only.
+ function mergeExact(date,fallback){
+   const restored=ready&&dates.get(date);
+   if(!restored)return fallback;
+   const out={...fallback};
+   for(const [cid,recovered] of restored){
+     const legacy=out[cid];let row;
+     for(const f of ['messages','collectors']){
+       if(!Number.isSafeInteger(recovered[f]))continue;
+       const ownTime=legacy&&Object.hasOwn(legacy,f+'SavedAt');
+       const manualTime=Date.parse(ownTime?legacy[f+'SavedAt']:legacy?.savedAt||'');
+       const originalTime=Date.parse(recovered.savedAt||activation||'');
+       const observed=Number.isSafeInteger(legacy?.[f])&&legacy[f]>=0&&!legacy[f+'Carried']&&!legacy[f+'Inferred']&&String(legacy[f+'Raw']??legacy[f]).trim()!=='';
+       // A field-level edit is explicit. Legacy row timestamps can also prove
+       // a correction when they postdate the restored observation.
+       if(observed&&Number.isFinite(manualTime)&&(Number.isFinite(originalTime)?manualTime>originalTime:ownTime))continue;
+       if(!row)row={...legacy};
+       Object.assign(row,{[f]:recovered[f],[f+'Raw']:recovered[f+'Raw'],[f+'Approximate']:recovered[f+'Approximate'],[f+'Carried']:false,[f+'Inferred']:false,[f+'SavedAt']:recovered.savedAt||activation||''});
+     }
+     if(row)out[cid]=row;
+   }
+   return out;
  }
  function atOrBefore(entries,date){
    let lo=0,hi=entries.length;
@@ -184,5 +211,5 @@ const characterTimelineRecovery=(()=>{
    if(JSON.stringify(active)!==JSON.stringify(rows))throw Error('Restored data could not be verified');
    return rows.length;
  }
- return {CID,isPrivatePart,load,restore,mergeDate,dates:()=>[...dates.keys()],observations,view,clear:()=>{dates=new Map();series=new Map();ready=false;}};
+ return {CID,isPrivatePart,load,restore,mergeDate,mergeExact,dates:()=>[...dates.keys()],observations,view,clear:()=>{dates=new Map();series=new Map();ready=false;}};
 })();

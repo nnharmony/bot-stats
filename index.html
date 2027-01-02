@@ -2,7 +2,7 @@
 <html lang="nl">
 <head>
 <link rel="stylesheet" href="tracker-tags-v1.css?v=2">
-<script src="timeline-recovery.js?v=5"></script>
+<script src="timeline-recovery.js?v=6"></script>
 <script src="cv-ledger-model.js?v=4"></script>
 <script>window.pbEnsureCvReplay=function(){if(new URLSearchParams(location.search).get("cv-replay")!=="1"||document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=14";document.head.appendChild(s);};if(new URLSearchParams(location.search).get("cv-replay")==="1")document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -9628,8 +9628,7 @@ function graphSourceDays(){
     const restored=typeof characterTimelineRecovery!=='undefined' ? characterTimelineRecovery : null;
     const dates=new Set([...backfillSavedDates(),...(restored?.dates()||[])]);
     dates.forEach(date=>{
-      const legacy=backfillResolvedSnapshot(date);
-      const resolved=restored?.mergeDate(date,legacy,backfillPreviousObservedField)||legacy;
+      const resolved=backfillResolvedSnapshot(date);
       const historicalBots=Object.entries(resolved || {})
         .map(([cid,record])=>{
           const bot={cid:String(cid),historical:true};
@@ -10417,9 +10416,6 @@ function pbFirstMeasurementDates(){
       const first=index[field].find(entry=>real(entry.record,field));
       if(first)add(cid,first.date);
     }
-  }
-  for(const day of recoveryDays){
-    for(const [cid,bot] of Object.entries(recovery.mergeDate(day,{})))if(hasReading(bot))add(cid,day);
   }
   pbFirstMeasurementCache={daily,legacy,recoveryKey,metaSize,dates};
   return dates;
@@ -13476,8 +13472,7 @@ function cvRefreshNativeCaps(){
     const firstAutomatic=state.daily[0]?.date||'9999-12-31';
     const latestHistorical=savedDates.filter(date=>date<firstAutomatic).at(-1)||'';
     const record=date=>{
-      const legacy=date<=latestHistorical?backfillResolvedSnapshot(date):backfillSnapshot(date);
-      return recovery?.mergeDate(date,legacy,backfillPreviousObservedField)||legacy;
+      return date<=latestHistorical?backfillResolvedSnapshot(date):backfillSnapshot(date);
     };
     const meta=new Map([...state.meta].filter(([cid])=>cvEligibleCharacter(cid)));
     if(!cvState.adminRevisions)throw Error('CV ledger is loading');
@@ -16907,12 +16902,13 @@ async function loadEvents({preserveForm=false}={}){
     let rawEvents=Array.isArray(data.events)?data.events:[];
     if(typeof characterTimelineRecovery!=='undefined'){
       const recovery=characterTimelineRecovery;
-      try{await recovery.load(rawEvents);graphSourceCache=null;}catch(err){console.error('historical observations not activated',err);}
+      try{await recovery.load(rawEvents);backfillInvalidateReads();graphSourceCache=null;}catch(err){console.error('historical observations not activated',err);}
       rawEvents=rawEvents.filter(row=>!recovery.isPrivatePart(row));
     }
     if(!eventsState.unlocked)return;
     if(!cvState.adminRevisions)cvState.adminRevisions=cvRevisionsFrom(rawEvents);
-    eventsState.events=rawEvents.filter(row=>!cvIsAdminRevision(row)).map(normalizeDatedViolationEvent);
+    backfillCorrectionEvents=rawEvents.filter(backfillIsCorrectionEvent);
+    eventsState.events=rawEvents.filter(row=>!cvIsAdminRevision(row)&&!backfillIsCorrectionEvent(row)).map(normalizeDatedViolationEvent);
 
     await Promise.all([loadActions(),loadFreezeEvents()]);
     await syncActionVerificationResults();
@@ -21556,6 +21552,10 @@ function dashboardOpenGithub(){
 const ENABLE_HISTORICAL_BACKFILL=true;
 const HISTORICAL_LEDGER_EVENT_CID='__historical_ledger__';
 const HISTORICAL_LEDGER_EVENT_TAG='history';
+// Small per-character patches are kept beside the original dated backfill.
+// Only the owner's Save action creates them; old day records stay untouched.
+const HISTORICAL_CORRECTION_PREFIX='__historical_stats__';
+let backfillCorrectionEvents=[];
 const backfillState={
   loaded:false,
   snapshots:{},
@@ -21608,14 +21608,19 @@ function backfillNormalizeRecord(record){
     out.collectorsRaw=String(record.collectorsRaw ?? record.collectors);
     out.collectorsApproximate=Boolean(record.collectorsApproximate);
   }
+  for(const field of ['messages','collectors']){
+    const stamp=field+'SavedAt';
+    if(Object.hasOwn(record,stamp))out[stamp]=String(record[stamp]||'');
+  }
   if(!Number.isFinite(out.messages) && !Number.isFinite(out.collectors)) return null;
   return out;
 }
 
-let backfillReadRevision=0,backfillReadIndex=null;
+let backfillReadRevision=0,backfillReadIndex=null,backfillEffectiveCache=new Map();
 function backfillInvalidateReads(){
   backfillReadRevision++;
   backfillReadIndex=null;
+  backfillEffectiveCache.clear();
 }
 function backfillMaterializeMissingCarries(){
   backfillInvalidateReads();
@@ -21830,13 +21835,53 @@ function backfillParseRemoteEvent(event){
   }catch(_){return null}
 }
 
+function backfillIsCorrectionEvent(event){
+  return String(event?.cid||'').startsWith(HISTORICAL_CORRECTION_PREFIX)&&/^\d{4}-\d{2}-\d{2}$/.test(event.date||'');
+}
+function backfillParseCorrectionEvent(event){
+  if(!backfillIsCorrectionEvent(event))return null;
+  try{
+    const body=JSON.parse(event.note||'{}');
+    if(body.version!==1)return null;
+    const record=backfillNormalizeRecord(body.record);
+    if(!record)return null;
+    return {cid:event.cid.slice(HISTORICAL_CORRECTION_PREFIX.length),record};
+  }catch(_){return null}
+}
+function backfillFieldTime(record,field){
+  return Date.parse(record&&Object.hasOwn(record,field+'SavedAt')?record[field+'SavedAt']:record?.savedAt||'');
+}
+function backfillMergeObservationPatch(base={},patch={},strict=false){
+  const out={...base};
+  let changed=false;
+  for(const field of ['messages','collectors']){
+    if(!backfillHasStoredValue(patch[field],patch[field+'Raw'])||patch[field+'Carried']||patch[field+'Inferred'])continue;
+    const time=Date.parse(patch[field+'SavedAt']||'');
+    if(!Number.isFinite(time))continue;
+    const oldTime=backfillFieldTime(base,field);
+    const oldValid=backfillHasStoredValue(base[field],base[field+'Raw'])&&!base[field+'Carried']&&!base[field+'Inferred'];
+    if(oldValid&&Number.isFinite(oldTime)&&(strict?oldTime>=time:oldTime>time))continue;
+    const other=field==='messages'?'collectors':'messages';
+    if(Object.hasOwn(out,other)&&!Object.hasOwn(out,other+'SavedAt'))out[other+'SavedAt']=String(base.savedAt||'');
+    Object.assign(out,{[field]:patch[field],[field+'Raw']:patch[field+'Raw'],[field+'Approximate']:!!patch[field+'Approximate'],[field+'Carried']:false,[field+'Inferred']:false,[field+'ExplicitZero']:patch[field]===0,[field+'SavedAt']:patch[field+'SavedAt']});
+    changed=true;
+  }
+  if(changed)out.savedAt=[base.savedAt,patch.savedAt,...['messages','collectors'].map(f=>out[f+'SavedAt'])].filter(Boolean).sort().at(-1)||'';
+  return out;
+}
 function backfillSyncFromEvents(){
   backfillLoad();
   const remote=(eventsState.events||[])
     .filter(event=>event.cid===HISTORICAL_LEDGER_EVENT_CID && /^\d{4}-\d{2}-\d{2}$/.test(String(event.date||'')))
     .sort((a,b)=>String(a.updatedAt||'').localeCompare(String(b.updatedAt||'')));
-  if(!remote.length) return;
-
+  if(!remote.length&&!backfillCorrectionEvents.length){backfillInvalidateReads();return;}
+  // Keep a local, explicitly saved field if its upload has not yet been
+  // confirmed. It will never replace a newer remote observation.
+  const local=backfillState.snapshots;
+  const localPatches=[];
+  for(const [date,records] of Object.entries(local))for(const [cid,record] of Object.entries(records||{})){
+    if(record?.messagesSavedAt||record?.collectorsSavedAt)localPatches.push([date,cid,{...record}]);
+  }
   remote.forEach(event=>{
     const parsed=backfillParseRemoteEvent(event);
     if(!parsed) return;
@@ -21846,6 +21891,16 @@ function backfillSyncFromEvents(){
       if(/^\d{4}-\d{2}-\d{2}$/.test(String(date||''))) backfillState.creationDates[String(cid)]=String(date);
     });
   });
+  for(const event of [...backfillCorrectionEvents].sort((a,b)=>String(a.updatedAt||'').localeCompare(String(b.updatedAt||'')))){
+    const patch=backfillParseCorrectionEvent(event);
+    if(!patch)continue;
+    const day=backfillState.snapshots[event.date] ||= {};
+    day[patch.cid]=backfillMergeObservationPatch(day[patch.cid],patch.record);
+  }
+  for(const [date,cid,record] of localPatches){
+    const day=backfillState.snapshots[date] ||= {};
+    day[cid]=backfillMergeObservationPatch(day[cid],record,true);
+  }
   backfillMaterializeMissingCarries();
   backfillPersist();
   try{
@@ -21954,16 +22009,17 @@ function backfillParseValue(raw,{field='messages',cid='',date='',previous=null}=
 function backfillReadData(){
   backfillLoad();
   if(backfillReadIndex)return backfillReadIndex;
-  const dates=Object.keys(backfillState.snapshots).filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
+  const recovery=typeof characterTimelineRecovery==='undefined'?null:characterTimelineRecovery;
+  const dates=[...new Set([...Object.keys(backfillState.snapshots),...(recovery?.dates()||[])])].filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
   const byCid=new Map();
   for(const date of dates){
-    for(const [cid,record] of Object.entries(backfillState.snapshots[date]||{})){
+    for(const [cid,record] of Object.entries(backfillSnapshot(date))){
       if(!record)continue;
       if(!byCid.has(cid))byCid.set(cid,{messages:[],collectors:[],markers:[]});
       const index=byCid.get(cid);
       for(const field of ['messages','collectors']){
         const {key,rawKey}=backfillFieldKeys(field);
-        if(backfillHasStoredValue(record[key],record[rawKey]))index[field].push({date,record,value:Number(record[key])});
+        if(backfillHasStoredValue(record[key],record[rawKey])&&!record[field+'Carried']&&!record[field+'Inferred'])index[field].push({date,record,value:Number(record[key])});
       }
       if(record.messagesUnchangedSince)index.markers.push({date,record});
     }
@@ -21974,9 +22030,17 @@ function backfillSavedDates(){
   return backfillReadData().dates.slice();
 }
 
-function backfillSnapshot(date){
+function backfillStoredSnapshot(date){
   backfillLoad();
   return backfillState.snapshots[String(date)] || {};
+}
+function backfillSnapshot(date){
+  const key=String(date),stored=backfillStoredSnapshot(key);
+  if(backfillEffectiveCache.has(key))return backfillEffectiveCache.get(key);
+  const recovery=typeof characterTimelineRecovery==='undefined'?null:characterTimelineRecovery;
+  const effective=recovery?.mergeExact(key,stored)||stored;
+  backfillEffectiveCache.set(key,effective);
+  return effective;
 }
 
 function backfillFieldKeys(field){
@@ -22041,7 +22105,7 @@ function backfillHasStoredValue(value,rawMarker=undefined){
 
 function historicalMessageValue(cid,date){
   const observed=backfillSnapshot(date)[String(cid)] || null;
-  if(observed && backfillHasStoredValue(observed.messages,observed.messagesRaw)){
+  if(observed && !observed.messagesCarried && !observed.messagesInferred && backfillHasStoredValue(observed.messages,observed.messagesRaw)){
     return {cid:String(cid),date:String(date),messages:Number(observed.messages),raw:String(observed.messagesRaw || observed.messages),approximate:Boolean(observed.messagesApproximate),inferred:false,carried:Boolean(observed.messagesCarried)};
   }
 
@@ -22058,7 +22122,7 @@ function historicalMessageValue(cid,date){
 
 function historicalCollectorValue(cid,date){
   const observed=backfillSnapshot(date)[String(cid)] || null;
-  if(observed && backfillHasStoredValue(observed.collectors,observed.collectorsRaw)){
+  if(observed && !observed.collectorsCarried && !observed.collectorsInferred && backfillHasStoredValue(observed.collectors,observed.collectorsRaw)){
     return {cid:String(cid),date:String(date),collectors:Number(observed.collectors),raw:String(observed.collectorsRaw || observed.collectors),approximate:Boolean(observed.collectorsApproximate),inferred:false,carried:Boolean(observed.collectorsCarried)};
   }
 
@@ -22616,12 +22680,14 @@ function backfillCharacterRefresh({reset=false}={}){
   const snapshot=backfillSnapshot(date.value);
   for(const [cid,row] of backfillCharacterRows){
     const previous=backfillCharacterAnchor(cid,date.value),record=snapshot[cid];
-    if(reset||row.date!==date.value){
-      const {messages,collectors}=row;
-      row.date=date.value;
-      row.initialMessages=messages.value=record&&!record.messagesCarried?record.messagesRaw||String(record.messages??''):'';
-      row.initialCollectors=collectors.value=record&&!record.collectorsCarried?record.collectorsRaw||String(record.collectors??''):'';
+    const changedDay=reset||row.date!==date.value;
+    if(changedDay||row.messages.value.trim()===row.initialMessages?.trim()){
+      row.initialMessages=row.messages.value=record&&!record.messagesCarried?record.messagesRaw||String(record.messages??''):'';
     }
+    if(changedDay||row.collectors.value.trim()===row.initialCollectors?.trim()){
+      row.initialCollectors=row.collectors.value=record&&!record.collectorsCarried?record.collectorsRaw||String(record.collectors??''):'';
+    }
+    row.date=date.value;
     const priorCollectors=backfillPreviousObservedField(cid,date.value,'collectors');
     row.messages.placeholder=previous?'last: '+(previous.record.messagesApproximate?'≈':'')+fmt.format(previous.value):'';
     row.collectors.placeholder=priorCollectors?'last: '+(priorCollectors.approximate?'≈':'')+fmt.format(priorCollectors.value):'';
@@ -22643,25 +22709,30 @@ function backfillCharacterPrepareRow(cid,date,row,say){
   const previous=entries.filter(item=>item.date<date).at(-1);
   const next=entries.find(item=>item.date>date);
   const existing=backfillSnapshot(date)[cid]||{};
-  const msg=backfillParseValue(row.messages.value,{field:'messages',cid,date,previous});
+  const msgChanged=row.messages.value.trim()!==row.initialMessages.trim();
+  const colChanged=row.collectors.value.trim()!==row.initialCollectors.trim();
+  const msg=!msgChanged&&backfillHasStoredValue(existing.messages,existing.messagesRaw)&&!existing.messagesCarried
+    ? {valid:true,empty:false,value:Number(existing.messages),raw:existing.messagesRaw,approximate:!!existing.messagesApproximate}
+    : backfillParseValue(row.messages.value,{field:'messages',cid,date,previous});
   const col=backfillParseValue(row.collectors.value,{field:'collectors',cid,date});
   if(!msg.valid||msg.empty||!Number.isSafeInteger(msg.value)||!col.valid||(!col.empty&&!Number.isSafeInteger(col.value))){
     say('enter the message stand and, optionally, a whole collector count.',true);return;
   }
-  if(!msg.approximate&&((previous&&!previous.record.messagesApproximate&&msg.value<previous.value)||(next&&!next.record.messagesApproximate&&msg.value>next.value))){
+  if(msgChanged&&!msg.approximate&&((previous&&!previous.record.messagesApproximate&&msg.value<previous.value)||(next&&!next.record.messagesApproximate&&msg.value>next.value))){
     say('this stand conflicts with the earlier or later recorded stand.',true);return;
   }
   const sameDay=snapshotBot(state.daily.find(day=>day.date===date)?.snapshot,cid);
   if(sameDay&&!sameDay.stale&&Number.isFinite(sameDay.messages)){
     say('this character already has an automatic reading for this date.',true);return;
   }
-  if(backfillHasStoredValue(existing.messages,existing.messagesRaw)&&!existing.messagesCarried&&
+  if(msgChanged&&backfillHasStoredValue(existing.messages,existing.messagesRaw)&&!existing.messagesCarried&&
     (Number(existing.messages)!==msg.value||Boolean(existing.messagesApproximate)!==Boolean(msg.approximate))&&
     !window.confirm('Replace the saved message stand for '+backfillCurrentName(cid)+' on '+shortGraphDate(date)+'?'))return;
-  if(!col.empty&&backfillHasStoredValue(existing.collectors,existing.collectorsRaw)&&!existing.collectorsCarried&&Number(existing.collectors)!==col.value&&
+  if(colChanged&&!col.empty&&backfillHasStoredValue(existing.collectors,existing.collectorsRaw)&&!existing.collectorsCarried&&Number(existing.collectors)!==col.value&&
     !window.confirm('Replace the saved collector stand for '+backfillCurrentName(cid)+' on '+shortGraphDate(date)+'?'))return;
-  const updated={...existing,messages:msg.value,messagesRaw:msg.raw,messagesApproximate:msg.approximate,messagesCarried:false,messagesExplicitZero:msg.value===0,savedAt:new Date().toISOString()};
-  if(!col.empty)Object.assign(updated,{collectors:col.value,collectorsRaw:col.raw,collectorsApproximate:col.approximate,collectorsCarried:false,collectorsExplicitZero:col.value===0});
+  const savedAt=new Date().toISOString(),updated={savedAt};
+  if(msgChanged)Object.assign(updated,{messages:msg.value,messagesRaw:msg.raw,messagesApproximate:msg.approximate,messagesCarried:false,messagesExplicitZero:msg.value===0,messagesSavedAt:savedAt});
+  if(colChanged&&!col.empty)Object.assign(updated,{collectors:col.value,collectorsRaw:col.raw,collectorsApproximate:col.approximate,collectorsCarried:false,collectorsExplicitZero:col.value===0,collectorsSavedAt:savedAt});
   return updated;
 }
 async function backfillSaveCharacter(){
@@ -22678,24 +22749,45 @@ async function backfillSaveCharacter(){
       row.node.open=true;row.messages.focus();
     });
     if(!updated)return;
-    updates.push([cid,updated]);
+    if(updated.messagesSavedAt||updated.collectorsSavedAt)updates.push([cid,updated]);
   }
   if(!updates.length)return;
-  backfillState.snapshots[date]={...backfillSnapshot(date),...Object.fromEntries(updates)};
+  const day=backfillState.snapshots[date] ||= {};
+  for(const [cid,updated] of updates)day[cid]=backfillMergeObservationPatch(day[cid],updated);
   backfillInvalidateReads();
   backfillCharacterBusy=true;backfillCharacterRefresh();say('saving…');
   backfillPersist();
   try{
     if(eventsState.unlocked){
-      const remote=(eventsState.events||[]).find(event=>event.date===date&&event.cid===HISTORICAL_LEDGER_EVENT_CID);
-      await eventsRequest('/events',{method:'POST',body:JSON.stringify({id:remote?.id||undefined,date,cid:HISTORICAL_LEDGER_EVENT_CID,tags:[HISTORICAL_LEDGER_EVENT_TAG],status:{},note:backfillRemoteNote(date)})});
-      await loadEvents();
+      // A tiny record for each edited character is safe even on a full day.
+      // Never replace the older shared snapshot or copy untouched characters.
+      const before=await eventsRequest('/events');
+      if(!Array.isArray(before.events))throw Error('could not read saved history');
+      for(const [cid,updated] of updates){
+        const key=HISTORICAL_CORRECTION_PREFIX+cid;
+        const remote=before.events.filter(event=>event.date===date&&event.cid===key).sort((a,b)=>String(a.updatedAt||'').localeCompare(String(b.updatedAt||''))).at(-1);
+        const previous=remote?backfillParseCorrectionEvent(remote):null;
+        if(remote&&!previous)throw Error('could not read existing character correction');
+        const record=backfillMergeObservationPatch(previous?.record,updated);
+        await eventsRequest('/events',{method:'POST',body:JSON.stringify({id:remote?.id||undefined,date,cid:key,tags:[HISTORICAL_LEDGER_EVENT_TAG],status:{},note:JSON.stringify({version:1,record})})});
+      }
+      const after=await eventsRequest('/events');
+      if(!Array.isArray(after.events))throw Error('could not verify saved history');
+      for(const [cid,updated] of updates){
+        const saved=after.events.filter(event=>event.date===date&&event.cid===HISTORICAL_CORRECTION_PREFIX+cid).sort((a,b)=>String(a.updatedAt||'').localeCompare(String(b.updatedAt||''))).at(-1);
+        const record=backfillParseCorrectionEvent(saved)?.record;
+        for(const field of ['messages','collectors']){
+          if(updated[field+'SavedAt']&&(!record||record[field]!==updated[field]||record[field+'Raw']!==updated[field+'Raw']||record[field+'SavedAt']!==updated[field+'SavedAt']))throw Error('could not verify '+backfillCurrentName(cid));
+        }
+      }
+      await loadEvents({preserveForm:true});
     }
     const label=updates.length===1?backfillCurrentName(updates[0][0]):updates.length+' characters';
     say((eventsState.unlocked?'saved & synced: ':'saved on this device: ')+label+' · '+shortGraphDate(date));
     if(!window.pbDeskInputActive?.('stats')) get('Date').value=date<trackerToday()?backfillAddDays(date,1):date;
     for(const row of backfillCharacterRows.values())row.node.open=false;
     backfillCharacterRefresh({reset:true});
+    window.pbRefreshSharedEvents?.();
     window.pbDeskInputSaved?.('stats');
   }catch(error){say('saved on this device · sync failed: '+error.message,true);}
   finally{
@@ -28661,8 +28753,7 @@ function pbHeatWithExactOverlap(source){
     if(!backfillDates.has(entry.date)||entry.snapshot?.historical)return entry;
     const bots=entry.snapshot?.bots||[];
     if(!bots.some(b=>pbHeatExact(b,'messages')===null||pbHeatExact(b,'collectors')===null))return entry;
-    const original=backfillSnapshot(entry.date);
-    const saved=recovery?.mergeDate(entry.date,original,backfillPreviousObservedField)||original||{};
+    const saved=backfillSnapshot(entry.date);
     const patched=bots.map(bot=>{
       const record=saved[String(bot.cid)];
       if(!record)return bot;
@@ -29887,9 +29978,13 @@ function pbBulkEventDraft(events,cid,date,tag){
     b.innerHTML=pbOwnerTagIcon(kind,true);b.setAttribute('aria-label',label);b.title=label;sharedTagButtons.append(b);return [kind,b];
   });
   deskCharPane.append(deskCharControls,sharedCapButtons,sharedTagButtons,deskCharList);
+  function deskExistenceDate(cid){
+    const creation=cvKnownCreationDate(cid),observed=effectiveNewCreationDate(cid);
+    return [creation,observed].filter(Boolean).sort()[0]||'';
+  }
   function deskCharacters(day){
     return [...state.meta.values()].filter(bot=>{
-      const created=cvKnownCreationDate(bot.cid)||effectiveNewCreationDate(bot.cid);
+      const created=deskExistenceDate(bot.cid);
       return !created||created<=day;
     }).sort((a,b)=>pbEventsNewestFirst({...a,order:a.creation_order,name:a.name||a.cid},{...b,order:b.creation_order,name:b.name||b.cid}));
   }
@@ -30305,7 +30400,7 @@ function pbBulkEventDraft(events,cid,date,tag){
       deskLimitIds=new Set();
       const eligible=[];
       for(const bot of rows){
-        const id=String(bot.cid),created=cvKnownCreationDate(id)||effectiveNewCreationDate(id);
+        const id=String(bot.cid),created=deskExistenceDate(id);
         if((created&&created>day)||(deskIds!==null&&!deskIds.has(id))||(deskCapFilter!=='all'&&cvIsCappedBy(id,day)!==(deskCapFilter==='capped')))continue;
         if(!Number.isFinite(bot.messages)){
           let last=-Infinity;
@@ -33560,11 +33655,11 @@ body.dashboard-shell #cvPrimaryLevelSlot>#pbLevelPlacement[data-compact-cv] #das
  display:flex!important;align-items:center!important;justify-content:flex-start!important;transform:none!important;
  min-height:clamp(37px,10.7vw,46px)!important;
 }
-body.dashboard-shell #cvPrimaryLevelSlot>#pbLevelPlacement[data-compact-cv] #dashboardLevelBadgeImage:not([hidden]){
- display:block!important;width:clamp(82px,24vw,104px)!important;height:auto!important;max-width:100%;
-}
-body.dashboard-shell #cvPrimaryLevelSlot>#pbLevelPlacement[data-compact-cv] #dashboardLevelBadgeFallback[hidden]{
+body.dashboard-shell #cvPrimaryLevelSlot>#pbLevelPlacement[data-compact-cv] #dashboardLevelBadgeImage{
  display:none!important;
+}
+body.dashboard-shell #cvPrimaryLevelSlot>#pbLevelPlacement[data-compact-cv] #dashboardLevelBadgeFallback{
+ display:block!important;
 }
 body.dashboard-shell #cvPrimaryLevelSlot>#pbLevelPlacement[data-compact-cv] #dashboardHeaderCvCard .dashboard-cv-number-row{
  min-height:clamp(37px,10.7vw,46px)!important;
@@ -33595,7 +33690,7 @@ body.dashboard-shell #cvView-level .cv-level-month-heading>span:first-child{min-
 body.dashboard-shell #cvView-level #cvMonthLevelBadge{
  display:inline-flex;align-items:center;gap:4px;flex:none;min-height:32px;
 }
-body.dashboard-shell #cvView-level #cvMonthLevelBadge img{display:block;width:clamp(70px,21vw,90px);height:auto;object-fit:contain}
+body.dashboard-shell #cvView-level #cvMonthLevelBadge img{display:block;width:clamp(59px,17.5vw,75px);height:auto;object-fit:contain}
 body.dashboard-shell #cvView-level #cvMonthLevelBadge [hidden]{display:none!important}
 body.dashboard-shell #cvView-level #cvMonthLevelBadgeFallback{color:var(--pb-soft-text,#cbb8ce);font-size:13px;font-weight:500}
 body.dashboard-shell #cvView-level #cvMonthLevelBadge[data-projected=true]::before{content:"≈";font-size:12px;color:#a594a9}
