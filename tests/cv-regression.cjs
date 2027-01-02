@@ -217,3 +217,27 @@ assert.equal(JSON.stringify(auditModel.accounts),auditBefore,'detection is read-
 auditModel.history[0].unsupported=true;
 assert.equal(audit.scan(auditModel)[0].candidates.length,0,'incomplete financial interval is not a cap');
 console.log('Character CV audit and automatic cap evidence scan passed.');
+
+// Quick-entry presets emit one compatible record per requested amount. Only
+// a daily reading or an exact settlement boundary has an absolute CV total.
+const quickBase=[{id:'q-base',date:'2026-03-17',order:0,measured:733,parts:[{type:'update'}]}];
+const kinds=Object.entries(ledgerApi.QUICK_TYPES).filter(([,q])=>Number.isFinite(q.amount));
+for(const [kind,q] of kinds){
+ const payload=ledgerApi.quickEntry(quickBase,{date:'2026-03-18',kind,cid:'a'});
+ assert.equal(payload.adjustment,q.amount);
+ const actual=ledgerApi.assemble({entries:[{id:'q-base',date:'2026-03-17',type:'update',total:733},{...payload,id:'q-event'}]},[],{}).rows.at(-1);
+ assert.equal(actual.measured,null);assert.equal(actual.parts[0].cv,q.amount);
+ assert.equal(actual.parts[0].type,kind);
+ assert.equal(actual.note,'');
+ assert.equal(ledgerApi.balance([quickBase[0],actual]).at(-1).calculated,733+q.amount);
+}
+const qHq=ledgerApi.quickEntry(quickBase,{date:'2026-03-18',kind:'hq_new',cid:'a'});
+const qBook=ledgerApi.assemble({entries:[{id:'q-base',date:'2026-03-17',type:'update',total:733},{...qHq,id:'q-hq'}]},[],{});
+assert.throws(()=>ledgerApi.quickEntry(qBook.rows,{date:'2026-03-19',kind:'hq_new',cid:'a'}),/already recorded/);
+const qSettlement=ledgerApi.quickEntry(qBook.rows,{date:'2026-04-01',kind:'settlement',amount:'75'});
+assert.equal(qSettlement.total,688);assert.equal(qSettlement.adjustment,-75);
+const qUpdate=ledgerApi.quickEntry(qBook.rows,{date:'2026-03-19',kind:'update',total:'770'});
+assert.equal(qUpdate.total,770);assert.equal(qUpdate.adjustment,0);
+const qReplay=ledgerApi.replay(ledgerApi.assemble({entries:[{id:'q-base',date:'2026-03-17',type:'update',total:733},{...qHq,id:'q-hq'},{...qSettlement,id:'q-settlement'}]},[],{}),new Map([['a',{name:'A'}]]));
+assert.equal(qReplay.periods[0].adjustments,-45);assert.equal(qReplay.periods[0].organic,0);
+console.log('Fixed quick-entry amounts, distinct reasons and settlement checked.');

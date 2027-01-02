@@ -2,7 +2,7 @@
 (()=>{
 const TYPES={
  hq_new:['+30 HQ character','creation',30],compliant_new:['+10 compliant character','creation',10],removed_add:['+30 removed character','removed',30],removed_sub:['−30 removed character','removed',-30],removed_sub20:['−20 removed character','removed',-20],removed_sub10:['−10 removed character','removed',-10],
- hard_ban:['−30 violation','moderation',-30],shadow_ban:['−20 shadow ban','moderation',-20],hard_ban_extra:['−10 hard ban','moderation',-10],unbanned:['+20 unban','moderation',20],unban30:['+30 unban','moderation',30],unban10:['+10 compliant unban','moderation',10],
+ hard_ban:['−30 violation','moderation',-30],shadow_ban:['−20 shadow ban','moderation',-20],hard_ban_extra:['−10 hard ban','moderation',-10],hard_ban30:['−30 hard ban','moderation',-30],violation10:['−10 violation','moderation',-10],violation30:['−30 violation','moderation',-30],unbanned:['+20 unban','moderation',20],unban30:['+30 unban','moderation',30],unban10:['+10 compliant unban','moderation',10],
  update:['CV update','update'],settlement:['monthly settlement','adjustment'],manual:['manual adjustment','adjustment'],cap:['cap','marker'],uncap:['uncap','marker'],level_up:['↑ level upgrade','marker'],level_down:['↓ level downgrade','marker'],baseline:['baseline','marker'],legacy:['unknown type','adjustment']};
 const ADMIN='__cv_ledger_admin__';
 const uid=()=>crypto.randomUUID(), cp=x=>structuredClone(x);
@@ -20,6 +20,54 @@ function normalize(rows){
  for(const group of groups.values())if(group.length<2)group[0].group=null;
  return sort(rows)
 }
+// Quick entry modes store compatible raw CV types; the private marker preserves
+// the two previously conflated reasons without reclassifying historical rows.
+const QUICK_TYPES={
+ settlement:{mode:'minus',label:'settlement',raw:'settlement'},
+ shadow_ban:{mode:'minus',label:'ban',raw:'shadow_ban',amount:-20,art:'banned'},
+ hard_ban_extra:{mode:'minus',label:'hard ban',raw:'hard_ban_extra',amount:-10,art:'banned'},
+ hard_ban30:{mode:'minus',label:'hard ban',raw:'hard_ban',amount:-30,art:'banned'},
+ violation10:{mode:'minus',label:'violation',raw:'hard_ban_extra',amount:-10,art:'violation'},
+ violation30:{mode:'minus',label:'violation',raw:'hard_ban',amount:-30,art:'violation'},
+ hq_new:{mode:'plus',label:'HQ',raw:'hq_new',amount:30,art:'new'},
+ unbanned:{mode:'plus',label:'unban',raw:'unbanned',amount:20,art:'new'},
+ compliant_new:{mode:'plus',label:'compliant',raw:'compliant_new',amount:10,art:'banned'},
+ update:{mode:'update',label:'update',raw:'update'}
+};
+const QUICK_REASON_PREFIX='[cv booking: ';
+function quickKind(r){
+ const lines=String(r?.note||'').split('\n');
+ if(lines[0]!=='[character adjustment only — no profile measurement]')return null;
+ const kind=/^\[cv booking: (hard_ban30|violation10|violation30)\]$/.exec(lines[1]||'')?.[1];
+ const q=QUICK_TYPES[kind];
+ return q&&(r.type===q.raw||r.type===kind)&&Number(r.adjustment)===q.amount?kind:null;
+}
+function quickEntry(rows,{date,kind,cid='',total='',amount=''}){
+ const q=QUICK_TYPES[kind];
+ if(!q||!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('choose a date and entry');
+ const whole=v=>String(v??'').trim()!==''&&Number.isSafeInteger(Number(v))&&Number(v)>=0;
+ const prior=sort(rows).filter(r=>r.date<=date);
+ if(kind==='update'){
+  if(!whole(total))throw Error('enter the new CV total');
+  return {date,type:'update',total:Number(total),botCid:'',adjustment:0,note:''};
+ }
+ if(kind==='settlement'){
+  if(!whole(amount))throw Error('enter the settlement amount');
+  if(prior.some(r=>r.date===date&&r.parts.some(p=>p.type==='settlement')))throw Error('settlement already recorded for this date');
+  const latest=balance(prior).findLast(b=>number(b.r.measured)||b.r.parts.some(p=>known(p.type)[1]!=='marker'));
+  const previous=latest?(latest.r.measured??latest.calculated):null;
+  if(!number(previous)||previous<Number(amount))throw Error('no valid CV balance for this settlement');
+  // A settlement is an explicit, exact deduction from the ledger's known
+  // balance and remains the existing settlement boundary for monthly history.
+  return {date,type:'settlement',total:previous-Number(amount),botCid:'',adjustment:-Number(amount),note:''};
+ }
+ if(!cid)throw Error('choose a character');
+ const creation=kind==='hq_new'||kind==='compliant_new';
+ if(creation&&rows.some(r=>r.parts.some(p=>p.cid===cid&&p.type===kind)))throw Error('creation CV already recorded for this character');
+ const marker=creation?'[creation only — no profile measurement]':'[character adjustment only — no profile measurement]';
+ return {date,type:q.raw,total:prior.findLast(r=>number(r.measured))?.measured??0,botCid:cid,adjustment:q.amount,
+  note:marker+(kind!==q.raw?'\n'+QUICK_REASON_PREFIX+kind+']':'')};
+}
 const alias={new:'hq_new',ban:'shadow_ban',violation:'hard_ban',unban:'unbanned',level_upgrade:'level_up',level_downgrade:'level_down',removed_character_add:'removed_add',removed_character_sub:'removed_sub',manual_adjustment:'manual'};
 function convert(cv,names,captured){
  const rows=normalize(cv.entries.map((r,i)=>{
@@ -30,11 +78,12 @@ function convert(cv,names,captured){
   if(type==='removed_sub'&&Number(r.adjustment)===-20)type='removed_sub20';
   if(!Object.hasOwn(TYPES,type))type='legacy';
   const lines=String(r.note||'').split('\n'),marked=/^\[(creation only|character adjustment only)\s+.*no profile measurement\]/i.test(lines[0]);
+  const explicitKind=quickKind(r);if(explicitKind)type=explicitKind;
   const rawTotal=num(r.total), rawAdjustment=num(r.adjustment);
   const oldHq={'2025-11-12|XQ5RC':[484,514],'2025-11-15|XRdDd':[544],'2025-11-15|XSNEh':[574],'2025-11-18|XSahn':[604],'2025-11-18|XS5br':[634],'2025-11-18|XAFVe':[664],'2025-11-20|XA5He':[694],'2025-12-15|XUEfB':[239],'2025-12-15|XUUmn':[269],'2025-12-17|XVWHL':[299],'2025-12-20|XKZNk':[329],'2025-12-21|XKK4Q':[413],'2025-12-23|XYqtB':[380]};
   const virtual=type==='hq_new'&&rawAdjustment===30&&(oldHq[r.date+'|'+r.botCid]?.includes(rawTotal)||(r.date==='2026-03-23'&&r.botCid==='YYZd8'&&rawTotal===816&&cv.entries.some(e=>e.date===r.date&&e.type==='update'&&!e.botCid&&num(e.total)===774)));
   const p={...component(type,number(rawAdjustment)&&rawAdjustment!==0?rawAdjustment:null,String(r.botCid||'')),...(type==='legacy'?{original}:{})};
-  const item=entry(r.date,i,!marked&&!virtual&&number(rawTotal)?rawTotal:null,[p],marked?lines.slice(1).join('\n'):String(r.note||''),String(r.id||uid()));
+  const item=entry(r.date,i,!marked&&!virtual&&number(rawTotal)?rawTotal:null,[p],marked?lines.slice(explicitKind?2:1).join('\n'):String(r.note||''),String(r.id||uid()));
   item.originalIndex=i;item.createdAt=String(r.createdAt||'');
   if(type==='legacy'||number(known(type)[2])&&p.cv!==known(type)[2])item.uncertain='Original event type or amount kept for review.';
   if(virtual)item.uncertain='Old auto-filled total ('+fmt(rawTotal)+'); kept in the original backup, not treated as a measured total here.';
@@ -152,5 +201,5 @@ function replay(book,eligible,opening='2026-03-17'){
  return {anchor,periods:[...groupsOut.values()],creationEvents,capRules,issues,lastMeasured};
 }
 
-window.pbEffectiveCvLedger={assemble,replay,normalize,fits,applyRevision,TYPES,balance,fixedDayBalance};
+window.pbEffectiveCvLedger={assemble,replay,normalize,fits,applyRevision,TYPES,balance,fixedDayBalance,QUICK_TYPES,quickEntry,quickKind};
 })();
