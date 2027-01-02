@@ -55,6 +55,22 @@ console.log('CV interval regression checks passed.');
 // never a new tracked character.
 const ledgerWindow={};vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'..','cv-ledger-model.js'),'utf8'),{window:ledgerWindow,crypto:require('node:crypto').webcrypto,structuredClone});
 const ledgerApi=ledgerWindow.pbEffectiveCvLedger;
+// Display arithmetic is exact for known fixed CV bookings. Preserve the lack
+// of an independent total measurement, and refuse to check unresolved dates.
+const day='2025-11-15', fixedRows=[
+ {id:'opening',date:'2025-11-13',order:0,measured:60,parts:[{type:'update'}]},
+ {id:'a',date:day,order:0,measured:null,parts:[{type:'hq_new',cv:30,cid:'a'}]},
+ {id:'b',date:day,order:1,measured:null,parts:[{type:'hq_new',cv:30,cid:'b'}]}
+];
+assert.deepEqual(Array.from(ledgerApi.balance(fixedRows),b=>b.calculated),[null,90,120]);
+assert.equal(ledgerApi.fixedDayBalance(fixedRows,day),120);
+assert.equal(ledgerApi.fixedDayBalance(fixedRows,'2025-11-14'),null);
+assert.equal(ledgerApi.fixedDayBalance(fixedRows.slice(1),day),null);
+assert.equal(ledgerApi.fixedDayBalance([...fixedRows,{date:day,order:2,measured:null,parts:[{type:'update'}]}],day),null);
+assert.equal(ledgerApi.fixedDayBalance([...fixedRows.slice(0,2),{...fixedRows[2],parts:[{type:'hq_new',cv:20}]}],day),null);
+assert.equal(fixedRows[1].measured,null);assert.equal(fixedRows[2].measured,null);
+console.log('Fixed CV ledger arithmetic and newly recorded day checks passed.');
+
 const repaired=ledgerApi.replay(ledgerApi.assemble({entries:[
 {id:'baseline',date:'2026-03-17',total:733,type:'update'},
 {id:'r20',date:'2026-03-18',total:713,type:'removed_sub20',adjustment:-20},

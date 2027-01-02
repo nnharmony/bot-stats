@@ -120,10 +120,10 @@ body.desk-day #dialog.inline-edit .bar{background:transparent}
 <p><small>Already signed in to your tracker? You can copy your data here without signing in again. The download contains no sign-in details.</small></p></details>
 </main>
 <dialog id="dialog" aria-labelledby="modal-title"><form id="form"><h2 id="modal-title"></h2><p id="context" class="muted"></p><div id="fields"></div><p id="feedback" role="status"></p><div class="spread bar"><button class="primary" type="submit" id="save">Save</button><button type="button" id="cancel">Cancel</button></div></form></dialog>
-<script src="./cv-ledger-model.js?v=2"></script>
+<script src="./cv-ledger-model.js?v=3"></script>
 <script>
 'use strict';
-const {TYPES,normalize,fits,applyRevision,assemble}=window.pbEffectiveCvLedger;
+const {TYPES,normalize,fits,applyRevision,assemble,balance}=window.pbEffectiveCvLedger;
 const groups={creation:'characters',removed:'removed characters',moderation:'moderation & status',update:'updates',adjustment:'adjustments',marker:'markers'};
 const KEY='naila:cv-ledger:phase1:v1', ORIGIN='https://nnharmony.github.io', API='https://bot-events.nnharmony.workers.dev', BASELINE='2026-03-17';
 const $=id=>document.getElementById(id), uid=()=>crypto.randomUUID(), cp=x=>structuredClone(x);
@@ -200,26 +200,6 @@ function restore(id){
  const history=data.history.slice(i), snapshot=new Map(data.rows.map(r=>[r.id,r]));
  for(const h of history.reverse())for(const d of h.deltas){if(d.before)snapshot.set(d.id,d.before);else snapshot.delete(d.id)}
  return change('Earlier version restored',rows=>rows.splice(0,rows.length,...Array.from(snapshot.values(),cp)));
-}
-function balance(rows){
- let prev=null, running=null,pending=0,boundary=false,runningCalculated=false;
- return sort(rows).map(r=>{
-  const parts=r.parts.filter(p=>known(p.type)[1]!=='marker');
-  const amount=p=>number(p.cv)?p.cv:known(p.type)[2];
-  const stated=parts.reduce((s,p)=>s+(number(amount(p))?amount(p):0),0), unresolved=parts.some(p=>!number(amount(p))&&p.type!=='update');
-  if(r.date>=BASELINE&&!boundary){prev=null;running=null;runningCalculated=false;pending=0;boundary=true}
-  // Calculated rows advance the effective balance. Measured totals replace it.
-  const before=running,beforeCalculated=runningCalculated,target=r.measured;
-  const delta=number(target)&&number(before)?target-before:null;
-  // Review still reconciles all event amounts between two absolute readings.
-  pending+=stated;
-  const remainder=number(target)&&number(prev)?target-prev-pending:null;
-  const knownEvent=parts.length>0&&parts.every(p=>number(amount(p)));
-  if(number(target)){prev=target;running=target;runningCalculated=false;pending=0}
-  else if(parts.length){running=number(before)&&knownEvent?before+stated:null;runningCalculated=number(running)}
-  const calculated=!number(target)&&knownEvent&&number(running)?running:null;
-  return {r,delta,remainder,stated,unresolved,before,calculated,beforeCalculated};
- });
 }
 function latestCharacters(){
  const rank=new Map(trackerOrder.map((cid,i)=>[cid,i])), first=new Map();
@@ -307,11 +287,11 @@ function ledgerPartLabel(p,b){
 function ledgerBalance(b){
  const calculated=!number(b.r.measured)&&number(b.calculated);
  const end=number(b.r.measured)?b.r.measured:b.calculated;
- return '<span class="money ledger-balance"><b'+(calculated?' class="balance-calculated" title="Calculated CV" aria-label="Calculated CV '+esc(fmt(end))+'"':'')+'>'+(calculated?'≈':'')+fmt(end)+'</b></span>';
+ return '<span class="money ledger-balance"><b'+(calculated?' class="balance-calculated" title="Calculated CV" aria-label="Calculated CV '+esc(fmt(end))+'"':'')+'>'+fmt(end)+'</b></span>';
 }
 function renderRow(b,open){
  const {r}=b;
- const previous=(b.beforeCalculated?'≈':'')+fmt(b.before);
+ const previous=fmt(b.before);
  return '<details class="entry '+(r.group?'timeline-group':'')+'" data-id="'+esc(r.id)+'" '+(open.has(r.id)?'open':'')+'><summary><span class="ledger-line-label">'+r.parts.map(p=>ledgerPartLabel(p,b)).join('')+'</span>'+ledgerBalance(b)+'</summary><div class="detail"><div class="ledger-prev-line"><span class="before-value" aria-label="Previous CV '+esc(previous)+'">'+previous+' <span class="muted">—</span></span><button type="button" data-op="edit" data-id="'+esc(r.id)+'">edit</button></div></div></details>';
 }
 function renderReview(){
@@ -393,7 +373,7 @@ function previewEditor(){
  let prior=ref&&['edit','split','before'].includes(op.kind)?rows.filter(r=>r.date<date||r.date===date&&r.order<ref.order):ref&&op.kind==='after'?rows.filter(r=>r.date<date||r.date===date&&r.order<=ref.order):rows.filter(r=>r.date<=date);
  if(ref&&['edit','split'].includes(op.kind)&&date!==ref.date)prior=rows.filter(r=>r.id!==ref.id&&r.date<=date);
  const delta=balance([...prior,entry(date||iso(),Infinity,total,parts,'','preview')]).at(-1);
- $('preview-total').textContent=(delta?.beforeCalculated?'≈':'')+fmt(delta?.before)+' → '+(number(total)?fmt(total):number(delta?.calculated)?'≈'+fmt(delta.calculated):'—');
+ $('preview-total').textContent=fmt(delta?.before)+' → '+(number(total)?fmt(total):number(delta?.calculated)?fmt(delta.calculated):'—');
 }
 function openEditor(kind,ref){
  if(!adminReady||working)return;

@@ -73,6 +73,36 @@ function assemble(cv,events,names){
  }
  return d
 }
+function balance(rows,baseline='2026-03-17'){
+ let prev=null, running=null,pending=0,boundary=false,runningCalculated=false;
+ return sort(rows).map(r=>{
+  const parts=r.parts.filter(p=>known(p.type)[1]!=='marker');
+  const amount=p=>number(p.cv)?p.cv:known(p.type)[2];
+  const stated=parts.reduce((s,p)=>s+(number(amount(p))?amount(p):0),0), unresolved=parts.some(p=>!number(amount(p))&&p.type!=='update');
+  if(r.date>=baseline&&!boundary){prev=null;running=null;runningCalculated=false;pending=0;boundary=true}
+  // Calculated rows advance the effective balance. Measured totals replace it.
+  const before=running,beforeCalculated=runningCalculated,target=r.measured;
+  const delta=number(target)&&number(before)?target-before:null;
+  // Review still reconciles all event amounts between two absolute readings.
+  pending+=stated;
+  const remainder=number(target)&&number(prev)?target-prev-pending:null;
+  const knownEvent=parts.length>0&&parts.every(p=>number(amount(p)));
+  if(number(target)){prev=target;running=target;runningCalculated=false;pending=0}
+  else if(parts.length){running=number(before)&&knownEvent?before+stated:null;runningCalculated=number(running)}
+  const calculated=!number(target)&&knownEvent&&number(running)?running:null;
+  return {r,delta,remainder,stated,unresolved,before,calculated,beforeCalculated};
+ });
+}
+// A day containing only fixed, fully resolved character bookings was recorded
+// even without a separate measured CV input. Never turn its calculated balance
+// into a measurement, or accept an unknown/mismatched amount as exact.
+function fixedDayBalance(rows,day,baseline='2026-03-17'){
+ const entries=balance(rows,baseline).filter(b=>b.r.date===day);
+ if(!entries.length)return null;
+ const isFixed=p=>{const amount=known(p.type)[2];return number(amount)&&(p.cv==null||p.cv===amount)};
+ if(!entries.every(b=>number(b.calculated)&&b.r.parts.length&&b.r.parts.every(isFixed)))return null;
+ return entries.at(-1).calculated;
+}
 function replay(book,eligible,opening='2026-03-17'){
  const rows=sort(book.rows);
  const anchor=rows.findLast(r=>r.date===opening&&r.measured===733);
@@ -122,5 +152,5 @@ function replay(book,eligible,opening='2026-03-17'){
  return {anchor,periods:[...groupsOut.values()],creationEvents,capRules,issues,lastMeasured};
 }
 
-window.pbEffectiveCvLedger={assemble,replay,normalize,fits,applyRevision,TYPES};
+window.pbEffectiveCvLedger={assemble,replay,normalize,fits,applyRevision,TYPES,balance,fixedDayBalance};
 })();

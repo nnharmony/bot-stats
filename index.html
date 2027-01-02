@@ -3,7 +3,7 @@
 <head>
 <link rel="stylesheet" href="tracker-tags-v1.css?v=2">
 <script src="timeline-recovery.js?v=5"></script>
-<script src="cv-ledger-model.js?v=2"></script>
+<script src="cv-ledger-model.js?v=3"></script>
 <script>window.pbEnsureCvReplay=function(){if(new URLSearchParams(location.search).get("cv-replay")!=="1"||document.getElementById("pbCvReplayScript"))return;const s=document.createElement("script");s.id="pbCvReplayScript";s.src="cv-replay.js?v=14";document.head.appendChild(s);};if(new URLSearchParams(location.search).get("cv-replay")==="1")document.addEventListener("DOMContentLoaded",window.pbEnsureCvReplay,{once:true});</script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <script>
@@ -8877,7 +8877,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
 </section>
 <section class="cv-upgrade-view" id="cvView-ledger" role="region" aria-label="CV ledger" hidden>
 <style>#cvAdminLedger{display:block;width:100%;height:460px;border:0;background:transparent}#cvView-ledger .cv-recorded-panel{margin:8px 0}</style>
-<iframe id="cvAdminLedger" title="CV ledger" data-src="./cv-ledger.html?v=8&amp;embed=1" allow="clipboard-write"></iframe>
+<iframe id="cvAdminLedger" title="CV ledger" data-src="./cv-ledger.html?v=9&amp;embed=1" allow="clipboard-write"></iframe>
 <details class="cv-ledger cv-recorded-panel">
       <summary style="display:list-item!important">recorded CV · original entries &amp; update</summary>
 
@@ -14261,7 +14261,7 @@ function renderCvLedger(){
 
   rows.innerHTML=selected.map(({entry,delta,creationDelta,running})=>{
     const shownDelta=creationDelta??delta;
-    const totalLabel=creationDelta===null?fmt.format(entry.total):running===null?'—':'≈ '+fmt.format(running);
+    const totalLabel=creationDelta===null?fmt.format(entry.total):running===null?'—':fmt.format(running);
     const totalHint=creationDelta===null?'':' title="calculated from the last recorded CV and these creation entries"';
     const order=orderById.get(entry.id) || 1;
     const count=dateCount.get(entry.date) || 1;
@@ -33354,7 +33354,7 @@ body.dashboard-shell.pb-charts-preview .pb-research-event-grid>button[data-event
 </script>
 <link rel="stylesheet" href="creator-desk-input.css?v=7">
 <script src="greeting-ocr.js?v=1"></script>
-<script src="creator-desk-input.js?v=11"></script>
+<script src="creator-desk-input.js?v=12"></script>
 <script>
 (() => {
  let previous=trackerToday();

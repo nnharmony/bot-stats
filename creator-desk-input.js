@@ -301,12 +301,16 @@
     const compared=cvTimelineModel?.byDate?.has(day)||cvEffectiveReplay?.anchor?.date===day;
     const gap=gaps?.reduce((max,g)=>Math.max(max,g.gap),0)||0;
     // Before the 733-CV reconstruction checkpoint, a registered reading is sufficient.
-    const beforeCheckpoint=day<(cvEffectiveReplay?.anchor?.date||'2026-03-17');
-    // A missing historical CV reading can be acknowledged, never fabricated.
-    // Measured readings and any detected CV gaps keep their existing checks.
-    const cvReviewable=!!cvState.adminSnapshot&&!cvMeasured&&gap<=1;
+    const checkpoint=cvEffectiveReplay?.anchor?.date||'2026-03-17';
+    const beforeCheckpoint=day<checkpoint;
+    const fixedBalance=!cvMeasured&&cvRows.length?window.pbEffectiveCvLedger?.fixedDayBalance(cvState.adminSnapshot.rows,day,checkpoint):null;
+    const cvRecorded=!!cvMeasured||Number.isFinite(fixedBalance);
+    // Fixed character entries are legitimate records, not missing measurements.
+    // Preserve the existing comparison and gap requirement at/after the checkpoint.
+    const cvMatches=cvRecorded&&gap<=1&&(beforeCheckpoint||(!!compared&&gaps!==null));
+    const cvReviewable=!!cvState.adminSnapshot&&!cvMeasured&&!cvMatches&&gap<=1;
     const cvReviewed=cvReviewable&&!!ro.cv;
-    const cvOk=cvReviewed||(!!cvMeasured&&(beforeCheckpoint||(!!compared&&gaps!==null&&gap<=1)));
+    const cvOk=cvReviewed||cvMatches;
     topSlotsLoadLocal();
     const slotKind=topSlotsRecordKind(day),slots=topSlotsSnapshot(day);
     const real=(eventsState.events||[]).filter(e=>e.date===day&&(c.all.includes(String(e.cid))||e.cid==='__profile__'));
@@ -323,7 +327,7 @@
       {key:'subs',label:'subscribers',ok:!!subs&&Number.isFinite(Number(subs.total)),value:subs?number(Number(subs.total)):'—'},
       {key:'stats',label:'stats',ok:allValid,value:valid.length+' / '+activeCids.length+' characters',detail:valid.length?number(valid.reduce((s,b)=>s+b.messages,0))+' messages · '+number(valid.reduce((s,b)=>s+b.collectors,0))+' collectors':''},
       {key:'analytics',label:'analytics',ok:analyticsOk||analyticsReviewed,value:has(official?.week?.messages)?official.week.messages+' / 7D':analyticsReviewed?'no data':'—',detail:has(official?.all?.messages)?official.all.messages+' all':'',reviewable:!official,reviewed:analyticsReviewed},
-      {key:'cv',label:'cv',ok:cvOk,value:cvMeasured?number(cvMeasured.measured)+' CV':cvReviewed?'no data':'—',detail:gap>1?cvAuditFormat(gap)+' CV gap':'',gaps:gap>1,reviewable:cvReviewable,reviewed:cvReviewed},
+      {key:'cv',label:'cv',ok:cvOk,value:cvMeasured?number(cvMeasured.measured)+' CV':Number.isFinite(fixedBalance)?number(fixedBalance)+' CV':cvReviewed?'no data':'—',detail:gap>1?cvAuditFormat(gap)+' CV gap':'',gaps:gap>1,reviewable:cvReviewable,reviewed:cvReviewed},
       {key:'slots',label:'top slots',ok:slotKind!=='missing',value:slotKind==='unknown'?'unknown':slotKind==='empty'?'no top slots':slotKind==='missing'?'—':slots.length+' slots'},
       {key:'events',label:'events',ok:!!real.length||!!ro.events,value:real.length?real.length+' events':ro.events?'checked':'—',reviewable:!real.length,reviewed:!!ro.events},
       {key:'web',label:'web',ok:!!webCount||greetingsKnown||!!ro.web,value:webCount?webCount+' observations':greetingsKnown||ro.web?'checked':'—',reviewable:!webCount&&!greetingsKnown,reviewed:!!ro.web}
