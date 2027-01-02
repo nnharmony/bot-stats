@@ -30068,7 +30068,8 @@ function pbBulkEventDraft(events,cid,date,tag){
     const label=character?String(bot.name).replace(/^\p{L}/u,c=>c.toUpperCase()):bot.name;
     const nameLabel=archiveEscape(label);
     const extraCid=deskActive()&&character?`<button class="pb-desk-copy-cid" type="button" data-pb-desk-cid="${archiveEscape(cid)}" aria-label="copy CID ${archiveEscape(cid)}">${archiveEscape(cid)}</button>`:'';
-    const src=pbEventPhotos.get(cid,day,!character);
+    // Before the first saved character avatar, Creator Desk uses the latest as a recognition photo only.
+    const src=pbEventPhotos.get(cid,day,!character)||(deskActive()&&character?pbEventPhotos.get(cid):'');
     const photo=src?`<img class="pb-event-row-avatar" src="${archiveEscape(src)}" width="24" height="24" alt="" loading="lazy" decoding="async">`:'';
     const links=character?pbRestrictionLinks(cid,label,day,true):'';
     const {tags,changes,notes}=dayEventParts(data,cid,day);
