@@ -8131,7 +8131,7 @@ body.dashboard-shell .dashboard-profile-identity .dashboard-identity-updated{
       <label>characters<select id="backfillCharacterBot"></select></label>
     </div>
     <div id="backfillCharacterRows"></div>
-    <div class="backfill-character-actions"><button type="button" class="primary" id="backfillCharacterSave">save &amp; next</button></div>
+    <div class="backfill-character-actions"><span id="backfillCharacterTotal" aria-live="polite"></span><button type="button" class="primary" id="backfillCharacterSave">save &amp; next</button></div>
     <div id="backfillCharacterStatus" class="backfill-status" role="status"></div>
   </section>
 </section>
@@ -22568,6 +22568,34 @@ function backfillCharacterAdd(cid,{refresh=true}={}){
 function backfillCharacterButtons(){
   backfillCharacterGet('Save').disabled=backfillCharacterBusy||!backfillCharacterGet('Date').value||
     ![...backfillCharacterRows.values()].some(row=>backfillCharacterDirty(row)&&(row.messages.value.trim()||row.collectors.value.trim()));
+  if(window.pbDeskInputActive?.('stats'))backfillCharacterRenderTotal();
+}
+function backfillCharacterRenderTotal(){
+  const target=backfillCharacterGet('Total'),date=backfillCharacterGet('Date').value;
+  if(!target)return;
+  const snapshot=backfillSnapshot(date),auto=state.daily.find(r=>r.date===date)?.snapshot;
+  let sum=0,known=0,approximate=false;
+  for(const [cid,row] of backfillCharacterRows){
+    const recorded=auto&&snapshotBot(auto,cid);
+    let value=null,rounded=false;
+    if(recorded&&!recorded.stale&&Number.isFinite(recorded.messages)){
+      value=recorded.messages;
+    }else if(row.messages.value.trim()&&row.messages.value.trim()!==row.initialMessages.trim()){
+      const draft=backfillParseValue(row.messages.value,{field:'messages',cid,date,previous:backfillCharacterAnchor(cid,date)});
+      if(draft.valid&&!draft.empty){value=draft.value;rounded=draft.approximate}
+    }else{
+      const record=snapshot[cid];
+      if(record&&!record.messagesCarried&&backfillHasStoredValue(record.messages,record.messagesRaw)){
+        value=Number(record.messages);rounded=record.messagesApproximate;
+      }else{
+        const previous=backfillCharacterAnchor(cid,date);
+        if(previous){value=previous.value;rounded=previous.record.messagesApproximate}
+      }
+    }
+    if(!Number.isSafeInteger(value)||value<0)continue;
+    sum+=value;known++;approximate=approximate||!!rounded;
+  }
+  target.textContent=(known&&known<backfillCharacterRows.size?'subtotal':'total')+' · '+(known?(approximate?'≈':'')+fmt.format(sum):'—')+' messages';
 }
 function backfillCharacterStandLabel(value,raw,approximate){
   return approximate&&/[km]$/i.test(String(raw).trim())?String(raw).trim():(approximate?'≈':'')+fmt.format(value);
@@ -31929,6 +31957,10 @@ body.dashboard-shell:not(.pb-bots-screen-active) #pbBotsView:not([data-buzzing-l
 #dashboardHistoricalBackfill .backfill-character-fields label{min-width:0;display:grid;gap:4px}
 #dashboardHistoricalBackfill .backfill-character-fields :is(input,select){width:100%;min-width:0;box-sizing:border-box;font-size:16px}
 #dashboardHistoricalBackfill .backfill-character-actions{display:flex;justify-content:flex-end}
+#dashboardHistoricalBackfill:not([data-desk-input=stats]) #backfillCharacterTotal{display:none}
+#dashboardHistoricalBackfill[data-desk-input=stats] .backfill-character-actions{align-items:center;justify-content:space-between;gap:12px}
+#dashboardHistoricalBackfill[data-desk-input=stats] #backfillCharacterTotal{min-width:0;color:#d8cbd7;font-size:13px;font-variant-numeric:tabular-nums;line-height:1.35}
+#dashboardHistoricalBackfill[data-desk-input=stats] #backfillCharacterSave{flex:none}
 #backfillCharacterRows{min-width:0}
 #backfillCharacterRows:empty{display:none}
 #dashboardHistoricalBackfill .backfill-character-row{min-width:0}
