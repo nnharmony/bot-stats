@@ -248,7 +248,7 @@
   window.pbDeskInputSelectionChanged=queue;
   window.pbDeskInputSaved=queue;
   window.addEventListener('pbOfficialAnalyticsChanged',()=>{if(active())renderCheckStatus()});
-  // Record only the owner's explicit review of empty Events/Web categories.
+  // Record only the owner's explicit review of categories with no available entry.
   // This is a separate checklist, never a substitute for a missing reading.
   const reviewKey='pbCreatorDeskReviewed:v1:'+EVENTS_PROFILE;
   function reviews(){try{return JSON.parse(localStorage.getItem(reviewKey)||'{}')||{}}catch(_){return {}}}
@@ -274,7 +274,9 @@
     const gaps=cvTimelineModel?gapMap(cvTimelineModel).get(day)||[]:null;
     const compared=cvTimelineModel?.byDate?.has(day)||cvEffectiveReplay?.anchor?.date===day;
     const gap=gaps?.reduce((max,g)=>Math.max(max,g.gap),0)||0;
-    const cvOk=!!cvMeasured&&!!compared&&gaps!==null&&gap<=1;
+    // Before the 733-CV reconstruction checkpoint, a registered reading is sufficient.
+    const beforeCheckpoint=day<(cvEffectiveReplay?.anchor?.date||'2026-03-17');
+    const cvOk=!!cvMeasured&&(beforeCheckpoint||(!!compared&&gaps!==null&&gap<=1));
     topSlotsLoadLocal();
     const slotKind=topSlotsRecordKind(day),slots=topSlotsSnapshot(day);
     const real=(eventsState.events||[]).filter(e=>e.date===day&&(c.all.includes(String(e.cid))||e.cid==='__profile__'));
@@ -283,10 +285,11 @@
     const official=window.pbOfficialDeskEntry?.(day);
     const has=(v)=>v!==undefined&&v!==null&&v!=='';
     const analyticsOk=!!official&&['week','all'].every(p=>['messages','collectors','subscribers','comments','characters'].every(k=>has(official[p]?.[k])));
+    const analyticsReviewed=!official&&!!ro.analytics;
     return [
       {key:'subs',label:'subscribers',ok:!!subs&&Number.isFinite(Number(subs.total)),value:subs?number(Number(subs.total)):'—'},
       {key:'stats',label:'stats',ok:allValid,value:valid.length+' / '+activeCids.length+' characters',detail:valid.length?number(valid.reduce((s,b)=>s+b.messages,0))+' messages · '+number(valid.reduce((s,b)=>s+b.collectors,0))+' collectors':''},
-      {key:'analytics',label:'analytics',ok:analyticsOk,value:official?.week?.messages?official.week.messages+' / 7D':'—',detail:official?.all?.messages?official.all.messages+' all':''},
+      {key:'analytics',label:'analytics',ok:analyticsOk||analyticsReviewed,value:has(official?.week?.messages)?official.week.messages+' / 7D':analyticsReviewed?'no data':'—',detail:has(official?.all?.messages)?official.all.messages+' all':'',reviewable:!official,reviewed:analyticsReviewed},
       {key:'cv',label:'cv',ok:cvOk,value:cvMeasured?number(cvMeasured.measured)+' CV':'—',detail:gap>1?cvAuditFormat(gap)+' CV gap':'',gaps:gap>1},
       {key:'slots',label:'top slots',ok:slotKind!=='missing',value:slotKind==='unknown'?'unknown':slotKind==='empty'?'no top slots':slotKind==='missing'?'—':slots.length+' slots'},
       {key:'events',label:'events',ok:!!real.length||!!ro.events,value:real.length?real.length+' events':ro.events?'checked':'—',reviewable:!real.length,reviewed:!!ro.events},
