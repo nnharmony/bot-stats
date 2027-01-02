@@ -103,8 +103,15 @@
       if(src){const img=el('img');img.src=src;img.alt='Lv'+level;cvBadge.append(img);}
       else{const mark=el('span','pb-desk-cv-badge-fallback',level?'Lv'+level:'Lv—');if(level)mark.style.setProperty('--level-color',DASHBOARD_LEVEL_COLORS[level]||'#ad91a6');cvBadge.append(mark);}
     }
-    cvLastLabel.textContent=last?'last known · '+dayLabel(last.date):'last known';
-    cvLastValue.textContent=last?number(last.measured)+' CV':'—';
+    // The ledger shows the selected day's changes below this opening balance.
+    // Use its own chronological balance, including exact calculated bookings,
+    // rather than skipping them in favour of the last independent measurement.
+    const prior=(cvState.adminSnapshot?.rows||[]).filter(r=>dateOK(r.date)&&r.date<c.day);
+    const opening=window.pbEffectiveCvLedger?.balance(prior)
+      .findLast(b=>Number.isFinite(b.r.measured)||Number.isFinite(b.calculated));
+    const stand=opening?(opening.r.measured??opening.calculated):null;
+    cvLastLabel.textContent=opening?'last known · '+dayLabel(opening.r.date):'last known';
+    cvLastValue.textContent=Number.isFinite(stand)?number(stand)+' CV':'—';
   }
   function syncNav(){
     const c=ctx(),range=tab==='cv'&&cvMode==='ledger'?ledgerRange():null;
