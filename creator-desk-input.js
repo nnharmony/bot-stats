@@ -21,8 +21,11 @@
     check:svg('<path d="M6 6 18 18M18 6 6 18"/>')
   };
   const bar=el('nav','pb-desk-input-tabs');bar.id='pbDeskInputTabs';bar.setAttribute('role','tablist');bar.setAttribute('aria-label','Creator Desk');
-  const head=el('div','pb-desk-input-head'),caption=el('span','pb-desk-input-day');
-  caption.setAttribute('aria-live','polite');head.append(caption);
+  const head=el('div','pb-desk-input-head'),caption=el('button','pb-desk-input-day');
+  caption.type='button';caption.setAttribute('aria-live','polite');caption.setAttribute('aria-label','select date');
+  caption.setAttribute('aria-controls','pbToolbarDates');
+  caption.addEventListener('click',()=>window.pbOpenDeskDatePicker?.({period:tab==='cv'&&cvMode==='ledger'&&!!ledgerRange()}));
+  head.append(caption);
   const mount=el('section','pb-desk-input-content');mount.id='pbDeskInputContent';mount.setAttribute('role','tabpanel');mount.hidden=true;
   const cvTabs=el('nav','pb-desk-cv-tabs');cvTabs.setAttribute('aria-label','CV');cvTabs.hidden=true;
   const check=el('section','pb-desk-check');check.id='pbDeskDayCheck';check.hidden=true;
@@ -85,7 +88,7 @@
     const c=ctx(),range=tab==='cv'&&cvMode==='ledger'?ledgerRange():null;
     caption.textContent=range?(range.period==='all'?'All · '+dayLabel(range.to):dayLabel(range.from)+' – '+dayLabel(range.to)):dayLabel(c.day);
     const selected=window.pbDeskDateSelection?.read();
-    prevDay.disabled=!selected||selected.disabled;
+    caption.disabled=prevDay.disabled=!selected||selected.disabled;
     nextDay.disabled=!selected||selected.disabled||selected.value>=selected.max;
     for(const [k,b] of buttons){const yes=k===tab;b.setAttribute('aria-selected',String(yes));b.tabIndex=yes?0:-1;b.disabled=c.locked&&k!=='events'&&k!=='analytics';}
     mount.setAttribute('aria-labelledby','pbDeskInput-'+tab);
@@ -282,7 +285,10 @@
     const slotKind=topSlotsRecordKind(day),slots=topSlotsSnapshot(day);
     const real=(eventsState.events||[]).filter(e=>e.date===day&&(c.all.includes(String(e.cid))||e.cid==='__profile__'));
     const webEvents=real.filter(e=>typeof e.status?.tagged==='boolean'||e.tags?.some(t=>['tagged','web','__tagged_off__'].includes(t)));
-    let webRecords=[];try{webRecords=(JSON.parse(localStorage.getItem('pb-web-observations-v1:'+EVENTS_PROFILE)||'{}').changes||[]).filter(e=>e.date===day&&c.all.includes(String(e.cid)))}catch(_){}
+    let webRecords=[],webObs={};try{webObs=JSON.parse(localStorage.getItem('pb-web-observations-v1:'+EVENTS_PROFILE)||'{}')||{};webRecords=(webObs.changes||[]).filter(e=>e.date===day&&c.all.includes(String(e.cid)))}catch(_){}
+    // Carry known greeting states without making artificial daily observations.
+    const greetingsKnown=activeCids.length>0&&activeCids.every(cid=>!!window.pbWebGreetingAt?.(webObs,cid,day));
+    const webCount=webEvents.length+webRecords.length;
     const official=window.pbOfficialDeskEntry?.(day);
     const has=(v)=>v!==undefined&&v!==null&&v!=='';
     const analyticsOk=!!official&&['week','all'].every(p=>['messages','collectors','subscribers','comments','characters'].every(k=>has(official[p]?.[k])));
@@ -294,7 +300,7 @@
       {key:'cv',label:'cv',ok:cvOk,value:cvMeasured?number(cvMeasured.measured)+' CV':'—',detail:gap>1?cvAuditFormat(gap)+' CV gap':'',gaps:gap>1},
       {key:'slots',label:'top slots',ok:slotKind!=='missing',value:slotKind==='unknown'?'unknown':slotKind==='empty'?'no top slots':slotKind==='missing'?'—':slots.length+' slots'},
       {key:'events',label:'events',ok:!!real.length||!!ro.events,value:real.length?real.length+' events':ro.events?'checked':'—',reviewable:!real.length,reviewed:!!ro.events},
-      {key:'web',label:'web',ok:!!(webEvents.length+webRecords.length)||!!ro.web,value:webEvents.length+webRecords.length?webEvents.length+webRecords.length+' observations':ro.web?'checked':'—',reviewable:!webEvents.length&&!webRecords.length,reviewed:!!ro.web}
+      {key:'web',label:'web',ok:!!webCount||greetingsKnown||!!ro.web,value:webCount?webCount+' observations':greetingsKnown||ro.web?'checked':'—',reviewable:!webCount&&!greetingsKnown,reviewed:!!ro.web}
     ];
   }
   function renderCheckStatus(){

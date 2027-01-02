@@ -27098,6 +27098,13 @@ function commitSideWheel(){
 }
 function closeSideWheel(){commitSideWheel();clearTimeout(wheelTimer);sideWheel.hidden=true;wheelDirty=false;sharedDateValue.setAttribute('aria-expanded','false');}
 function queueWheelCommit(){wheelDirty=true;clearTimeout(wheelTimer);wheelTimer=setTimeout(commitSideWheel,180);}
+// Open the already shared date picker from the Creator Desk date caption.
+window.pbOpenDeskDatePicker=({period=false}={})=>{
+ const desk=window.pbDeskDateSelection?.read();
+ if(!desk||desk.disabled)return;
+ setSharedDateOpen(true);
+ if(!period&&sideWheel.hidden)sharedDateValue.click();
+};
 sharedDateValue.addEventListener('click',()=>{
  if(!sideWheel.hidden){closeSideWheel();return;}
  if(sharedDateValue.disabled)return;
@@ -31064,7 +31071,22 @@ function pbBulkEventDraft(events,cid,date,tag){
     return b;
   };
   const webDate=()=>window.pbDeskInputActive?.('web')?window.pbDeskInputContext().day:trackerToday();
-  const webGreeting=(obs,cid)=>Object.prototype.hasOwnProperty.call(obs.greetings||{},cid)?obs.greetings[cid]:null;
+  // Greeting observations describe a persistent state, not a daily reading.
+  // Read only records up to the selected date, independently of entry order.
+  function webGreeting(obs,cid,day=trackerToday()){
+    const id=String(cid),legacy=Object.prototype.hasOwnProperty.call(obs.greetings||{},id)?obs.greetings[id]:null;
+    const valid=date=>/^\d{4}-\d{2}-\d{2}$/.test(date||'');
+    let latest=null,best='';
+    if(legacy&&valid(legacy.date)&&legacy.date<=day){latest=legacy;best=legacy.date;}
+    for(const entry of obs.changes||[]){
+      if(entry.kind!=='greeting'||String(entry.cid)!==id||!valid(entry.date)||entry.date>day||entry.date<best)continue;
+      latest=entry;best=entry.date;
+    }
+    // Undated legacy observations may identify today's greeting, but never historical ones.
+    if(!latest&&day===trackerToday()&&legacy&&!valid(legacy.date))latest=legacy;
+    return latest&&['present','absent'].includes(latest.status)?latest:null;
+  }
+  window.pbWebGreetingAt=webGreeting;
   const webDialog=el('dialog','pb-web-dialog');
   webDialog.setAttribute('aria-labelledby','pbWebDialogTitle');
   web.append(webDialog);
@@ -31111,7 +31133,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   }
   function webPreset(cid){
     const obs=readWeb(),desk=window.pbDeskInputActive?.('web')?window.pbDeskInputContext():null,historical=desk&&desk.day<trackerToday(),entryDay=webDate();
-    const current=historical?(obs.changes||[]).filter(e=>e.kind==='greeting'&&e.cid===cid&&e.date===desk.day).at(-1):webGreeting(obs,cid);
+    const current=webGreeting(obs,cid,entryDay);
     const check=el('select');
     for(const [value,name] of [['','not checked'],['present','preset greeting present'],['absent','no preset greeting']]){
       const option=el('option','',name);option.value=value;check.append(option);
@@ -31394,7 +31416,7 @@ function pbBulkEventDraft(events,cid,date,tag){
         }}catch(_){}
       }
       if(webMode==='characters'){
-        const saved=historical?(obs.changes||[]).filter(e=>e.kind==='greeting'&&e.cid===cid&&e.date===desk.day).at(-1):webGreeting(obs,cid);
+        const saved=webGreeting(obs,cid,desk?.day||trackerToday());
         const text=saved?.status==='present'?'preset ✓':saved?.status==='absent'?'no preset':'check greeting';
         action.append(webAction(text,()=>webPreset(cid),'preset greeting check: '+cvBotName(cid)));
         if(!manual||historical)action.append(webAction('no-edit',()=>webMarkNoEdit(cid),'mark no-edit for '+cvBotName(cid)));
@@ -33278,9 +33300,9 @@ body.dashboard-shell.pb-charts-preview .pb-research-event-grid>button[data-event
   syncUI();
 })();
 </script>
-<link rel="stylesheet" href="creator-desk-input.css?v=5">
+<link rel="stylesheet" href="creator-desk-input.css?v=6">
 <script src="greeting-ocr.js?v=1"></script>
-<script src="creator-desk-input.js?v=9"></script>
+<script src="creator-desk-input.js?v=10"></script>
 <script>
 (() => {
  let previous=trackerToday();
