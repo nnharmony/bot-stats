@@ -870,7 +870,6 @@ th:first-child,td:first-child{text-align:left}
 }
 
 .events-panel>summary,
-.events-content,
 .events-content label,
 .saved-events h3,
 .saved-events th,
@@ -1322,6 +1321,10 @@ main,
   text-transform:lowercase;
   font-size:12px;
 }
+/* Preserve stored character names inside the unified Desk, including names
+   in character pickers and CV tables. Static labels retain their styling. */
+.events-content :is(.pb-desk-character-list label span,.pb-bot-choice span,.pb-heat-pick-list label span,select,option,.pb-bot-identity,.pb-bot-identity a),
+.events-panel th[scope="row"]{text-transform:none!important;}
 
 
 /* fullscreen bots menu + zoom position correction */
@@ -24408,7 +24411,16 @@ function pbInitUpgrade(){
  document.addEventListener('click',event=>{if(!event.target.closest('.pb-slot-awards-button,.pb-slot-awards-popover'))pbCloseSlotAwards();});
  window.addEventListener('scroll',pbCloseSlotAwards,{passive:true});
  document.addEventListener('keydown',event=>{if(event.key==='Escape')pbCloseSlotAwards()});
- document.getElementById('pbSlotsEdit')?.addEventListener('click',()=>{dashboardShowView('slots',{slotDate:pbPortfolioUi.slotDateExplicit?pbPortfolioUi.slotDate:''})});
+ document.getElementById('pbSlotsEdit')?.addEventListener('click',()=>{
+  const day=window.pbSharedDateSelection?.().to||pbPortfolioUi.slotDate||trackerToday();
+  // The viewing fallback is not the edit date. Enter the unified desk on
+  // the exact selected calendar day, rather than the old rankings editor.
+  window.pbRememberDeskDay?.(day);
+  window.pbOpenDeskEvents?.();
+  const desk=window.pbDeskDateSelection?.read();
+  if(desk&&desk.value!==day&&!window.pbDeskDateSelection.set(day))return;
+  window.pbDeskInputSelect?.('slots');
+ });
 
  document.getElementById('pbRecordDetails')?.addEventListener('click',e=>{const b=e.target.closest('[data-pb-record-date]');if(!b)return;rankingsConfig.tab='breakouts';rankingsConfig.breakoutsDate=b.dataset.pbRecordDate;rankingsConfig.minimum.breakouts=0;rankingsConfig.minimumMode.breakouts='0';dashboardShowView('rankings')});
  document.getElementById('pbBotsDisplayToggle')?.addEventListener('click',()=>pbToggleBotListMode('tableDisplayMode'));
@@ -30376,7 +30388,7 @@ function pbBulkEventDraft(events,cid,date,tag){
   }
   function editEventRow(bot,rankMap,day,action,data,editor,deskStatus,expanded=false,rowToggle=false){
     const cid=String(bot.cid),character=cid!=='__profile__';
-    const label=character?String(bot.name).replace(/^\p{L}/u,c=>c.toUpperCase()):bot.name;
+    const label=bot.name;
     const nameLabel=archiveEscape(label);
     const extraCid=deskActive()&&character?`<button class="pb-desk-copy-cid" type="button" data-pb-desk-cid="${archiveEscape(cid)}" aria-label="copy CID ${archiveEscape(cid)}">${archiveEscape(cid)}</button>`:'';
     // Before the first saved character avatar, Creator Desk uses the latest as a recognition photo only.
